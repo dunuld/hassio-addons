@@ -54,7 +54,7 @@
     "eslint": "^10.16.0",
     "jsdom": "^30.0.0",
     "pdf-lib": "^1.17.1",
-    "prettier": "^3.8.1",
+    "prettier": "^3.10.1",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.2",
