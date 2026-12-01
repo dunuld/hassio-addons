@@ -1,7 +1,23 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { CategoryKind, RuleField, RuleMatchType } from '../../../shared/api-types.js';
 
+/** Fallback-Kategorie für Abbuchungen ohne passende Regel. */
 export const DEFAULT_CATEGORY_NAME = 'Sonstiges';
+/** Fallback-Kategorie für Gutschriften ohne passende Regel. */
+export const DEFAULT_INCOME_CATEGORY_NAME = 'Sonstige Einnahmen';
+
+/** Typen mit eigener Fallback-Kategorie (`is_default = 1`, je Typ genau eine). */
+export type DefaultCategoryKind = Extract<CategoryKind, 'expense' | 'income'>;
+
+/** Name und Farbe der Fallback-Kategorien je Typ (Seed und {@link ensureDefaultCategories}). */
+export const DEFAULT_CATEGORIES: Record<DefaultCategoryKind, { name: string; color: string }> = {
+  expense: { name: DEFAULT_CATEGORY_NAME, color: '#bdbdbd' },
+  income: { name: DEFAULT_INCOME_CATEGORY_NAME, color: '#a5d6a7' },
+};
+
+/** Fallback-Typ einer Buchung ohne Regeltreffer: Gutschriften → Einnahme, sonst Ausgabe. */
+export const defaultKindFor = (amountCents: number): DefaultCategoryKind =>
+  amountCents > 0 ? 'income' : 'expense';
 
 interface SeedRule {
   pattern: string;
@@ -153,13 +169,13 @@ export const SEED_CATEGORIES: SeedCategory[] = [
     kind: 'transfer',
     rules: [contains('UMBUCHUNG', 10), contains('ÜBERTRAG', 10), contains('UEBERTRAG', 10)],
   },
-  {
-    name: DEFAULT_CATEGORY_NAME,
-    color: '#bdbdbd',
-    kind: 'expense',
-    rules: [],
-  },
+  { ...DEFAULT_CATEGORIES.income, kind: 'income', rules: [] },
+  { ...DEFAULT_CATEGORIES.expense, kind: 'expense', rules: [] },
 ];
+
+const isDefaultSeed = (category: SeedCategory): boolean =>
+  (category.kind === 'expense' || category.kind === 'income') &&
+  DEFAULT_CATEGORIES[category.kind].name === category.name;
 
 /** Legt Standardkategorien und -regeln an. Nur bei der Erstinitialisierung aufrufen. */
 export function seedDefaults(db: DatabaseSync): void {
@@ -170,7 +186,7 @@ export function seedDefaults(db: DatabaseSync): void {
     'INSERT INTO rules (category_id, field, match_type, pattern, priority) VALUES (?, ?, ?, ?, ?)',
   );
   SEED_CATEGORIES.forEach((category, index) => {
-    const isDefault = category.name === DEFAULT_CATEGORY_NAME ? 1 : 0;
+    const isDefault = isDefaultSeed(category) ? 1 : 0;
     const { lastInsertRowid } = insertCategory.run(
       category.name,
       category.color,
@@ -191,22 +207,77 @@ export function seedDefaults(db: DatabaseSync): void {
 }
 
 /**
- * Stellt sicher, dass genau eine Fallback-Kategorie existiert (bei jedem Start).
- * Gibt deren ID zurück.
+ * Index und Trigger rund um die Fallback-Kategorien. Werden bei jedem Start idempotent ersetzt,
+ * damit bestehende Datenbanken (Schema v3 mit nur einer Fallback-Kategorie) ohne Neuanlage
+ * weiterlaufen. Die Tabellen selbst bleiben unverändert.
  */
-export function ensureDefaultCategory(db: DatabaseSync): number {
-  const existing = db.prepare('SELECT id FROM categories WHERE is_default = 1').get();
+const DEFAULT_CATEGORY_DDL = `
+DROP INDEX IF EXISTS categories_single_default;
+CREATE UNIQUE INDEX IF NOT EXISTS categories_default_per_kind ON categories (kind) WHERE is_default = 1;
+
+DROP TRIGGER IF EXISTS categories_protect_default;
+CREATE TRIGGER categories_protect_default
+BEFORE DELETE ON categories
+WHEN OLD.is_default = 1
+BEGIN
+  SELECT RAISE(ABORT, 'Die Standardkategorie kann nicht gelöscht werden');
+END;
+
+-- Buchungen einer gelöschten Kategorie fallen je nach Vorzeichen auf "Sonstige Einnahmen"
+-- (Gutschrift) oder "Sonstiges" (Abbuchung) zurück.
+DROP TRIGGER IF EXISTS categories_reassign_on_delete;
+CREATE TRIGGER categories_reassign_on_delete
+BEFORE DELETE ON categories
+WHEN OLD.is_default = 0
+BEGIN
+  UPDATE transactions
+     SET category_id     = (SELECT c.id FROM categories c
+                             WHERE c.is_default = 1
+                               AND c.kind = CASE WHEN transactions.amount_cents > 0
+                                                 THEN 'income' ELSE 'expense' END),
+         category_source = 'default',
+         rule_id         = NULL
+   WHERE category_id = OLD.id;
+END;
+`;
+
+/**
+ * Stellt sicher, dass es je Typ (Ausgabe, Einnahme) genau eine Fallback-Kategorie gibt
+ * (bei jedem Start, auch für bestehende Datenbanken). Fehlt eine, wird eine gleichnamige
+ * Kategorie desselben Typs übernommen oder eine neue angelegt. Gibt die IDs je Typ zurück.
+ */
+export function ensureDefaultCategories(db: DatabaseSync): Record<DefaultCategoryKind, number> {
+  // Fallback-Kategorien anderer Typen (z. B. per API umgestellt) wieder zu normalen machen.
+  db.prepare(
+    "UPDATE categories SET is_default = 0 WHERE is_default = 1 AND kind = 'transfer'",
+  ).run();
+  db.exec(DEFAULT_CATEGORY_DDL);
+  return {
+    expense: ensureDefaultCategory(db, 'expense'),
+    income: ensureDefaultCategory(db, 'income'),
+  };
+}
+
+function ensureDefaultCategory(db: DatabaseSync, kind: DefaultCategoryKind): number {
+  const existing = db
+    .prepare('SELECT id FROM categories WHERE is_default = 1 AND kind = ?')
+    .get(kind);
   if (existing) return Number(existing['id']);
 
-  const byName = db.prepare('SELECT id FROM categories WHERE name = ?').get(DEFAULT_CATEGORY_NAME);
-  if (byName) {
+  const { name, color } = DEFAULT_CATEGORIES[kind];
+  const byName = db.prepare('SELECT id, kind FROM categories WHERE name = ?').get(name);
+  if (byName && byName['kind'] === kind) {
     db.prepare('UPDATE categories SET is_default = 1 WHERE id = ?').run(byName['id']);
     return Number(byName['id']);
   }
+  // Name bereits von einer Kategorie anderen Typs belegt → freien Namen wählen
+  let candidate = name;
+  for (let n = 2; db.prepare('SELECT 1 FROM categories WHERE name = ?').get(candidate); n++)
+    candidate = `${name} (${n})`;
   const { lastInsertRowid } = db
     .prepare(
-      "INSERT INTO categories (name, color, kind, sort, is_default) VALUES (?, '#bdbdbd', 'expense', 9999, 1)",
+      'INSERT INTO categories (name, color, kind, sort, is_default) VALUES (?, ?, ?, 9999, 1)',
     )
-    .run(DEFAULT_CATEGORY_NAME);
+    .run(candidate, color, kind);
   return Number(lastInsertRowid);
 }

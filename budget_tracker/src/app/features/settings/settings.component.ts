@@ -84,7 +84,7 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
                       <span class="color-dot" [style.background]="cat.color"></span>
                       {{ cat.name }}
                       @if (cat.isDefault) {
-                        <span class="badge">Standard</span>
+                        <span class="badge" [title]="defaultHint(cat.kind)">Standard</span>
                       }
                     </td>
                     <td>
@@ -617,8 +617,20 @@ export default class SettingsComponent {
     });
   }
 
+  /** Tooltip der Standard-Kennzeichnung: wofür die Fallback-Kategorie dieses Typs gilt. */
+  defaultHint(kind: CategoryKind): string {
+    return kind === 'income'
+      ? 'Fallback für Gutschriften ohne passende Regel'
+      : 'Fallback für Abbuchungen ohne passende Regel';
+  }
+
   deleteCategory(id: number) {
-    if (!confirm('Kategorie löschen? Buchungen werden auf „Sonstiges" zurückgesetzt.')) return;
+    if (
+      !confirm(
+        'Kategorie löschen? Buchungen werden auf „Sonstiges" bzw. „Sonstige Einnahmen" zurückgesetzt.',
+      )
+    )
+      return;
     this.api.deleteCategory(id).subscribe({
       next: () => {
         this.categories.update((cats) => cats.filter((c) => c.id !== id));
