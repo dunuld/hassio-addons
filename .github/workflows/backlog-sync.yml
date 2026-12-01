@@ -27,10 +27,6 @@ on:
     # Dienstags kurz vor der Claude-Aufgabe (06:31 UTC)
     - cron: '15 6 * * 2'
 
-concurrency:
-  group: backlog-sync
-  cancel-in-progress: false
-
 permissions:
   contents: write
 
