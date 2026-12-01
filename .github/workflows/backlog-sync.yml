@@ -1,0 +1,92 @@
+# Brücke zwischen dem GitHub Project „hassio Backlog“ (users/dunuld/projects/3)
+# und Sitzungen, die nur repo-gebundene REST-Endpunkte nutzen dürfen
+# (z. B. die wöchentliche Claude-Aufgabe).
+#
+# - Exportiert alle Issues des Projects als backlog.json auf den Branch
+#   `backlog-snapshot` (wird bei jedem Lauf überschrieben).
+# - Setzt optional vorher den Status eines Issues im Project
+#   (Inputs `issue` + `status`).
+#
+# Benötigt das Secret PROJECT_TOKEN: Classic PAT mit den Scopes `project` und `repo`.
+name: Backlog-Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Issue-Nummer, deren Status gesetzt werden soll (leer = nur exportieren)'
+        required: false
+        default: ''
+      status:
+        description: 'Neuer Status'
+        required: false
+        type: choice
+        default: ''
+        options: ['', 'Backlog', 'Ready', 'In progress', 'In review', 'Done']
+  schedule:
+    # Dienstags kurz vor der Claude-Aufgabe (06:31 UTC)
+    - cron: '15 6 * * 2'
+
+concurrency:
+  group: backlog-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  OWNER: dunuld
+  PROJECT_NUMBER: '3'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Status setzen
+        if: ${{ inputs.issue != '' && inputs.status != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUE: ${{ inputs.issue }}
+          STATUS: ${{ inputs.status }}
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE" =~ ^[0-9]+$ ]] || { echo "::error::Ungültige Issue-Nummer: $ISSUE"; exit 1; }
+          project_id=$(gh project view "$PROJECT_NUMBER" --owner "$OWNER" --format json --jq .id)
+          fields=$(gh project field-list "$PROJECT_NUMBER" --owner "$OWNER" --format json)
+          field_id=$(jq -r '.fields[] | select(.name=="Status") | .id' <<<"$fields")
+          option_id=$(jq -r --arg s "$STATUS" '.fields[] | select(.name=="Status") | .options[] | select(.name==$s) | .id' <<<"$fields")
+          item_id=$(gh project item-list "$PROJECT_NUMBER" --owner "$OWNER" --limit 500 --format json \
+            | jq -r --argjson n "$ISSUE" '.items[] | select(.content.type=="Issue" and .content.number==$n) | .id')
+          if [ -z "$item_id" ] || [ -z "$option_id" ]; then
+            echo "::error::Issue #$ISSUE nicht im Project oder Status '$STATUS' unbekannt"
+            exit 1
+          fi
+          gh project item-edit --project-id "$project_id" --id "$item_id" \
+            --field-id "$field_id" --single-select-option-id "$option_id"
+          echo "#$ISSUE -> $STATUS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Backlog exportieren
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh project item-list "$PROJECT_NUMBER" --owner "$OWNER" --limit 500 --format json \
+            | jq '{exported_at: (now | todate), items: [.items | to_entries[]
+                | select(.value.content.type == "Issue")
+                | {position: (.key + 1), number: .value.content.number, title: .value.title,
+                   status: (.value.status // null), addon: (.value["add-on"] // null),
+                   priority: (.value["priorität"] // null)}]}' > "$RUNNER_TEMP/backlog.json"
+          jq '.items | length' "$RUNNER_TEMP/backlog.json"
+
+      - name: Auf Branch backlog-snapshot schreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir snapshot && cd snapshot
+          git init -q -b backlog-snapshot
+          cp "$RUNNER_TEMP/backlog.json" .
+          git add backlog.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Backlog-Snapshot $(date -u +%FT%TZ)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" backlog-snapshot
