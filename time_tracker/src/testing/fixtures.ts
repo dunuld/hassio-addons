@@ -58,6 +58,7 @@ export function day(date: string, overrides: Partial<DayDetail> = {}): DayDetail
         comment: 'Abstimmung',
       },
     ],
+    previousDayOpen: null,
     ...overrides,
   };
 }
