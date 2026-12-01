@@ -1,0 +1,74 @@
+name: Automatische Releases
+
+# Erkennt auf main Versionsänderungen in <addon>/config.yaml und erstellt für jede Version ohne
+# Tag <addon>-v<version> das GitHub-Release samt Tag (über release.yml als Reusable Workflow).
+# Tags, die mit dem GITHUB_TOKEN entstehen, lösen keine weiteren Workflows aus – daher der direkte
+# Aufruf statt eines Tag-Pushs. Regeln (Startpunkt, experimental, Prüfungen):
+# .github/scripts/missing-release-tags.sh. Ein manueller Lauf zieht fehlende Releases nach.
+on:
+  push:
+    branches: [main]
+    # Änderungen am Workflow selbst lösen ebenfalls aus – so zieht schon der Merge dieses
+    # Workflows den Rückstand nach.
+    paths:
+      - '*/config.yaml'
+      - '.github/workflows/auto-release.yml'
+      - '.github/workflows/release.yml'
+      - '.github/scripts/missing-release-tags.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Läufe nacheinander, damit kein Release doppelt angelegt wird.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Fehlende Release-Tags ermitteln
+    # Releases nur von main (auch beim manuellen Lauf).
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      releases: ${{ steps.detect.outputs.releases }}
+
+    steps:
+      - name: Repository klonen
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Versionen ohne Tag ermitteln
+        id: detect
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          releases=$(.github/scripts/missing-release-tags.sh)
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Fehlende Releases"
+            echo
+            jq -r 'if length == 0 then "Keine – alle Versionen sind getaggt."
+              else (.[] | "- `\(.tag)` → \(.sha[0:7]) (Prüfungen: \(.checks))") end' <<<"$releases"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release ${{ matrix.tag }}
+    needs: detect
+    if: ${{ needs.detect.outputs.releases != '[]' }}
+    # Nacheinander in Versionsreihenfolge, damit die neueste Version zuletzt (als „Latest“) entsteht.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.detect.outputs.releases) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ matrix.tag }}
+      sha: ${{ matrix.sha }}
+      checks: ${{ matrix.checks }}

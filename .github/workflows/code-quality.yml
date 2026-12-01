@@ -14,6 +14,11 @@ on:
         description: 'JSON-Array der zu prüfenden Add-ons, z. B. ["budget_tracker"]'
         type: string
         required: true
+      ref:
+        description: 'Zu prüfender Commit (leer = Commit des auslösenden Ereignisses)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ permissions:
 # Neuere Pushes auf denselben Branch brechen ältere Läufe ab.
 # Fester Präfix statt github.workflow (siehe ci.yml).
 concurrency:
-  group: quality-${{ github.ref }}
+  group: quality-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,6 +71,8 @@ jobs:
     steps:
       - name: Repository klonen
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Node.js 24 einrichten
         uses: actions/setup-node@v7
@@ -110,6 +117,8 @@ jobs:
     steps:
       - name: Repository klonen
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Node.js 24 einrichten
         uses: actions/setup-node@v7

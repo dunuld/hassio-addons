@@ -126,17 +126,37 @@ z. B. `budget_tracker-v1.2.0`.
 
 1. Version in `<addon>/config.yaml` **und** `<addon>/package.json` erhöhen.
 2. Abschnitt `## <Version> (<Datum>)` in `<addon>/CHANGELOG.md` ergänzen.
-3. Tag pushen:
+3. Pull Request mergen – Tag und Release entstehen automatisch.
 
-   ```bash
-   git tag budget_tracker-v1.2.0
-   git push origin budget_tracker-v1.2.0
-   ```
+Der Workflow [Automatische Releases](.github/workflows/auto-release.yml) läuft bei jedem Push
+auf `main`, der eine `config.yaml` ändert. Er sucht in der Historie von `main` die Commits, in
+denen sich `version` geändert hat, und erstellt für jede Version ohne Tag `<addon>-v<version>`
+das Release samt Tag auf genau diesem Commit (Logik:
+[`missing-release-tags.sh`](.github/scripts/missing-release-tags.sh)). Dabei gilt:
 
-Der Workflow [Automated Release](.github/workflows/release.yml) prüft, dass Tag, `config.yaml`
-und `package.json` dieselbe Version tragen, führt CI und Code Quality für dieses Add-on aus und
-erstellt anschließend das GitHub-Release mit den Release Notes aus dem Changelog. Versionen mit
-Suffix (z. B. `1.2.0-beta.1`) werden als Pre-Release veröffentlicht.
+- Nachgezogen werden nur Versionen nach der neuesten bereits getaggten Version des Add-ons;
+  ältere Versionen werden nie neu getaggt.
+- Versionen mit `stage: experimental` erhalten kein Release.
+- Weichen `config.yaml` und `package.json` voneinander ab, wird die Version mit einer Warnung
+  übersprungen.
+- CI und Code Quality laufen vor dem Release nur für die gerade gemergte Version. Nachgezogene
+  ältere Versionen wurden beim Merge bereits geprüft und werden ohne erneute Prüfung
+  veröffentlicht (heutige Prüfungen, z. B. `npm audit`, würden auf altem Stand scheitern).
+- Ist ein Release fehlgeschlagen, fehlt auch der Tag; ein manueller Lauf des Workflows
+  („Run workflow“) holt es nach.
+
+Ein Tag kann weiterhin manuell gepusht werden, z. B. für ein Release außerhalb von `main`:
+
+```bash
+git tag budget_tracker-v1.2.0
+git push origin budget_tracker-v1.2.0
+```
+
+In beiden Fällen prüft [Automated Release](.github/workflows/release.yml), dass Tag,
+`config.yaml` und `package.json` dieselbe Version tragen, führt (bei manuellem Tag immer) CI und
+Code Quality für dieses Add-on aus und erstellt anschließend das GitHub-Release mit den Release
+Notes aus dem Changelog. Versionen mit Suffix (z. B. `1.2.0-beta.1`) werden als Pre-Release
+veröffentlicht.
 
 Ältere Releases des Haushaltsbuchs (bis 1.1.0) tragen noch Tags ohne Präfix (`v1.1.0`).
 
