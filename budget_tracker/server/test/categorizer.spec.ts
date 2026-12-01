@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Categorizer, compileRuleRegex } from '../src/categorization/categorizer.js';
 import { openDatabase, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME } from '../src/db/seed.js';
+import { DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME } from '../src/db/seed.js';
 import { categoryId, insertTransactions } from './helpers.js';
 
 let db: Database;
@@ -13,9 +13,13 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-const tx = (counterparty: string, purpose = '') => ({ counterparty, purpose });
-const categoryOf = (counterparty: string, purpose = '') => {
-  const { categoryId: id } = categorizer.apply(tx(counterparty, purpose));
+const tx = (counterparty: string, purpose = '', amountCents = -100) => ({
+  counterparty,
+  purpose,
+  amountCents,
+});
+const categoryOf = (counterparty: string, purpose = '', amountCents = -100) => {
+  const { categoryId: id } = categorizer.apply(tx(counterparty, purpose, amountCents));
   return db.prepare('SELECT name FROM categories WHERE id = ?').get(id!)?.['name'];
 };
 
@@ -72,6 +76,19 @@ describe('Categorizer.apply', () => {
       ruleId: null,
     });
   });
+
+  it('ordnet Gutschriften ohne Treffer „Sonstige Einnahmen“ zu', () => {
+    expect(categorizer.apply(tx('Unbekannt', '', 5000))).toEqual({
+      categoryId: categoryId(db, DEFAULT_INCOME_CATEGORY_NAME),
+      source: 'default',
+      ruleId: null,
+    });
+    expect(categoryOf('Unbekannt', '', 0)).toBe(DEFAULT_CATEGORY_NAME);
+  });
+
+  it('ordnet Erstattungen mit Regeltreffer weiterhin der Ausgabenkategorie zu', () => {
+    expect(categoryOf('REWE Markt', 'Rückgabe', 250)).toBe('Lebensmittel & Einkäufe');
+  });
 });
 
 describe('Categorizer.reapply', () => {
@@ -121,6 +138,21 @@ describe('Categorizer.reapply', () => {
         'category_source'
       ],
     ).toBe('default');
+  });
+});
+
+describe('Categorizer.reapply – Fallback nach Vorzeichen', () => {
+  it('verschiebt Gutschriften ohne Regel aus „Sonstiges“ nach „Sonstige Einnahmen“', () => {
+    const fallback = categoryId(db, DEFAULT_CATEGORY_NAME);
+    const [credit, debit] = insertTransactions(db, [
+      { date: '2026-10-01', counterparty: 'Privat', amountCents: 2000, categoryId: fallback },
+      { date: '2026-10-02', counterparty: 'Unbekannt', amountCents: -2000, categoryId: fallback },
+    ]);
+    expect(categorizer.reapply()).toBe(1);
+    const categoryOfRow = (id: number) =>
+      db.prepare('SELECT category_id FROM transactions WHERE id = ?').get(id)?.['category_id'];
+    expect(categoryOfRow(credit!)).toBe(categoryId(db, DEFAULT_INCOME_CATEGORY_NAME));
+    expect(categoryOfRow(debit!)).toBe(fallback);
   });
 });
 

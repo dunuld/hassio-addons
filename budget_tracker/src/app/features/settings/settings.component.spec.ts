@@ -328,6 +328,34 @@ describe('SettingsComponent', () => {
     expect(compiled.querySelector('.badge')?.textContent).toContain('Standard');
   });
 
+  it('kennzeichnet die Standardkategorien für Ausgaben und Einnahmen', async () => {
+    const fixture = TestBed.createComponent(SettingsComponent);
+    fixture.detectChanges();
+
+    const cats: Category[] = [
+      ...createMockCategories(),
+      {
+        id: 5,
+        name: 'Sonstige Einnahmen',
+        color: '#a5d6a7',
+        kind: 'income',
+        sort: 98,
+        isDefault: true,
+      },
+    ];
+    httpMock.expectOne((req) => req.url.includes('api/categories')).flush(cats);
+    httpMock.expectOne((req) => req.url.includes('api/rules')).flush([]);
+    httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const badges = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.badge')];
+    expect(badges.map((b) => b.getAttribute('title'))).toEqual([
+      'Fallback für Abbuchungen ohne passende Regel',
+      'Fallback für Gutschriften ohne passende Regel',
+    ]);
+  });
+
   describe('Aktionen', () => {
     type Fixture = ReturnType<typeof TestBed.createComponent<SettingsComponent>>;
 

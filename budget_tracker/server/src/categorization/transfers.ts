@@ -154,7 +154,7 @@ export class TransferDetector {
         update.run(transferCategoryId, 'transfer', null, id);
         changed++;
       } else if (row.category_source === 'transfer') {
-        const a = match(row);
+        const a = match({ ...row, amountCents: Number(row.amount_cents) });
         update.run(a.categoryId, a.source, a.ruleId, id);
         changed++;
       }
