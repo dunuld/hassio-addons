@@ -14,6 +14,11 @@ on:
         description: 'JSON-Array der zu prüfenden Add-ons, z. B. ["budget_tracker"]'
         type: string
         required: true
+      ref:
+        description: 'Zu prüfender Commit (leer = Commit des auslösenden Ereignisses)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -21,7 +26,7 @@ permissions:
 # Fester Präfix statt github.workflow: als Reusable Workflow würde sonst der Name des
 # Aufrufers verwendet und CI und Code Quality brächen sich gegenseitig ab.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,6 +71,8 @@ jobs:
     steps:
       - name: Repository klonen
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Node.js 24 einrichten
         uses: actions/setup-node@v7
@@ -103,6 +110,8 @@ jobs:
     steps:
       - name: Repository klonen
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Node.js 24 einrichten
         uses: actions/setup-node@v7
