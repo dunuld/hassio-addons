@@ -23,10 +23,17 @@ export const BREAK_RULES: readonly { overMinutes: number; breakMinutes: number }
 ];
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+/** Ende eines Stempels: `00:00`–`47:59`, ab `24:00` = nach Mitternacht (Folgetag) */
+const STAMP_END = /^([0-3]\d|4[0-7]):([0-5]\d)$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isClockTime(value: unknown): value is ClockTime {
   return typeof value === 'string' && CLOCK.test(value);
+}
+
+/** Ende eines Stempels, auch nach Mitternacht (`24:00`–`47:59` = Folgetag). */
+export function isStampEnd(value: unknown): value is ClockTime {
+  return typeof value === 'string' && STAMP_END.test(value);
 }
 
 export function isIsoDate(value: unknown): value is IsoDate {
@@ -47,6 +54,38 @@ export function clockToMinutes(time: ClockTime): number {
 export function minutesToClock(minutes: number): ClockTime {
   const m = Math.max(0, Math.min(24 * 60 - 1, Math.round(minutes)));
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+/** Minuten → `HH:MM` ohne Begrenzung auf einen Tag (z. B. 1470 → `'24:30'`). */
+function clockFromMinutes(minutes: number): ClockTime {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Minuten eines Tages = 24 h */
+export const DAY_MINUTES = 24 * 60;
+
+/** Liegt das Stempel-Ende nach Mitternacht (`24:00` oder später)? */
+export function isNextDayEnd(end: ClockTime): boolean {
+  return clockToMinutes(end) >= DAY_MINUTES;
+}
+
+/**
+ * Ende eines Stempels aus einer Uhrzeit (`HH:MM`): Liegt sie vor dem Kommen, ist der Folgetag
+ * gemeint (`'22:00'`, `'00:30'` → `'24:30'`). Gleich oder später bleibt unverändert.
+ */
+export function stampEndFor(start: ClockTime, time: ClockTime): ClockTime {
+  const minutes = clockToMinutes(time);
+  return minutes < clockToMinutes(start) ? clockFromMinutes(minutes + DAY_MINUTES) : time;
+}
+
+/** Uhrzeit eines Stempel-Endes ohne Folgetag: `'24:30'` → `'00:30'` */
+export function stampEndClock(end: ClockTime): ClockTime {
+  return minutesToClock(clockToMinutes(end) % DAY_MINUTES);
+}
+
+/** Anzeige eines Stempel-Endes: `'24:30'` → `'00:30 (+1)'` */
+export function formatStampEnd(end: ClockTime): string {
+  return isNextDayEnd(end) ? `${stampEndClock(end)} (+1)` : end;
 }
 
 /** Dauer als `h:mm`, mit Vorzeichen bei `signed` (z. B. `+1:05`, `-0:30`). */
@@ -136,7 +175,10 @@ export interface StampPair {
 export interface DayCalcOptions {
   /** Fehlende gesetzliche Pause automatisch abziehen */
   autoBreak: boolean;
-  /** Ende für einen laufenden Stempel (aktuelle Uhrzeit, nur für heute) */
+  /**
+   * Ende für einen laufenden Stempel (aktuelle Uhrzeit, für heute; für gestern nach Mitternacht
+   * als `24:00`–`47:59`)
+   */
   openEnd?: ClockTime | null;
 }
 
@@ -146,7 +188,8 @@ export function requiredBreak(workMinutes: number): number {
 }
 
 /**
- * Berechnet Brutto-, Pausen- und Nettozeit eines Tages.
+ * Berechnet Brutto-, Pausen- und Nettozeit eines Tages. Stempel-Enden ab `24:00` liegen nach
+ * Mitternacht und zählen vollständig zum Tag des Kommens.
  *
  * Fehlt Pause, wird höchstens so viel abgezogen, dass die jeweilige Schwelle nicht
  * unterschritten wird (6:10 h ohne Pause → 6:00 h, nicht 5:40 h). Die Stufen werden

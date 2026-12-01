@@ -139,6 +139,46 @@ describe('DayComponent', () => {
     expect(c.newStart).toBe('');
   });
 
+  it('zeigt und erfasst Stempel mit Ende nach Mitternacht', () => {
+    const c = create(DATE, day(DATE, { stamps: [{ id: 1, start: '22:00', end: '24:30' }] }));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const [start, end] = el().querySelectorAll<HTMLInputElement>('.stamps li input');
+    expect(start!.value).toBe('22:00');
+    expect(end!.value).toBe('00:30');
+    expect(text()).toContain('+1 Tag');
+
+    end!.value = '01:00';
+    button('Speichern').click();
+    expectChange('PUT', 'api/stamps/1', { start: '22:00', end: '25:00' });
+
+    c.deleteStamp({ id: 1, start: '22:00', end: '24:30' });
+    expect(confirm).toHaveBeenCalledWith('Stempel 22:00 – 00:30 (+1) löschen?');
+
+    c.newStart = '22:00';
+    c.newEnd = '00:30';
+    c.addStamp();
+    expectChange('POST', `api/days/${DATE}/stamps`, { start: '22:00', end: '24:30' });
+  });
+
+  it('bietet GEHEN für den offenen Stempel des Vortags an', () => {
+    const today = localIsoDate(new Date());
+    const c = create(
+      null,
+      day(today, { stamps: [], previousDayOpen: { date: DATE, start: '22:00' } }),
+    );
+    const t = text();
+    expect(t).toContain('GEHEN');
+    expect(t).toContain('Eingestempelt seit 10.11.2026 22:00');
+    expect(el().querySelector('.previous-open a')?.getAttribute('href')).toBe(`/day/${DATE}`);
+    expect(c.clockingOut()).toBe(true);
+    // läuft weiter → minütlich neu laden
+    c.tick();
+    http.expectOne(`api/days/${today}`).flush(day(today));
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: today });
+    expect(c.clockingOut()).toBe(false);
+    c.tick(); // nichts mehr offen → kein Neuladen
+  });
+
   it('setzt Ort, Tagesart und Notiz', () => {
     const c = create();
     button('Home Office').click();

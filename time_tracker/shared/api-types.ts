@@ -74,13 +74,23 @@ export interface Region {
 export interface TimeStamp {
   id: number;
   start: ClockTime;
-  /** `null` = noch eingestempelt */
+  /**
+   * `null` = noch eingestempelt. Ab `24:00` (bis `47:59`) liegt das Ende nach Mitternacht am
+   * Folgetag, z. B. `24:30` = 00:30 Uhr; die Zeit zählt zum Tag des Kommens.
+   */
   end: ClockTime | null;
 }
 
 export interface StampInput {
   start: ClockTime;
+  /** Wie {@link TimeStamp.end}; höchstens 24 h nach Kommen */
   end: ClockTime | null;
+}
+
+/** Offener Stempel eines anderen Tages */
+export interface OpenStamp {
+  date: IsoDate;
+  start: ClockTime;
 }
 
 export interface Booking {
@@ -148,6 +158,11 @@ export interface DaySummary {
 export interface DayDetail extends DaySummary {
   stamps: TimeStamp[];
   bookings: Booking[];
+  /**
+   * Offener Stempel des Vortags: GEHEN an diesem Tag beendet ihn nach Mitternacht
+   * (Arbeit über Mitternacht zählt zum Tag des Kommens).
+   */
+  previousDayOpen: OpenStamp | null;
 }
 
 export interface DayInput {
