@@ -411,6 +411,143 @@ describe('Startpunkt (Depotauszug)', () => {
   });
 });
 
+describe('Einstandskurs für den Startpunkt', () => {
+  const start = (costPrice: number | null) => ({
+    date: '2025-12-31',
+    positions: [
+      { isin: WORLD, quantity: 10, costCents: 55000, costPrice },
+      { isin: MSFT, quantity: 2, costCents: 80000 },
+    ],
+  });
+  const prices = [
+    { isin: WORLD, date: '2025-12-31', price: 55, source: 'document' as const },
+    { isin: WORLD, date: '2026-06-30', price: 80, source: 'document' as const },
+    { isin: MSFT, date: '2025-12-31', price: 400, source: 'document' as const },
+  ];
+
+  it('ersetzt den Kurswert des Auszugs als Einstand und kennzeichnet die Herkunft', () => {
+    const before = computeOverview(input({ depotId: 3, start: start(null), prices }));
+    expect(before.positions.find((p) => p.isin === WORLD)).toMatchObject({
+      costCents: 55000,
+      costSource: 'start',
+      costPrice: null,
+      startDepotId: 3,
+    });
+
+    const after = computeOverview(input({ depotId: 3, start: start(40), prices }));
+    const world = after.positions.find((p) => p.isin === WORLD)!;
+    // Einstand 10 × 40 € statt Kurswert 550 €; Kursgewinn seit Kauf wie in der ING-App
+    expect(world).toMatchObject({
+      costCents: 40000,
+      costSource: 'manual',
+      costPrice: 40,
+      gainCents: 80000 - 40000,
+      gainPct: 100,
+      // Seit 01.01. weiterhin ab Kurs zum 31.12. (55 €)
+      ytdGainCents: 80000 - 55000,
+    });
+    expect(after.positions.find((p) => p.isin === MSFT)).toMatchObject({ costSource: 'start' });
+    expect(after.costCents).toBe(40000 + 80000);
+  });
+
+  it('rechnet „seit Startpunkt“ im Startjahr weiter mit dem Kurswert des Auszugs', () => {
+    const overview = computeOverview(
+      input({
+        start: {
+          date: '2026-03-31',
+          positions: [{ isin: WORLD, quantity: 10, costCents: 50000, costPrice: 30 }],
+        },
+        prices: [{ isin: WORLD, date: '2026-06-30', price: 70, source: 'document' }],
+      }),
+    );
+    expect(overview.positions[0]).toMatchObject({
+      costCents: 30000,
+      gainCents: 40000,
+      ytdBaseCents: 50000,
+      ytdGainCents: 20000,
+    });
+  });
+
+  it('fließt per FIFO in spätere Verkäufe ein – der Gewinn laut Bank hat Vorrang', () => {
+    const transactions = [
+      tx('buy', '2026-02-10', WORLD, 10, { grossCents: 60000 }),
+      tx('sell', '2026-05-05', WORLD, 15, { grossCents: 105000 }),
+    ];
+    const fifo = computeOverview(input({ depotId: 5, start: start(40), prices, transactions }));
+    // 10 × 40 € (eingetragen) + 5 × 60 € = 700 € Einstand für 15 Stück
+    expect(fifo.realizedCents).toBe(105000 - 70000);
+    // Restbestand stammt aus einem Kauf; der Einstandskurs bleibt (für FIFO) korrigierbar
+    expect(fifo.positions.find((p) => p.isin === WORLD)).toMatchObject({
+      quantity: 5,
+      costCents: 30000,
+      costSource: 'transactions',
+      startDepotId: 5,
+    });
+
+    const reported = computeOverview(
+      input({
+        start: start(40),
+        prices,
+        transactions: [
+          transactions[0]!,
+          tx('sell', '2026-05-05', WORLD, 15, { grossCents: 105000, gainCents: 12345 }),
+        ],
+      }),
+    );
+    expect(reported.realizedCents).toBe(12345);
+  });
+
+  it('warnt nicht über fehlenden Kurswert, wenn der Einstandskurs eingetragen ist', () => {
+    const overview = computeOverview(
+      input({
+        start: {
+          date: '2025-12-31',
+          positions: [{ isin: WORLD, quantity: 10, costCents: 0, costPrice: 45 }],
+        },
+      }),
+    );
+    expect(overview.warnings).toEqual([]);
+    expect(overview.positions[0]).toMatchObject({ costCents: 45000, costSource: 'manual' });
+  });
+
+  it('kennzeichnet beim Zusammenfassen den offenen Startpunkt und mehrdeutige Depots', () => {
+    const base = { year: 2026, today: '2026-07-01', exemptionCents: 100000 };
+    const a = computeOverview(input({ depotId: 1, start: start(40), prices }));
+    const b = computeOverview(input({ depotId: 2, start: start(null), prices }));
+    const plain = computeOverview(
+      input({
+        depotId: 4,
+        transactions: [tx('buy', '2026-02-10', WORLD, 1, { grossCents: 5000 })],
+      }),
+    );
+    const both = mergeOverviews(
+      [
+        { name: 'A', overview: a },
+        { name: 'B', overview: b },
+      ],
+      base,
+    );
+    expect(both.positions.find((p) => p.isin === WORLD)).toMatchObject({
+      costCents: 40000 + 55000,
+      costSource: 'start',
+      startDepotId: null,
+      costPrice: null,
+    });
+    const single = mergeOverviews(
+      [
+        { name: 'D', overview: plain },
+        { name: 'A', overview: a },
+      ],
+      base,
+    );
+    expect(single.positions.find((p) => p.isin === WORLD)).toMatchObject({
+      costSource: 'manual',
+      startDepotId: 1,
+      costPrice: 40,
+    });
+  });
+});
+
 describe('mergeOverviews', () => {
   const base = { year: 2026, today: '2026-07-01', exemptionCents: 100000 };
 

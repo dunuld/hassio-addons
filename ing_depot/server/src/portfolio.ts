@@ -1,4 +1,5 @@
 import type {
+  CostSource,
   MonthlyFigures,
   Overview,
   Position,
@@ -29,10 +30,14 @@ export interface StatementRow {
   quantity: number;
 }
 
-/** Depotauszug als Startpunkt: Bestände zum Stichtag, bewertet mit dem Kurswert des Auszugs. */
+/**
+ * Depotauszug als Startpunkt: Bestände zum Stichtag, bewertet mit dem Kurswert des Auszugs.
+ * Ein eingetragener Einstandskurs (`costPrice`, EUR je Stück) ersetzt den Kurswert als
+ * Einstandswert dieser Stücke – auch für FIFO bei späteren Verkäufen.
+ */
 export interface StartPoint {
   date: string;
-  positions: { isin: string; quantity: number; costCents: number }[];
+  positions: { isin: string; quantity: number; costCents: number; costPrice?: number | null }[];
 }
 
 export interface PortfolioInput {
@@ -52,6 +57,8 @@ export interface PortfolioInput {
 interface Lot {
   quantity: number;
   costCents: number;
+  /** Herkunft des Einstandswerts */
+  origin: CostSource;
 }
 
 interface State {
@@ -62,6 +69,12 @@ interface State {
   dividendsNetCents: number;
   startQuantity: number;
   startCostCents: number;
+  /** Kurswert der Stücke aus dem Startpunkt laut Depotauszug */
+  startMarketCents: number;
+  /** Eingetragener Einstandskurs der Stücke aus dem Startpunkt */
+  costPrice: number | null;
+  /** Das Wertpapier ist im Startpunkt enthalten */
+  inStart: boolean;
 }
 
 const EPSILON = 1e-9;
@@ -70,6 +83,14 @@ const SOURCE_RANK: Record<PriceSource, number> = { document: 0, yahoo: 1, ha: 2,
 
 const pct = (gain: number, base: number): number | null =>
   base > 0 ? Math.round((gain / base) * 10000) / 100 : null;
+
+/** Startpunkt ohne eingetragenen Einstandskurs hat Vorrang – er ist noch zu korrigieren. */
+const COST_SOURCE_RANK: Record<CostSource, number> = { transactions: 0, manual: 1, start: 2 };
+const costSourceOf = (lots: Lot[]): CostSource =>
+  lots.reduce<CostSource>(
+    (found, lot) => (COST_SOURCE_RANK[lot.origin] > COST_SOURCE_RANK[found] ? lot.origin : found),
+    'transactions',
+  );
 
 const quantityOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.quantity, 0);
 const costOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.costCents, 0);
@@ -154,6 +175,9 @@ export function computeOverview(input: PortfolioInput): Overview {
         dividendsNetCents: 0,
         startQuantity: 0,
         startCostCents: 0,
+        startMarketCents: 0,
+        costPrice: null,
+        inStart: false,
       };
       states.set(isin, state);
     }
@@ -162,11 +186,18 @@ export function computeOverview(input: PortfolioInput): Overview {
 
   for (const position of start?.positions ?? []) {
     if (position.quantity <= EPSILON) continue;
-    stateOf(position.isin).lots.push({
+    const state = stateOf(position.isin);
+    const costPrice = position.costPrice && position.costPrice > 0 ? position.costPrice : null;
+    state.inStart = true;
+    state.costPrice = costPrice;
+    state.startMarketCents = position.costCents;
+    state.lots.push({
       quantity: position.quantity,
-      costCents: position.costCents,
+      // Eingetragener Einstandskurs (z. B. aus der ING-App) statt Kurswert zum Stichtag
+      costCents: costPrice ? Math.round(position.quantity * costPrice * 100) : position.costCents,
+      origin: costPrice ? 'manual' : 'start',
     });
-    if (position.costCents === 0) {
+    if (position.costCents === 0 && !costPrice) {
       warnings.push(
         `Startpunkt ${formatDate(start!.date)}: Für ${nameOf(position.isin)} enthält der ` +
           'Depotauszug keinen Kurswert – Einstandswert 0 €.',
@@ -205,7 +236,7 @@ export function computeOverview(input: PortfolioInput): Overview {
     const state = stateOf(tx.isin);
 
     if (isInflow(tx)) {
-      state.lots.push({ quantity: tx.quantity, costCents: tx.totalCents });
+      state.lots.push({ quantity: tx.quantity, costCents: tx.totalCents, origin: 'transactions' });
       if (inYear) {
         // Für den Kursgewinn seit Jahresbeginn zählt auch ein Umtausch als Zugang …
         state.buysCents += tx.totalCents;
@@ -295,15 +326,16 @@ export function computeOverview(input: PortfolioInput): Overview {
       const startPrice = startInYear ? null : priceAt(isin, previousEnd);
       if (startPrice) {
         startValueCents = Math.round(state.startQuantity * startPrice.price * 100);
+      } else if (startInYear) {
+        // „Seit Startpunkt“ rechnet mit dem Kurswert des Auszugs, nicht mit dem Einstandswert
+        startValueCents = state.startMarketCents;
       } else {
         startValueCents = state.startCostCents;
-        if (!startInYear) {
-          gapWarning(
-            `Für ${nameOf(isin)} fehlt ein Kurs zum ${formatDate(previousEnd)} – der Kursgewinn ` +
-              'seit Jahresbeginn rechnet ersatzweise mit dem Einstandswert. Der ' +
-              'Jahresdepotauszug liefert diesen Kurs.',
-          );
-        }
+        gapWarning(
+          `Für ${nameOf(isin)} fehlt ein Kurs zum ${formatDate(previousEnd)} – der Kursgewinn ` +
+            'seit Jahresbeginn rechnet ersatzweise mit dem Einstandswert. Der ' +
+            'Jahresdepotauszug liefert diesen Kurs.',
+        );
       }
     }
     const ytdBaseCents = startValueCents + state.buysCents;
@@ -317,6 +349,9 @@ export function computeOverview(input: PortfolioInput): Overview {
       name: nameOf(isin),
       quantity: held ? Math.round(quantity * 1e6) / 1e6 : 0,
       costCents,
+      costSource: costSourceOf(state.lots),
+      costPrice: state.costPrice,
+      startDepotId: state.inStart ? (input.depotId ?? null) : null,
       price: price?.price ?? null,
       priceDate: price?.date ?? null,
       priceSource: price?.source ?? null,
@@ -486,6 +521,7 @@ export function mergeOverviews(
   ) as Parts['totals'];
 
   const positions = new Map<string, Position>();
+  const ambiguous = new Set<string>();
   for (const overview of overviews) {
     for (const p of overview.positions) {
       const existing = positions.get(p.isin);
@@ -501,6 +537,16 @@ export function mergeOverviews(
       existing.ytdBaseCents += p.ytdBaseCents;
       existing.realizedCents += p.realizedCents;
       existing.dividendsNetCents += p.dividendsNetCents;
+      if (COST_SOURCE_RANK[p.costSource] > COST_SOURCE_RANK[existing.costSource]) {
+        existing.costSource = p.costSource;
+      }
+      if (existing.startDepotId === null) {
+        existing.startDepotId = p.startDepotId;
+        existing.costPrice = p.costPrice;
+      } else if (p.startDepotId !== null) {
+        // Einstandskurs je Depot – eindeutig nur, solange ihn ein einziges Depot liefert
+        ambiguous.add(p.isin);
+      }
       if (existing.price === null && p.price !== null) {
         existing.price = p.price;
         existing.priceDate = p.priceDate;
@@ -510,6 +556,7 @@ export function mergeOverviews(
   }
   const merged = [...positions.values()].map((p) => ({
     ...p,
+    ...(ambiguous.has(p.isin) ? { startDepotId: null, costPrice: null } : {}),
     gainPct: pct(p.gainCents, p.costCents),
     ytdGainPct: pct(p.ytdGainCents, p.ytdBaseCents),
   }));

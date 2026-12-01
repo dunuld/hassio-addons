@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import type {
+  CostPriceInput,
   DepotUpdate,
   PriceUpdateStatus,
   OpeningInput,
@@ -162,6 +163,16 @@ export function depotRouter(
 
   router.put('/depots/:id', (req, res) => {
     res.json(depot.updateDepot(parseId(req.params['id']), body<DepotUpdate>(req.body)));
+  });
+
+  // Einstandskurs der Stücke aus dem Startpunkt
+  router.put('/depots/:id/cost-prices/:isin', (req, res) => {
+    depot.setCostPrice(
+      parseId(req.params['id']),
+      String(req.params['isin']),
+      body<CostPriceInput>(req.body),
+    );
+    res.status(204).end();
   });
 
   // ---- Wertpapiere / Kurse ----

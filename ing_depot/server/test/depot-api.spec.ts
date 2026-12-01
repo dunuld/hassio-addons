@@ -532,6 +532,67 @@ describe('Depots', () => {
     expect(depot.listDepots()[1]).toMatchObject({ startDocumentId: null, statements: [] });
   });
 
+  it('trägt den Einstandskurs für Positionen aus dem Startpunkt ein', async () => {
+    await uploadFiles(
+      ['kauf-a.pdf', fakePdf(BUY_LINES)],
+      ['auszug-b.pdf', fakePdf(statementB)],
+    ).expect(200);
+    const [a, b] = depot.listDepots();
+    const msft = 'US5949181045';
+    const url = `/api/depots/${b!.id}/cost-prices/${msft}`;
+
+    // Ohne Startpunkt stammt der Einstand aus den Abrechnungen
+    const noStart = await request(app).put(url).send({ price: 250 }).expect(400);
+    expect(noStart.body.code).toBe('NOT_IN_START');
+
+    depot.updateDepot(b!.id, { startDocumentId: b!.statements[0]!.id });
+    expect(depot.overview(2026, b!.id).positions[0]).toMatchObject({
+      costCents: 160000,
+      costSource: 'start',
+      costPrice: null,
+      startDepotId: b!.id,
+    });
+
+    await request(app).put(url).send({ price: 250.5 }).expect(204);
+    expect(depot.overview(2026, b!.id).positions[0]).toMatchObject({
+      costCents: 100200,
+      costSource: 'manual',
+      costPrice: 250.5,
+    });
+    // Auch in der Übersicht aller Depots korrigierbar
+    expect(depot.overview(2026).positions.find((p) => p.isin === msft)).toMatchObject({
+      costSource: 'manual',
+      startDepotId: b!.id,
+    });
+
+    // Ungültige Eingaben, fremdes Depot, unbekannte Wertpapiere
+    for (const price of [0, -1, 'abc', undefined]) {
+      const bad = await request(app).put(url).send({ price }).expect(400);
+      expect(bad.body.code).toBe('INVALID_COST_PRICE');
+    }
+    await request(app)
+      .put(`/api/depots/${a!.id}/cost-prices/${msft}`)
+      .send({ price: 1 })
+      .expect(400);
+    await request(app)
+      .put(`/api/depots/${b!.id}/cost-prices/XX0000000000`)
+      .send({ price: 1 })
+      .expect(404);
+    await request(app).put(`/api/depots/999/cost-prices/${msft}`).send({ price: 1 }).expect(404);
+
+    // Zurücksetzen: wieder der Kurswert des Depotauszugs
+    await request(app).put(url).send({ price: null }).expect(204);
+    expect(depot.overview(2026, b!.id).positions[0]).toMatchObject({
+      costCents: 160000,
+      costSource: 'start',
+    });
+
+    // Ein entferntes Depot nimmt seine Einstandskurse mit
+    await request(app).put(url).send({ price: 250 }).expect(204);
+    for (const doc of depot.listDocuments(b!.id)) depot.deleteDocument(doc.id);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM cost_prices').get()?.['n']).toBe(0);
+  });
+
   it('lässt Depots mit späterem Startpunkt in früheren Jahren weg', async () => {
     await uploadFiles(
       ['kauf-a.pdf', fakePdf(tradeLines({ date: '15.03.2024' }))],
@@ -588,6 +649,8 @@ describe('Migration', () => {
     expect(() =>
       migrated.prepare('DELETE FROM securities WHERE isin = ?').run('IE00B4L5Y983'),
     ).toThrow(/FOREIGN KEY/);
+    // v6: Einstandskurse je Depot und Wertpapier
+    expect(migrated.prepare('SELECT COUNT(*) AS n FROM cost_prices').get()?.['n']).toBe(0);
     service.storeOnlinePrice('IE00B4L5Y983', '2026-07-01', 13);
     expect(service.overview(2026).positions[0]).toMatchObject({ price: 13, priceSource: 'yahoo' });
     migrated.close();
