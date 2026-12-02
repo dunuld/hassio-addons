@@ -1,0 +1,135 @@
+name: Monatliches Release
+
+# Einmal im Monat für jedes Add-on mit Änderungen ein Release (Add-ons mit
+# `stage: experimental` werden übersprungen). Logik: .github/scripts/monthly-release.sh
+#
+# 1. Hat die Version aus config.yaml noch kein Release (z. B. weil sie in einem Feature-PR
+#    erhöht wurde), wird sie über den Release-Workflow veröffentlicht (CI, Code Quality,
+#    Tag <addon>-v<version>, GitHub-Release mit Changelog-Eintrag).
+# 2. Gibt es seit dem letzten Release Änderungen ohne Versionssprung (z. B. Dependabot), legt
+#    der Workflow den PR „Monatliches Release“ (Branch release/monatlich) an, der die
+#    Patch-Version erhöht und CHANGELOG.md ergänzt. main ist geschützt, deshalb ein PR.
+#    Sobald er gemergt ist, veröffentlicht dieser Workflow die neuen Versionen sofort.
+#
+# Voraussetzung für Schritt 2: Settings → Actions → General → „Allow GitHub Actions to create
+# and approve pull requests“.
+on:
+  schedule:
+    # Am 1. jedes Monats, 04:23 UTC
+    - cron: '23 4 1 * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['*/config.yaml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monthly-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Offene Releases ermitteln
+    # Push-Läufe nur für den gemergten Release-PR, nicht für jeden Versionssprung
+    if: >-
+      github.event_name != 'push' ||
+      contains(github.event.head_commit.message, 'release/monatlich') ||
+      contains(github.event.head_commit.message, 'Monatliches Release')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tags: ${{ steps.plan.outputs.tags }}
+
+    steps:
+      - name: Repository klonen
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Add-ons ohne Release ermitteln
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = push ]; then
+            # Nur die Add-ons, deren config.yaml der Release-PR geändert hat
+            export ONLY=$(git diff --name-only "$BEFORE" HEAD -- '*/config.yaml' | xargs -r -n1 dirname \
+              | jq --raw-input --slurp --compact-output 'split("\n") | map(select(length > 0))')
+          fi
+          tags=$(.github/scripts/monthly-release.sh plan)
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Zu veröffentlichen: \`$tags\`" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Release
+    needs: plan
+    if: ${{ needs.plan.outputs.tags != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.tags) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ matrix.tag }}
+
+  bump:
+    name: Release-PR für Änderungen ohne Versionssprung
+    needs: plan
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Repository klonen
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Versionen erhöhen
+        id: bump
+        run: |
+          set -euo pipefail
+          .github/scripts/monthly-release.sh bump > "$RUNNER_TEMP/changes.md"
+          if [ -s "$RUNNER_TEMP/changes.md" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            { echo "### Versionssprünge"; echo; cat "$RUNNER_TEMP/changes.md"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Keine Änderungen ohne Versionssprung." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Release-PR anlegen oder aktualisieren
+        if: ${{ steps.bump.outputs.changed == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: release/monatlich
+        run: |
+          set -euo pipefail
+          title="Monatliches Release $(date -u +%Y-%m)"
+          git switch -c "$BRANCH"
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "$title: Versionen erhöhen"
+          git push -q --force origin "$BRANCH"
+
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "Seit dem letzten Release gab es in diesen Add-ons Änderungen ohne Versionssprung. Der PR erhöht die Patch-Version und ergänzt CHANGELOG.md." \
+            "$(cat "$RUNNER_TEMP/changes.md")" \
+            "Nach dem Merge veröffentlicht der Workflow *Monatliches Release* die neuen Versionen (inkl. CI und Code Quality). Changelog-Einträge können vor dem Merge noch angepasst werden.")
+
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$title" -f body="$body" --jq .html_url
+          else
+            gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$title" -f head="$BRANCH" -f base=main -f body="$body" --jq .html_url \
+              || { echo "::error::PR konnte nicht angelegt werden. Ist „Allow GitHub Actions to create and approve pull requests“ aktiviert?"; exit 1; }
+          fi | tee -a "$GITHUB_STEP_SUMMARY"
