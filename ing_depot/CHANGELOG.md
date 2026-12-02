@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 (2026-12-02)
+
+### Technik
+
+- deps(dev): bump angular-eslint
+- deps(dev): bump prettier
+- deps: bump the minor-and-patch group across 4 directories with 12 updates
+- deps: bump minimatch, eslint, typescript-eslint and @typescript-eslint/utils
+
 ## 1.2.0 (2026-11-28)
 
 ### Hinzugefügt
