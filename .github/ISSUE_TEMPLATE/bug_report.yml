@@ -10,8 +10,9 @@ body:
         Bitte prüfe vorher, ob es zu dem Problem schon ein [offenes Issue](https://github.com/dunuld/hassio-addons/issues) gibt.
 
         > [!WARNING]
-        > **Keine echten Kontoauszüge, IBANs, Namen oder Beträge hochladen!**
-        > Schwärze persönliche Daten in Screenshots, Logs und Beispiel-PDFs, bevor du sie anhängst.
+        > **Keine echten Kontoauszüge, Depot-PDFs oder Zeitdaten mit persönlichen Angaben hochladen!**
+        > Schwärze IBANs, Depotnummern, Namen, Beträge und Arbeitszeiten in Screenshots, Logs und
+        > Beispieldateien, bevor du sie anhängst.
 
   - type: dropdown
     id: addon
@@ -20,6 +21,7 @@ body:
       description: Welches Add-on ist betroffen?
       options:
         - Haushaltsbuch (budget_tracker)
+        - Zeiterfassung (time_tracker)
         - ING Depot (ing_depot)
         - Neues Add-on (new_addon)
         - Repository allgemein (Installation, Workflows, Doku)
@@ -71,7 +73,7 @@ body:
       placeholder: |
         1. Add-on öffnen
         2. Auf „…“ klicken
-        3. PDF hochladen
+        3. PDF hochladen bzw. Zeiten erfassen
         4. Fehler erscheint
     validations:
       required: true
@@ -98,8 +100,9 @@ body:
     attributes:
       label: Weitere Informationen
       description: |
-        Screenshots, Browser-Konsole, betroffener Kontoauszugs-Typ (z. B. Girokonto, Extra-Konto)
-        oder sonstige Hinweise.
+        Screenshots, Browser-Konsole oder sonstige Hinweise, z. B. der betroffene Dokument-Typ
+        (Haushaltsbuch: Girokonto, Extra-Konto; ING Depot: Depotauszug, Kauf-/Verkaufs- oder Ertragsabrechnung)
+        oder bei der Zeiterfassung der betroffene Tag bzw. Zeitraum und das Arbeitszeitmodell.
 
   - type: checkboxes
     id: checks
@@ -110,5 +113,5 @@ body:
           required: true
         - label: Ich habe die neueste Version des Add-ons installiert.
           required: false
-        - label: Ich habe persönliche Daten (IBAN, Namen, Beträge) aus allen Anhängen entfernt.
+        - label: Ich habe persönliche Daten (z. B. IBAN, Depotnummer, Namen, Beträge, Arbeitszeiten) aus allen Anhängen entfernt.
           required: true

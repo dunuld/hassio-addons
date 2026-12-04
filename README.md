@@ -5,9 +5,14 @@
 [![License][license-badge]](LICENSE)
 ![Unterstützte Architekturen][arch-badge]
 
-Home Assistant Add-on Repository mit eigenen Add-ons, u. a. dem **Haushaltsbuch**:
-ING-Kontoauszüge (PDF) hochladen, Buchungen automatisch kategorisieren und Einnahmen und Ausgaben
-direkt in Home Assistant auswerten.
+Home Assistant Add-on Repository mit eigenen Add-ons, direkt in Home Assistant nutzbar:
+
+- **Haushaltsbuch** – ING-Kontoauszüge (PDF) hochladen, Buchungen automatisch kategorisieren und
+  Einnahmen und Ausgaben auswerten.
+- **Zeiterfassung** – Arbeitszeiten mit Kommen/Gehen, Home Office und Arbeitspaketen erfassen und
+  das Überstundenkonto im Blick behalten, getrennt für jeden Home-Assistant-Benutzer.
+- **ING Depot** – Depot-PDFs der ING auswerten: investierter Betrag, realisierte Gewinne,
+  Dividenden und Kursgewinne je Jahr.
 
 [![Repository zu Home Assistant hinzufügen][repo-btn]][repo-add]
 
@@ -29,6 +34,7 @@ _Haushaltsbuch für ING-Kontoauszüge (PDF) mit automatischer Kategorisierung._
 ### [Zeiterfassung](./time_tracker)
 
 ![Version][time-tracker-version-badge]
+[![GitHub Release][time-tracker-release-badge]][time-tracker-releases]
 ![amd64][amd64-badge]
 ![aarch64][aarch64-badge]
 
@@ -100,6 +106,8 @@ Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
 [budget-tracker-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=budget_tracker-v*&label=Release
 [budget-tracker-releases]: https://github.com/dunuld/hassio-addons/releases?q=budget_tracker-v&expanded=true
 [time-tracker-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Ftime_tracker%2Fconfig.yaml
+[time-tracker-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=time_tracker-v*&label=Release
+[time-tracker-releases]: https://github.com/dunuld/hassio-addons/releases?q=time_tracker-v&expanded=true
 [ing-depot-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fing_depot%2Fconfig.yaml
 [ing-depot-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=ing_depot-v*&label=Release
 [ing-depot-releases]: https://github.com/dunuld/hassio-addons/releases?q=ing_depot-v&expanded=true
