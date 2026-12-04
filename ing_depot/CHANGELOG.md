@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.2 (2026-12-04)
+
+### Behoben
+
+- Umbenannte Wertpapiere (gleiche ISIN, z. B. „Deutsche Post AG“ → „DHL AG“) zeigen den neuen
+  Namen: Maßgeblich ist jetzt der Name aus dem jüngsten Dokument; bei gleichem Datum hat die
+  Abrechnung Vorrang vor dem oft gekürzten Namen im Depotauszug. Ein nachträglich importiertes
+  älteres Dokument ändert den Namen nicht mehr
+
 ## 1.2.1 (2026-12-02)
 
 ### Technik

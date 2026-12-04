@@ -549,6 +549,78 @@ describe('Depots', () => {
   });
 });
 
+describe('Wertpapiernamen', () => {
+  const POST = 'DE0005552004';
+  const nameOf = (isin = POST): unknown =>
+    db.prepare('SELECT name FROM securities WHERE isin = ?').get(isin)?.['name'];
+  const importLines = async (lines: string[]): Promise<void> => {
+    const result = await depot.importPdf(fakePdf(lines), 'dokument.pdf');
+    expect(result.status).toBe('imported');
+  };
+  const buy = (date: string, name: string, order: string): string[] =>
+    tradeLines({ isin: POST, wkn: '555200', name, date, order });
+  const statement = (date: string, name: string, quantity = '3'): string[] =>
+    statementLines(date, [
+      { quantity, name, isin: POST, wkn: '555200', price: '40,00', value: '120,00' },
+    ]);
+
+  it('übernimmt den Namen aus dem jüngsten Dokument (Umbenennung)', async () => {
+    await importLines(buy('15.03.2025', 'Deutsche Post AG', '10000001.001'));
+    expect(nameOf()).toBe('Deutsche Post AG');
+    // Jüngerer Depotauszug mit neuem Namen
+    await importLines(statement('31.12.2025', 'DHL AG'));
+    expect(nameOf()).toBe('DHL AG');
+    // Später importiertes älteres Dokument setzt den Namen nicht zurück
+    await importLines(buy('10.01.2025', 'Deutsche Post AG', '10000002.001'));
+    await importLines(statement('31.12.2024', 'Dt. Post AG', '1'));
+    expect(nameOf()).toBe('DHL AG');
+    // Jüngere Abrechnung übernimmt wieder ihren (vollständigen) Namen
+    await importLines(buy('20.02.2026', 'DHL Group AG', '10000003.001'));
+    expect(nameOf()).toBe('DHL Group AG');
+  });
+
+  it('bevorzugt bei gleichem Datum den Namen aus der Abrechnung', async () => {
+    // Auszug zuerst importiert, Abrechnung vom selben Tag danach
+    await importLines(statement('30.06.2026', 'DHL'));
+    expect(nameOf()).toBe('DHL');
+    await importLines(buy('30.06.2026', 'DHL Group AG', '10000004.001'));
+    expect(nameOf()).toBe('DHL Group AG');
+
+    // Abrechnung zuerst, Auszug vom selben Tag danach (anderes Depot, sonst Duplikat)
+    await importLines(buy('30.09.2026', 'Deutsche Post AG', '10000005.001'));
+    await importLines(
+      statementLines(
+        '30.09.2026',
+        [
+          {
+            quantity: '3',
+            name: 'Dt. Post',
+            isin: POST,
+            wkn: '555200',
+            price: '40,00',
+            value: '120,00',
+          },
+        ],
+        DEPOT_B,
+      ),
+    );
+    expect(nameOf()).toBe('Deutsche Post AG');
+  });
+
+  it('behält bei einem manuellen Startbestand den bekannten Namen', async () => {
+    await importLines(buy('15.03.2025', 'Deutsche Post AG', '10000006.001'));
+    depot.addOpening({
+      depotNumber: DEPOT_B,
+      isin: POST,
+      name: 'Post',
+      date: '2026-01-02',
+      quantity: 1,
+      costCents: 4000,
+    });
+    expect(nameOf()).toBe('Deutsche Post AG');
+  });
+});
+
 describe('Migration', () => {
   it('ordnet Daten aus Schema v1 einem Depot ohne Nummer zu', () => {
     const file = join(tmp, 'alt.db');

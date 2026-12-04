@@ -102,6 +102,13 @@ const DOCUMENT_LABEL: Record<DocumentType, string> = {
   advance_lump_sum: 'Vorabpauschale',
 };
 
+/** Dokument, aus dem ein Wertpapiername stammt (siehe `upsertSecurity`). */
+interface NameSource {
+  documentId: number;
+  date: string;
+  statement: boolean;
+}
+
 /** Platzhalter-Kennung für ein Wertpapier, von dem bisher nur die WKN bekannt ist. */
 export const wknPlaceholder = (wkn: string): string => `WKN:${wkn}`;
 
@@ -247,16 +254,22 @@ export class DepotService {
   }
 
   /**
-   * Legt ein Wertpapier an bzw. ergänzt es. Der Name wird überschrieben, wenn bisher nur die ISIN
-   * bekannt war oder `preferName` gesetzt ist (Abrechnungen führen den vollständigen Namen).
+   * Legt ein Wertpapier an bzw. ergänzt es. War bisher nur die ISIN bekannt, wird der Name immer
+   * übernommen. Stammt er aus einem Dokument (`source`), gilt außerdem der Name aus dem jüngsten
+   * Dokument (Dokumentdatum), damit Umbenennungen ankommen; bei gleichem Datum hat eine Abrechnung
+   * Vorrang vor dem Depotauszug, dessen Namen oft gekürzt sind. Ein später importiertes älteres
+   * Dokument setzt den Namen nicht zurück. Ohne Dokument (manueller Startbestand) bleibt ein
+   * bekannter Name erhalten.
    * War das Wertpapier bisher nur per WKN bekannt (Umtausch), wird der Platzhalter übernommen.
    */
   private upsertSecurity(
     isin: string,
     name: string,
     wkn: string | null = null,
-    preferName = wkn !== null,
+    source?: NameSource,
   ): void {
+    const preferName =
+      name !== isin && source !== undefined && this.isNewestNameSource(isin, source);
     this.db
       .prepare(
         `INSERT INTO securities (isin, wkn, name) VALUES (?, ?, ?)
@@ -266,6 +279,26 @@ export class DepotService {
       )
       .run(isin, wkn, name, preferName ? 1 : 0);
     if (wkn) this.adoptPlaceholder(isin, wkn);
+  }
+
+  /**
+   * Ob kein anderes Dokument zu diesem Wertpapier einen Namen mit Vorrang liefert: ein jüngeres
+   * Dokument oder – bei gleichem Datum – eine Abrechnung gegenüber einem Depotauszug. Der Zugang
+   * eines Umtauschs zählt nicht, das Dokument nennt nur das abgegebene Wertpapier.
+   */
+  private isNewestNameSource(isin: string, source: NameSource): boolean {
+    return !this.db
+      .prepare(
+        `SELECT 1 FROM documents d
+          WHERE d.id <> ?
+            AND (d.doc_date > ? OR (d.doc_date = ? AND ? AND d.type <> 'statement'))
+            AND (EXISTS (SELECT 1 FROM transactions t
+                          WHERE t.document_id = d.id AND t.isin = ? AND t.type <> 'exchange_in')
+                 OR EXISTS (SELECT 1 FROM statement_positions s
+                             WHERE s.document_id = d.id AND s.isin = ?))
+          LIMIT 1`,
+      )
+      .get(source.documentId, source.date, source.date, source.statement ? 1 : 0, isin, isin);
   }
 
   /** Überträgt Buchungen und Kurse vom WKN-Platzhalter auf das Wertpapier mit ISIN. */
@@ -284,7 +317,7 @@ export class DepotService {
   /** ISIN des Zielwertpapiers eines Umtauschs; nur per WKN bekannt → Platzhalter. */
   private exchangeTarget(target: { isin: string | null; wkn: string | null }): string {
     if (target.isin) {
-      this.upsertSecurity(target.isin, target.isin, target.wkn, false);
+      this.upsertSecurity(target.isin, target.isin, target.wkn);
       return target.isin;
     }
     const wkn = target.wkn!;
@@ -293,7 +326,7 @@ export class DepotService {
       .get(wkn);
     if (known) return String(known['isin']);
     const placeholder = wknPlaceholder(wkn);
-    this.upsertSecurity(placeholder, `WKN ${wkn}`, null, false);
+    this.upsertSecurity(placeholder, `WKN ${wkn}`);
     return placeholder;
   }
 
@@ -400,8 +433,12 @@ export class DepotService {
          VALUES (?, ?, ?, ?, ?)`,
       );
       for (const position of doc.positions) {
-        // Namen aus dem Auszug sind oft gekürzt – nur übernehmen, wenn keiner bekannt ist
-        this.upsertSecurity(position.isin, position.name, position.wkn, false);
+        // Namen aus dem Auszug sind oft gekürzt – Abrechnungen vom selben Tag haben Vorrang
+        this.upsertSecurity(position.isin, position.name, position.wkn, {
+          documentId: id,
+          date: doc.date,
+          statement: true,
+        });
         insert.run(id, doc.date, position.isin, position.quantity, position.valueCents);
         if (position.price) {
           this.upsertPrice(position.isin, doc.date, position.price, 'document', id);
@@ -410,7 +447,11 @@ export class DepotService {
       return id;
     }
 
-    this.upsertSecurity(doc.isin, doc.name, doc.wkn);
+    this.upsertSecurity(doc.isin, doc.name, doc.wkn, {
+      documentId: id,
+      date: doc.date,
+      statement: false,
+    });
     const base = { documentId: id, depotId, date: doc.date, isin: doc.isin, feeCents: 0 };
 
     if (doc.type === 'exchange') {
