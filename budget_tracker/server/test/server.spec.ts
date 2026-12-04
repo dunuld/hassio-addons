@@ -85,6 +85,23 @@ describe('Datenbank', () => {
     );
   });
 
+  it('ergänzt additive Tabellen in einer bestehenden Datenbank ohne Datenverlust', () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    insertTransactions(db, [{ date: '2026-10-01', amountCents: -100 }]);
+    // Stand vor 1.5.0: Tabelle für vorgemerkte Zuordnungen fehlt noch
+    db.exec('DROP TABLE pending_assignments');
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.['n'])).toBe(1);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM pending_assignments').get()?.['n'])).toBe(
+      0,
+    );
+    expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+  });
+
   it.each([1, 2, SCHEMA_VERSION + 1])('lehnt eine Datenbank mit Schema v%i ab', (version) => {
     const file = join(tempDir(), 'budget.db');
     const old = new DatabaseSync(file);

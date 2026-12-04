@@ -27,6 +27,7 @@ describe('UploadComponent', () => {
     transactionCount: 25,
     accountCreated: false,
     transferCount: 0,
+    restoredCount: 0,
     uncategorizedCount: 3,
     sumCents: -120000,
     balanceOk: true,
@@ -336,5 +337,17 @@ describe('UploadComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       '2 Buchungen als Umbuchung zwischen eigenen Konten erkannt',
     );
+  });
+
+  it('zeigt wiederhergestellte manuelle Zuordnungen im Import-Ergebnis', async () => {
+    const fixture = TestBed.createComponent(UploadComponent);
+    const uploadPromise = fixture.componentInstance.upload(new File(['x'], 'a.pdf'));
+    httpMock
+      .expectOne((req) => req.url.includes('api/statements'))
+      .flush({ ...createMockImportResult(), restoredCount: 3 });
+    await uploadPromise;
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('3 manuelle Zuordnungen wiederhergestellt');
   });
 });

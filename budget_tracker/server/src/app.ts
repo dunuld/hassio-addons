@@ -7,11 +7,13 @@ import { TransferDetector } from './categorization/transfers.js';
 import type { Database } from './db/database.js';
 import { HttpError } from './http-error.js';
 import { accountsRouter } from './routes/accounts.js';
+import { backupRouter, MAX_BACKUP_BYTES } from './routes/backup.js';
 import { categoriesRouter } from './routes/categories.js';
 import { reportsRouter } from './routes/reports.js';
 import { rulesRouter } from './routes/rules.js';
 import { statementsRouter } from './routes/statements.js';
 import { transactionsRouter } from './routes/transactions.js';
+import { BackupService } from './services/backup.service.js';
 import { ImportService } from './services/import.service.js';
 
 export interface AppOptions {
@@ -57,6 +59,8 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   });
 
   const api = express.Router();
+  // Datensicherungen mit vielen manuellen Zuordnungen dürfen größer sein (erster Parser gewinnt).
+  api.use('/backup', express.json({ limit: MAX_BACKUP_BYTES }));
   api.use(express.json({ limit: '1mb' }));
   api.get('/health', (_req, res) => {
     const body: HealthResponse = { status: 'ok', version: options.version ?? '0.0.0' };
@@ -65,10 +69,15 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
 
   const categorizer = new Categorizer(db);
   const transfers = new TransferDetector(db);
+  const backup = new BackupService(db, {
+    version: options.version ?? '0.0.0',
+    reapply: () => categorizer.reapply() + transfers.detect(),
+  });
   const imports = new ImportService(db, {
     uploadsDir: options.uploadsDir ?? null,
     categorize: (tx) => categorizer.apply(tx),
     detectTransfers: () => transfers.detectInTransaction(),
+    restoreAssignments: (accountId) => backup.applyPendingInTransaction(accountId),
   });
 
   api.use('/accounts', accountsRouter(db, imports));
@@ -77,6 +86,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   api.use('/rules', rulesRouter(db));
   api.use('/transactions', transactionsRouter(db));
   api.use('/reports', reportsRouter(db));
+  api.use('/backup', backupRouter(backup));
 
   api.use((_req, res) => {
     const body: ApiError = { error: 'Nicht gefunden', code: 'NOT_FOUND' };

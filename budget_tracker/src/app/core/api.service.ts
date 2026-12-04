@@ -3,6 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import type {
   Account,
   AccountInput,
+  Backup,
+  BackupImportRequest,
+  BackupImportResult,
+  BackupStatus,
   Category,
   CategoryInput,
   ImportResult,
@@ -89,6 +93,20 @@ export class ApiService {
   }
   patchTransaction(id: number, patch: TransactionPatch) {
     return this.http.patch<TransactionPatchResult>(`api/transactions/${id}`, patch);
+  }
+
+  // Datensicherung
+  exportBackup() {
+    return this.http.get<Backup>('api/backup');
+  }
+  importBackup(request: BackupImportRequest) {
+    return this.http.post<BackupImportResult>('api/backup/import', request);
+  }
+  backupStatus() {
+    return this.http.get<BackupStatus>('api/backup/status');
+  }
+  clearPendingAssignments() {
+    return this.http.delete<void>('api/backup/pending');
   }
 
   // Reports

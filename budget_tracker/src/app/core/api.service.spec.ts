@@ -67,6 +67,21 @@ describe('ApiService', () => {
     ],
     ['deleteRule', () => api.deleteRule(7), 'DELETE', 'api/rules/7'],
     ['reapplyRules', () => api.reapplyRules(), 'POST', 'api/rules/reapply', {}],
+    ['exportBackup', () => api.exportBackup(), 'GET', 'api/backup'],
+    [
+      'importBackup',
+      () => api.importBackup({ mode: 'merge', backup: { format: 'x' } as never }),
+      'POST',
+      'api/backup/import',
+      { mode: 'merge', backup: { format: 'x' } },
+    ],
+    ['backupStatus', () => api.backupStatus(), 'GET', 'api/backup/status'],
+    [
+      'clearPendingAssignments',
+      () => api.clearPendingAssignments(),
+      'DELETE',
+      'api/backup/pending',
+    ],
     [
       'patchTransaction',
       () => api.patchTransaction(9, { categoryId: 2 }),
