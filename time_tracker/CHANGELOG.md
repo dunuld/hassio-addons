@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 (2026-12-04)
+
+### Hinzugefügt
+
+- Datensicherung je Benutzer unter **Einstellungen → Datensicherung**: alle eigenen Daten
+  (Einstellungen, Arbeitszeitmodelle, Tage, Stempel, Projekte, Buchungen) als JSON-Datei
+  exportieren und wieder importieren – unabhängig von Home-Assistant-Backups
+
+### Technik
+
+- Datenbank-Migrationen: vorwärtsgerichtete Migrationen über `PRAGMA user_version`, jede in
+  einer eigenen Transaktion; vor der Migration einer bestehenden Datenbank wird automatisch die
+  Sicherungskopie `/data/time_tracker.db.bak-v<alte Version>` angelegt
+- Eine Datenbank mit neuerer Schema-Version als bekannt (z. B. nach einem Downgrade) wird mit
+  einer klaren Fehlermeldung abgelehnt
+- Das Schema selbst bleibt bei v1; das Grundschema liegt jetzt als erste Migration unter
+  `server/src/db/migrations/001_grundschema.sql`
+
 ## 0.1.1 (2026-12-02)
 
 ### Technik

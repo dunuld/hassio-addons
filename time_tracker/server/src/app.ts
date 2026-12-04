@@ -5,9 +5,11 @@ import type { ApiError, HealthResponse } from '../../shared/api-types.js';
 import type { Database } from './db/database.js';
 import { HolidayCalendar } from './holidays.js';
 import { HttpError } from './http-error.js';
+import { backupRouter } from './routes/backup.js';
 import { daysRouter } from './routes/days.js';
 import { meRouter } from './routes/me.js';
 import { projectsRouter } from './routes/projects.js';
+import { BackupService } from './services/backup.service.js';
 import { TimeService } from './services/time.service.js';
 import { identifyUser, type HaUser } from './user-context.js';
 
@@ -69,7 +71,10 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   });
 
   const api = express.Router();
-  api.use(express.json({ limit: '1mb' }));
+  // Datensicherungen können mehrere Jahre umfassen – nur der Import erhält ein höheres Limit.
+  const json = express.json({ limit: '1mb' });
+  const importJson = express.json({ limit: '20mb' });
+  api.use((req, res, next) => (req.path === '/me/import' ? importJson : json)(req, res, next));
   api.get('/health', (_req, res) => {
     const body: HealthResponse = { status: 'ok', version: options.version ?? '0.0.0' };
     res.json(body);
@@ -82,6 +87,8 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
     res.json(holidays.regions());
   });
   api.use(identifyUser(options.fallbackUser ?? null));
+  const backup = new BackupService(db, time, holidays, options.version ?? '0.0.0');
+  api.use('/me', backupRouter(backup, time));
   api.use('/me', meRouter(db, time, holidays));
   api.use(daysRouter(db, time));
   api.use(projectsRouter(db, time));
