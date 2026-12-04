@@ -38,6 +38,8 @@ describe('ApiService', () => {
       [api.schedules(), 'GET', 'api/me/schedules'],
       [api.saveSchedule({} as never), 'POST', 'api/me/schedules', {}],
       [api.deleteSchedule(3), 'DELETE', 'api/me/schedules/3'],
+      [api.exportData(), 'GET', 'api/me/export'],
+      [api.importData({ format: 'x' }), 'POST', 'api/me/import', { format: 'x' }],
       [api.summary('2026-11-01', '2026-11-30'), 'GET', 'api/summary?from=2026-11-01&to=2026-11-30'],
       [api.day('2026-11-10'), 'GET', 'api/days/2026-11-10'],
       [api.updateDay('2026-11-10', { location: 'home' }), 'PATCH', 'api/days/2026-11-10'],

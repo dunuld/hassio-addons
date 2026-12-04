@@ -1,10 +1,31 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type { Schedule } from '../../../../shared/api-types';
+import type { ImportResult, Schedule, UserExport } from '../../../../shared/api-types';
 import { USER, clickButton, enter } from '../../../testing/fixtures';
 import { SessionService } from '../../core/session.service';
 import SettingsComponent from './settings.component';
+
+const EXPORT = {
+  format: 'time-tracker-export',
+  formatVersion: 1,
+  exportedAt: '2026-11-11T09:00:00.000Z',
+  stamps: [],
+} as unknown as UserExport;
+
+const RESULT: ImportResult = {
+  user: { ...USER, region: 'NW', openingBalanceMinutes: -30 },
+  counts: { schedules: 1, days: 2, stamps: 3, projects: 1, packages: 2, bookings: 4 },
+};
+
+/** Datei-Input mit gewählter Datei (jsdom erlaubt kein Setzen von `files`). */
+function fileInput(content: string | null): HTMLInputElement {
+  const input = document.createElement('input');
+  input.type = 'file';
+  const files = content === null ? [] : [new File([content], 'sicherung.json')];
+  Object.defineProperty(input, 'files', { value: files });
+  return input;
+}
 
 const SCHEDULES: Schedule[] = [
   {
@@ -163,5 +184,90 @@ describe('SettingsComponent', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     clickButton(el, 'Löschen');
     expect(window.confirm).toHaveBeenCalled();
+  });
+
+  it('exportiert alle Daten als JSON-Datei', () => {
+    const fixture = create();
+    const el = fixture.nativeElement as HTMLElement;
+    const createUrl = vi.fn(() => 'blob:sicherung');
+    const revokeUrl = vi.fn();
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+    const linkClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    clickButton(el, 'Exportieren');
+    http.expectOne('api/me/export').flush(EXPORT);
+    const link = linkClick.mock.contexts[0] as HTMLAnchorElement | undefined;
+    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+    expect(link?.download).toBe('zeiterfassung-2026-11-11.json');
+    expect(link?.href).toBe('blob:sicherung');
+    expect(revokeUrl).toHaveBeenCalledWith('blob:sicherung');
+
+    fixture.componentInstance.exportData();
+    http
+      .expectOne('api/me/export')
+      .flush({ error: 'Bitte zuerst einrichten' }, { status: 409, statusText: 'x' });
+    expect(fixture.componentInstance.error()).toBe('Bitte zuerst einrichten');
+  });
+
+  it('importiert eine Sicherung nach Rückfrage und übernimmt die Einstellungen', async () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+    await c.importFile(fileInput(null));
+    await c.importFile(fileInput('{kaputt'));
+    expect(c.error()).toContain('keine gültige JSON-Datensicherung');
+
+    await c.importFile(fileInput(JSON.stringify(EXPORT)));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('„sicherung.json“ ersetzen?'));
+    http.expectNone('api/me/import');
+
+    confirm.mockReturnValue(true);
+    await c.importFile(fileInput(JSON.stringify(EXPORT)));
+    expect(c.error()).toBeNull();
+    expect(c.busy()).toBe(true);
+    const req = http.expectOne('api/me/import');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(EXPORT);
+    req.flush(RESULT);
+    http.expectOne('api/me/schedules').flush([SCHEDULES[0]]);
+    expect(c.busy()).toBe(false);
+    expect(TestBed.inject(SessionService).user()?.region).toBe('NW');
+    expect(c.region).toBe('NW');
+    expect(c.openingHours).toBe('-0,5');
+    expect(c.schedules()).toHaveLength(1);
+    expect(c.restored()).toBe(
+      'Wiederhergestellt: 3 Stempel, 4 Buchungen, 2 Tage, 1 Projekte mit 2 Arbeitspaketen, ' +
+        '1 Arbeitszeitmodelle.',
+    );
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Wiederhergestellt');
+
+    await c.importFile(fileInput(JSON.stringify(EXPORT)));
+    expect(c.restored()).toBeNull();
+    http
+      .expectOne('api/me/import')
+      .flush(
+        { error: 'Stempel 1: Gehen muss nach Kommen liegen' },
+        { status: 400, statusText: 'x' },
+      );
+    expect(c.error()).toBe('Stempel 1: Gehen muss nach Kommen liegen');
+    expect(c.busy()).toBe(false);
+  });
+
+  it('öffnet über „Importieren“ die Dateiauswahl', async () => {
+    const fixture = create();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('input[type=file]')!;
+    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    clickButton(el, 'Importieren');
+    expect(click).toHaveBeenCalled();
+
+    const importFile = vi.spyOn(fixture.componentInstance, 'importFile');
+    input.dispatchEvent(new Event('change'));
+    expect(importFile).toHaveBeenCalledWith(input);
+    await importFile.mock.results[0]!.value;
   });
 });

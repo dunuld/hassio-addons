@@ -6,6 +6,7 @@ import type {
   DayDetail,
   DayInput,
   HealthResponse,
+  ImportResult,
   MeResponse,
   Project,
   ProjectInput,
@@ -16,6 +17,7 @@ import type {
   StampInput,
   SummaryResponse,
   User,
+  UserExport,
   UserSettings,
   WorkPackage,
   WorkPackageInput,
@@ -55,6 +57,14 @@ export class ApiService {
   }
   deleteSchedule(id: number) {
     return this.http.delete<void>(`api/me/schedules/${id}`);
+  }
+
+  // --- Datensicherung ---
+  exportData() {
+    return this.http.get<UserExport>('api/me/export');
+  }
+  importData(data: unknown) {
+    return this.http.post<ImportResult>('api/me/import', data);
   }
 
   // --- Tage & Stempel ---

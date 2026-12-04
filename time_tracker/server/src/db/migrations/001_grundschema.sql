@@ -1,4 +1,4 @@
--- Zeiterfassung – Schema v1. Alle Daten gehören genau einem Home-Assistant-Benutzer.
+-- Zeiterfassung – Migration 1: Grundschema (v1). Alle Daten gehören genau einem Home-Assistant-Benutzer.
 
 CREATE TABLE app_user (
   id                  TEXT PRIMARY KEY,               -- HA-Benutzer-ID (Ingress-Header)

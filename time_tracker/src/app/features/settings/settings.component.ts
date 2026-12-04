@@ -2,9 +2,12 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   WEEKDAYS,
+  type ImportResult,
   type Location,
   type Region,
   type Schedule,
+  type User,
+  type UserExport,
   type Weekday,
 } from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
@@ -43,6 +46,24 @@ import { SessionService } from '../../core/session.service';
       color: var(--app-success-text);
       font-size: 0.9rem;
     }
+    .backup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+    }
+    .file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .backup-result {
+      margin: 0.75rem 0 0;
+      color: var(--app-success-text);
+      font-size: 0.9rem;
+    }
   `,
 })
 export default class SettingsComponent {
@@ -58,6 +79,9 @@ export default class SettingsComponent {
   readonly schedules = signal<Schedule[]>([]);
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
+  /** Ergebnis des letzten Imports (Erfolgsmeldung) */
+  readonly restored = signal<string | null>(null);
+  readonly busy = signal(false);
 
   // Persönliche Einstellungen
   region = '';
@@ -73,14 +97,20 @@ export default class SettingsComponent {
 
   constructor() {
     const user = this.session.user();
-    if (user) {
-      this.region = user.region;
-      this.trackingStart = user.trackingStart;
-      this.openingHours = String(user.openingBalanceMinutes / 60).replace('.', ',');
-      this.autoBreak = user.autoBreak;
-      this.defaultLocation = user.defaultLocation;
-    }
+    if (user) this.applyUser(user);
     this.api.regions().subscribe((r) => this.regions.set(r));
+    this.loadSchedules();
+  }
+
+  private applyUser(user: User): void {
+    this.region = user.region;
+    this.trackingStart = user.trackingStart;
+    this.openingHours = String(user.openingBalanceMinutes / 60).replace('.', ',');
+    this.autoBreak = user.autoBreak;
+    this.defaultLocation = user.defaultLocation;
+  }
+
+  private loadSchedules(): void {
     this.api.schedules().subscribe((s) => {
       this.schedules.set(s);
       const latest = s.at(-1);
@@ -146,6 +176,62 @@ export default class SettingsComponent {
     });
   }
 
+  /** Lädt alle eigenen Daten als JSON-Datei herunter. */
+  exportData(): void {
+    this.error.set(null);
+    this.api.exportData().subscribe({
+      next: (data) => this.download(data),
+      error: (err: unknown) => this.error.set(apiErrorMessage(err, 'Export fehlgeschlagen')),
+    });
+  }
+
+  private download(data: UserExport): void {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `zeiterfassung-${data.exportedAt.slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /** Liest die gewählte Sicherungsdatei und ersetzt nach Rückfrage alle eigenen Daten. */
+  async importFile(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error.set(null);
+    this.restored.set(null);
+    let data: unknown;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      this.error.set('Die Datei ist keine gültige JSON-Datensicherung');
+      return;
+    }
+    if (
+      !confirm(
+        `Alle deine Daten (Einstellungen, Stempel, Buchungen, Projekte) durch den Inhalt von ` +
+          `„${file.name}“ ersetzen? Das lässt sich nicht rückgängig machen.`,
+      )
+    )
+      return;
+    this.busy.set(true);
+    this.api.importData(data).subscribe({
+      next: (result) => {
+        this.busy.set(false);
+        this.session.user.set(result.user);
+        this.applyUser(result.user);
+        this.loadSchedules();
+        this.restored.set(restoredMessage(result));
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.error.set(apiErrorMessage(err, 'Import fehlgeschlagen'));
+      },
+    });
+  }
+
   dailyMinutes(s: Schedule): number {
     return s.workdays.length ? Math.round(s.weeklyMinutes / s.workdays.length) : 0;
   }
@@ -153,4 +239,12 @@ export default class SettingsComponent {
   dayList(s: Schedule): string {
     return s.workdays.map((d) => WEEKDAY_LABELS[d]).join(', ');
   }
+}
+
+function restoredMessage({ counts }: ImportResult): string {
+  return (
+    `Wiederhergestellt: ${counts.stamps} Stempel, ${counts.bookings} Buchungen, ` +
+    `${counts.days} Tage, ${counts.projects} Projekte mit ${counts.packages} Arbeitspaketen, ` +
+    `${counts.schedules} Arbeitszeitmodelle.`
+  );
 }
