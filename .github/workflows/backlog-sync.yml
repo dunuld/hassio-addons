@@ -6,6 +6,8 @@
 #   `backlog-snapshot` (wird bei jedem Lauf überschrieben).
 # - Setzt optional vorher den Status eines Issues im Project
 #   (Inputs `issue` + `status`).
+# - Nimmt mit `add: true` Issues neu ins Project auf (`issue` darf dann eine
+#   kommagetrennte Liste sein) und setzt Status, Add-on und Priorität.
 #
 # Benötigt das Secret PROJECT_TOKEN: Classic PAT mit den Scopes `project` und `repo`.
 name: Backlog-Sync
@@ -23,6 +25,23 @@ on:
         type: choice
         default: ''
         options: ['', 'Backlog', 'Ready', 'In progress', 'In review', 'Done']
+      add:
+        description: 'Issue(s) neu ins Project aufnehmen'
+        required: false
+        type: boolean
+        default: false
+      addon:
+        description: 'Add-on (nur mit add)'
+        required: false
+        type: choice
+        default: ''
+        options: ['', 'Haushaltsbuch', 'ING Depot', 'Zeiterfassung', 'Grundgerüst', 'Repository']
+      priority:
+        description: 'Priorität (nur mit add)'
+        required: false
+        type: choice
+        default: ''
+        options: ['', 'Hoch', 'Mittel', 'Niedrig']
   schedule:
     # Dienstags kurz vor der Claude-Aufgabe (06:31 UTC)
     - cron: '15 6 * * 2'
@@ -49,8 +68,22 @@ jobs:
           if [ -z "$GH_TOKEN" ]; then echo "::error::Secret PROJECT_TOKEN fehlt"; exit 1; fi
           .github/scripts/backlog-sync.sh check
 
+      - name: Issues aufnehmen
+        if: ${{ inputs.add && inputs.issue != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          ISSUES: ${{ inputs.issue }}
+          STATUS: ${{ inputs.status }}
+          ADDON: ${{ inputs.addon }}
+          PRIORITY: ${{ inputs.priority }}
+        run: |
+          set -o pipefail
+          for n in ${ISSUES//,/ }; do
+            .github/scripts/backlog-sync.sh add "$n" "$STATUS" "$ADDON" "$PRIORITY" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
       - name: Status setzen
-        if: ${{ inputs.issue != '' && inputs.status != '' }}
+        if: ${{ !inputs.add && inputs.issue != '' && inputs.status != '' }}
         env:
           GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
           ISSUE: ${{ inputs.issue }}
