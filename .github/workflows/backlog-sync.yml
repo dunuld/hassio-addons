@@ -49,6 +49,11 @@ on:
 permissions:
   contents: write
 
+# Läufe nacheinander ausführen: parallele Läufe kollidieren beim Push auf backlog-snapshot
+concurrency:
+  group: backlog-sync
+  cancel-in-progress: false
+
 env:
   OWNER: dunuld
   PROJECT_NUMBER: '3'
