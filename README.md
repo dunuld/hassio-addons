@@ -49,17 +49,6 @@ je Jahr._
 
 [Dokumentation](ing_depot/DOCS.md) · [Changelog](ing_depot/CHANGELOG.md)
 
-### [Neues Add-on](./new_addon)
-
-![Version][new-addon-version-badge]
-![Stage][experimental-badge]
-![amd64][amd64-badge]
-![aarch64][aarch64-badge]
-
-_Grundgerüst für ein weiteres Add-on – noch ohne Funktion._
-
-[Dokumentation](new_addon/DOCS.md) · [Changelog](new_addon/CHANGELOG.md)
-
 ## Installation
 
 1. Klicke auf den Button **Repository zu Home Assistant hinzufügen** oben – oder füge das
@@ -86,6 +75,10 @@ _Grundgerüst für ein weiteres Add-on – noch ohne Funktion._
 Beiträge sind willkommen! Hinweise zur lokalen Entwicklung, zu Tests und zur Projektstruktur
 findest du in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Für neue Add-ons gibt es unter [`templates/addon/`](templates/addon) ein lauffähiges Grundgerüst
+(Angular + Express, Ingress, HA-Theme, Tests). Es erscheint bewusst nicht im Add-on Store; wie
+daraus ein Add-on wird, steht in [CONTRIBUTING.md](CONTRIBUTING.md#neues-add-on-anlegen).
+
 ## Lizenz
 
 Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
@@ -103,8 +96,6 @@ Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
 [ing-depot-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fing_depot%2Fconfig.yaml
 [ing-depot-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=ing_depot-v*&label=Release
 [ing-depot-releases]: https://github.com/dunuld/hassio-addons/releases?q=ing_depot-v&expanded=true
-[new-addon-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fnew_addon%2Fconfig.yaml
-[experimental-badge]: https://img.shields.io/badge/stage-experimental-orange
 [amd64-badge]: https://img.shields.io/badge/amd64-yes-green
 [aarch64-badge]: https://img.shields.io/badge/aarch64-yes-green
 [repo-btn]: https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg

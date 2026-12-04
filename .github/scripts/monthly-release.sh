@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Hilfsskript für den Workflow „Monatliches Release“ (.github/workflows/monthly-release.yml).
 # Ein Add-on ist jedes Verzeichnis im Repository-Root mit config.yaml; Add-ons mit
-# `stage: experimental` (z. B. das Grundgerüst new_addon) werden übersprungen.
+# `stage: experimental` werden übersprungen. Das Grundgerüst templates/addon (nur
+# config.yaml.template) ist kein Add-on und wird nie veröffentlicht.
 #
 #   monthly-release.sh plan
 #       Gibt die Tags der Add-ons als JSON-Array aus, deren Version aus config.yaml noch kein

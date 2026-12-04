@@ -16,7 +16,7 @@ body:
       options:
         - Haushaltsbuch (budget_tracker)
         - ING Depot (ing_depot)
-        - Neues Add-on (new_addon)
+        - Add-on-Grundgerüst (templates/addon)
         - Repository allgemein (Installation, Workflows, Doku)
         - Neues Add-on-Vorschlag
     validations:
