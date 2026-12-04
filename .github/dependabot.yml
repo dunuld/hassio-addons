@@ -1,5 +1,6 @@
 # Dependabot: automatische Update-PRs für npm, GitHub Actions und das Docker-Basisimage.
-# Jeder PR durchläuft „Code Quality“ und „CI — Build & Tests“ für das betroffene Add-on.
+# Jeder PR durchläuft „Code Quality“ und „CI — Build & Tests“ für das betroffene Add-on
+# (auch für das Grundgerüst templates/addon).
 # Neue Add-ons unter `directories` bei npm und docker ergänzen.
 version: 2
 
@@ -8,8 +9,9 @@ updates:
     directories:
       - /budget_tracker
       - /ing_depot
-      - /new_addon
       - /time_tracker
+      # Add-on-Grundgerüst, damit neue Add-ons mit aktuellen Abhängigkeiten starten
+      - /templates/addon
     schedule:
       interval: weekly
       day: monday
@@ -73,8 +75,9 @@ updates:
     directories:
       - /budget_tracker
       - /ing_depot
-      - /new_addon
       - /time_tracker
+      # Add-on-Grundgerüst, damit neue Add-ons mit aktuellen Abhängigkeiten starten
+      - /templates/addon
     schedule:
       interval: weekly
       day: monday

@@ -2,6 +2,7 @@ name: CI — Build & Tests
 
 # Läuft pro Add-on: Bei Push/PR nur für Add-ons mit Änderungen (Änderungen an .github/ → alle),
 # manuell für alle. Der Release-Workflow ruft diesen Workflow für das getaggte Add-on auf.
+# Das Add-on-Grundgerüst templates/addon wird wie ein Add-on mitgeprüft (.github/scripts/changed-addons.sh).
 on:
   push:
     branches: [main]
@@ -122,10 +123,12 @@ jobs:
         run: npm run ${{ matrix.script }}
 
       # Server-Coverage liegt in coverage/server, Angular-Coverage in coverage/<Angular-Projekt>.
+      # Artefaktnamen dürfen keinen „/“ enthalten (Grundgerüst templates/addon → templates-addon).
       - name: Coverage-Verzeichnis ermitteln
         id: report
         if: ${{ !cancelled() }}
         env:
+          ADDON: ${{ matrix.addon }}
           SUITE: ${{ matrix.suite }}
         run: |
           if [ "$SUITE" = server ]; then
@@ -134,6 +137,7 @@ jobs:
             dir=$(find coverage -mindepth 1 -maxdepth 1 -type d ! -name server 2>/dev/null | head -n 1)
           fi
           echo "dir=${dir:-coverage/none}" >> "$GITHUB_OUTPUT"
+          echo "artifact=coverage-${ADDON//\//-}-$SUITE" >> "$GITHUB_OUTPUT"
 
       - name: Coverage in Job-Zusammenfassung schreiben
         if: ${{ !cancelled() }}
@@ -153,7 +157,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.addon }}-${{ matrix.suite }}
+          name: ${{ steps.report.outputs.artifact }}
           path: ${{ matrix.addon }}/${{ steps.report.outputs.dir }}
           retention-days: 14
           if-no-files-found: ignore
