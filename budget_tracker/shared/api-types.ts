@@ -139,11 +139,111 @@ export interface ImportResult {
   /** Buchungen, die durch diesen Import als Umbuchung zwischen eigenen Konten erkannt wurden
    *  (inkl. Gegenbuchungen auf anderen Konten) */
   transferCount: number;
+  /** Buchungen, die eine vorgemerkte manuelle Zuordnung aus einer Datensicherung erhalten haben */
+  restoredCount: number;
   /** Summe aller Buchungen */
   sumCents: number;
   /** true, wenn Summe der Buchungen = Neuer Saldo − Alter Saldo */
   balanceOk: boolean;
   warnings: string[];
+}
+
+/** Kennung des Sicherungsformats (`Backup.format`) */
+export type BackupFormat = 'haushaltsbuch-datensicherung';
+
+/** Kategorie in einer Datensicherung; Regeln und Zuordnungen verweisen über den Namen darauf. */
+export interface BackupCategory {
+  name: string;
+  color: string;
+  kind: CategoryKind;
+  sort: number;
+  /** Fallback-Kategorie; wird beim Import auf die vorhandene Fallback-Kategorie abgebildet */
+  isDefault: boolean;
+}
+
+export interface BackupRule {
+  /** Name der Kategorie */
+  category: string;
+  field: RuleField;
+  matchType: RuleMatchType;
+  pattern: string;
+  priority: number;
+}
+
+export interface BackupAccount {
+  iban: string;
+  bank: string;
+  name: string;
+  color: string;
+  sort: number;
+  includeInReports: boolean;
+}
+
+/**
+ * Manuelle Zuordnung einer Buchung über einen stabilen Schlüssel, der einen Neuimport der
+ * Auszüge überlebt: IBAN + Buchungsdatum + Betrag + Empfänger + Hash des Verwendungszwecks.
+ * `occurrence` unterscheidet sonst gleiche Buchungen (0 = erste, nach Reihenfolge im Auszug).
+ */
+export interface BackupAssignment {
+  iban: string;
+  bookingDate: string;
+  amountCents: number;
+  counterparty: string;
+  /** SHA-256 (hex, 16 Zeichen) des normalisierten Verwendungszwecks */
+  purposeHash: string;
+  occurrence: number;
+  /** Name der Kategorie */
+  category: string;
+}
+
+/** Datensicherung (Export/Import unter Einstellungen → Datensicherung) */
+export interface Backup {
+  format: BackupFormat;
+  version: 1;
+  /** Zeitstempel ISO-8601 */
+  exportedAt: string;
+  /** Version des Add-ons beim Export */
+  appVersion: string;
+  categories: BackupCategory[];
+  rules: BackupRule[];
+  accounts: BackupAccount[];
+  /** Manuelle Zuordnungen inkl. noch vorgemerkter (nicht zuordenbarer) Zuordnungen */
+  assignments: BackupAssignment[];
+}
+
+/**
+ * `merge` = Kategorien nach Namen abgleichen/ergänzen, fehlende Regeln hinzufügen;
+ * `replace` = alle Regeln und nicht enthaltene Kategorien löschen, dann wie `merge`.
+ */
+export type BackupImportMode = 'merge' | 'replace';
+
+export interface BackupImportRequest {
+  mode: BackupImportMode;
+  backup: Backup;
+}
+
+export interface BackupImportResult {
+  categoriesCreated: number;
+  categoriesUpdated: number;
+  categoriesDeleted: number;
+  rulesCreated: number;
+  rulesDeleted: number;
+  accountsCreated: number;
+  accountsUpdated: number;
+  /** Zuordnungen, die vorhandenen Buchungen direkt zugewiesen wurden */
+  assignmentsApplied: number;
+  /** Zuordnungen ohne passende Buchung; werden beim nächsten passenden PDF-Import angewendet */
+  assignmentsPending: number;
+  /** Zuordnungen, deren Kategorie nicht existiert */
+  assignmentsSkipped: number;
+  /** Buchungen, die anschließend durch „Regeln neu anwenden“ geändert wurden */
+  reapplied: number;
+  warnings: string[];
+}
+
+export interface BackupStatus {
+  /** Vorgemerkte Zuordnungen, die auf den Import des passenden Auszugs warten */
+  pendingAssignments: number;
 }
 
 export interface ReapplyResult {

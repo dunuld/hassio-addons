@@ -11,6 +11,9 @@ import {
 import type {
   Account,
   AccountInput,
+  Backup,
+  BackupImportMode,
+  BackupImportResult,
   Category,
   CategoryInput,
   Rule,
@@ -50,6 +53,9 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
         (click)="activeTab.set('statements')"
       >
         Auszüge
+      </button>
+      <button class="tab" [class.active]="activeTab() === 'backup'" (click)="openBackup()">
+        Datensicherung
       </button>
     </div>
 
@@ -286,6 +292,66 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       </div>
     }
 
+    @if (activeTab() === 'backup') {
+      <div class="tab-content backup">
+        <section class="bt-card backup-card">
+          <h3>Exportieren</h3>
+          <p class="hint">
+            Sichert Kategorien, Regeln, Konten (Name, Farbe, Sortierung, „In Alle Konten“) und alle
+            manuellen Zuordnungen als JSON-Datei. Kontoauszüge sind nicht enthalten – nach einer
+            Neuanlage der Datenbank werden sie einfach erneut hochgeladen.
+          </p>
+          <button class="btn-primary" (click)="exportBackup()" [disabled]="backupBusy()">
+            Datensicherung herunterladen
+          </button>
+        </section>
+
+        <section class="bt-card backup-card">
+          <h3>Importieren</h3>
+          <p class="hint">
+            <strong>Zusammenführen</strong> ergänzt fehlende Kategorien und Regeln und übernimmt
+            Farben und Typen gleichnamiger Kategorien. <strong>Ersetzen</strong> löscht vorher alle
+            Regeln und alle Kategorien, die nicht in der Sicherung stehen. Kontoeinstellungen werden
+            über die IBAN zugeordnet. Manuelle Zuordnungen, deren Buchung noch nicht importiert ist,
+            werden vorgemerkt und beim Hochladen des passenden Kontoauszugs angewendet.
+          </p>
+          <div class="form-row">
+            <select [(ngModel)]="importMode" class="input" aria-label="Import-Modus">
+              <option value="merge">Zusammenführen</option>
+              <option value="replace">Ersetzen</option>
+            </select>
+            <label class="btn-primary file-label" [class.disabled]="backupBusy()">
+              {{ backupBusy() ? 'Importiere …' : 'Sicherung auswählen …' }}
+              <input
+                type="file"
+                accept=".json,application/json"
+                hidden
+                [disabled]="backupBusy()"
+                (change)="onBackupFileSelected($event)"
+              />
+            </label>
+          </div>
+          @if (backupMsg()) {
+            <p class="success-msg backup-msg">{{ backupMsg() }}</p>
+          }
+          @for (w of backupWarnings(); track w) {
+            <p class="warning-msg">⚠️ {{ w }}</p>
+          }
+        </section>
+
+        @if (pendingAssignments() > 0) {
+          <section class="bt-card backup-card">
+            <h3>Vorgemerkte Zuordnungen</h3>
+            <p class="hint">
+              {{ pendingAssignments() }} manuelle Zuordnungen warten auf den Import des passenden
+              Kontoauszugs.
+            </p>
+            <button class="btn-danger" (click)="clearPending()">Vormerkungen verwerfen</button>
+          </section>
+        }
+      </div>
+    }
+
     @if (errorMsg()) {
       <div class="error-msg">{{ errorMsg() }}</div>
     }
@@ -457,6 +523,32 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       font-size: 0.75rem;
     }
 
+    .backup-card {
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .backup-card h3 {
+      margin: 0 0 0.5rem;
+      font-size: 1rem;
+    }
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+    }
+    .file-label.disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .backup-msg {
+      display: block;
+      margin: 0.5rem 0 0;
+    }
+    .warning-msg {
+      color: var(--bt-error-text);
+      font-size: 0.9rem;
+      margin: 0.25rem 0 0;
+    }
+
     .success-msg {
       color: var(--bt-success-text);
       font-size: 0.9rem;
@@ -499,7 +591,9 @@ export default class SettingsComponent {
 
   private readonly accountService = inject(AccountService);
 
-  readonly activeTab = signal<'categories' | 'rules' | 'accounts' | 'statements'>('categories');
+  readonly activeTab = signal<'categories' | 'rules' | 'accounts' | 'statements' | 'backup'>(
+    'categories',
+  );
 
   // Accounts
   readonly accountList = this.accountService.accounts;
@@ -519,6 +613,13 @@ export default class SettingsComponent {
 
   // Statements
   readonly statements = signal<Statement[]>([]);
+
+  // Datensicherung
+  importMode: BackupImportMode = 'merge';
+  readonly backupBusy = signal(false);
+  readonly backupMsg = signal('');
+  readonly backupWarnings = signal<string[]>([]);
+  readonly pendingAssignments = signal(0);
 
   // Feedback
   readonly errorMsg = signal('');
@@ -691,6 +792,104 @@ export default class SettingsComponent {
     });
   }
 
+  openBackup() {
+    this.activeTab.set('backup');
+    this.loadBackupStatus();
+  }
+
+  loadBackupStatus() {
+    this.api.backupStatus().subscribe({
+      next: (status) => this.pendingAssignments.set(status.pendingAssignments),
+      error: () => this.errorMsg.set('Status der Datensicherung konnte nicht geladen werden'),
+    });
+  }
+
+  exportBackup() {
+    this.backupBusy.set(true);
+    this.errorMsg.set('');
+    this.api.exportBackup().subscribe({
+      next: (backup) => {
+        this.downloadJson(backup, `haushaltsbuch-datensicherung-${localDate()}.json`);
+        this.backupBusy.set(false);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.errorMsg.set(err.error?.error ?? 'Datensicherung konnte nicht erstellt werden');
+        this.backupBusy.set(false);
+      },
+    });
+  }
+
+  /** Bietet `data` als JSON-Datei zum Download an. */
+  downloadJson(data: unknown, fileName: string) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async onBackupFileSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) await this.importBackupFile(file);
+  }
+
+  async importBackupFile(file: File) {
+    this.errorMsg.set('');
+    this.backupMsg.set('');
+    this.backupWarnings.set([]);
+
+    let backup: Backup;
+    try {
+      backup = JSON.parse(await file.text()) as Backup;
+    } catch {
+      this.errorMsg.set('Die Datei ist keine gültige JSON-Datei.');
+      return;
+    }
+    const mode = this.importMode;
+    if (
+      mode === 'replace' &&
+      !confirm(
+        'Alle Regeln und alle Kategorien, die nicht in der Sicherung enthalten sind, werden ' +
+          'gelöscht. Buchungen gelöschter Kategorien fallen auf die Standardkategorie zurück.\n\n' +
+          'Fortfahren?',
+      )
+    ) {
+      return;
+    }
+
+    this.backupBusy.set(true);
+    this.api.importBackup({ mode, backup }).subscribe({
+      next: (result) => {
+        this.backupMsg.set(backupSummary(result));
+        this.backupWarnings.set(result.warnings);
+        this.pendingAssignments.set(0);
+        this.backupBusy.set(false);
+        this.loadCategories();
+        this.loadRules();
+        this.loadAccounts();
+        this.loadStatements();
+        this.loadBackupStatus();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.errorMsg.set(err.error?.error ?? 'Datensicherung konnte nicht importiert werden');
+        this.backupBusy.set(false);
+      },
+    });
+  }
+
+  clearPending() {
+    if (!confirm('Vorgemerkte manuelle Zuordnungen verwerfen?')) return;
+    this.api.clearPendingAssignments().subscribe({
+      next: () => this.pendingAssignments.set(0),
+      error: (err: HttpErrorResponse) =>
+        this.errorMsg.set(err.error?.error ?? 'Vormerkungen konnten nicht verworfen werden'),
+    });
+  }
+
   categoryName(categoryId: number): string {
     return this.categories().find((c) => c.id === categoryId)?.name ?? `ID: ${categoryId}`;
   }
@@ -748,4 +947,25 @@ export default class SettingsComponent {
   formatDate(iso: string): string {
     return fmtDate(iso);
   }
+}
+
+/** Heutiges Datum (lokal) als `yyyy-mm-dd` für Dateinamen. */
+function localDate(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Kurze Zusammenfassung eines Imports der Datensicherung. */
+export function backupSummary(r: BackupImportResult): string {
+  const parts = [
+    `Kategorien: ${r.categoriesCreated} neu, ${r.categoriesUpdated} aktualisiert` +
+      (r.categoriesDeleted ? `, ${r.categoriesDeleted} gelöscht` : ''),
+    `Regeln: ${r.rulesCreated} neu` + (r.rulesDeleted ? `, ${r.rulesDeleted} gelöscht` : ''),
+    `Konten: ${r.accountsCreated} neu, ${r.accountsUpdated} aktualisiert`,
+    `Manuelle Zuordnungen: ${r.assignmentsApplied} übernommen, ${r.assignmentsPending} vorgemerkt` +
+      (r.assignmentsSkipped ? `, ${r.assignmentsSkipped} übersprungen` : ''),
+  ];
+  if (r.reapplied) parts.push(`${r.reapplied} Buchungen neu kategorisiert`);
+  return `Import abgeschlossen. ${parts.join(' · ')}`;
 }

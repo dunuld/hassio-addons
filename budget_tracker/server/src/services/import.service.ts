@@ -28,6 +28,12 @@ export interface ImportServiceOptions {
    * Löschen und liefert die Zahl geänderter Buchungen. Standard: keine Erkennung.
    */
   detectTransfers?: () => number;
+  /**
+   * Wendet vorgemerkte manuelle Zuordnungen (Datensicherung) auf die Buchungen eines Kontos an;
+   * läuft innerhalb der Import-Transaktion vor der Umbuchungserkennung und liefert die Zahl
+   * zugeordneter Buchungen. Standard: keine.
+   */
+  restoreAssignments?: (accountId: number) => number;
 }
 
 export interface ImportOptions {
@@ -74,6 +80,7 @@ export class ImportService {
   private readonly parsers: BankParser[];
   private readonly categorize: Categorize;
   private readonly detectTransfers: () => number;
+  private readonly restoreAssignments: (accountId: number) => number;
 
   constructor(
     private readonly db: Database,
@@ -83,6 +90,7 @@ export class ImportService {
     this.parsers = options.parsers ?? [new IngParser()];
     this.categorize = options.categorize ?? this.defaultCategorize();
     this.detectTransfers = options.detectTransfers ?? (() => 0);
+    this.restoreAssignments = options.restoreAssignments ?? (() => 0);
   }
 
   async importPdf(
@@ -163,6 +171,7 @@ export class ImportService {
 
     let accountCreated = false;
     let transferCount = 0;
+    let restoredCount = 0;
     const statementId = transaction(this.db, () => {
       const remove = this.db.prepare('DELETE FROM statements WHERE id = ?');
       for (const duplicate of duplicates) remove.run(duplicate.id);
@@ -220,6 +229,8 @@ export class ImportService {
           assignment.ruleId,
         );
       });
+      // Vorgemerkte manuelle Zuordnungen zuerst: Umbuchungserkennung lässt manuelle unangetastet.
+      restoredCount = this.restoreAssignments(Number(accountId));
       transferCount = this.detectTransfers();
       return Number(lastInsertRowid);
     });
@@ -243,6 +254,7 @@ export class ImportService {
       accountCreated,
       uncategorizedCount,
       transferCount,
+      restoredCount,
       sumCents,
       balanceOk,
       warnings,

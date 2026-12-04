@@ -9,6 +9,30 @@ export type Database = DatabaseSync;
 /** Ältere Versionen (1, 2) stammen aus Vorabversionen mit inzwischen entfernten Migrationen. */
 export const SCHEMA_VERSION = 3;
 
+/**
+ * Rein additive Schema-Ergänzungen ohne Versionswechsel: laufen bei jedem Start idempotent und
+ * ergänzen so auch bestehende v3-Datenbanken ohne Datenverlust (keine Migration im engeren Sinn).
+ *
+ * `pending_assignments`: manuelle Zuordnungen aus einer Datensicherung, deren Buchung (noch)
+ * nicht importiert ist; werden beim Import des passenden Auszugs angewendet und dann gelöscht.
+ * `key` = stabiler Schlüssel aus IBAN, Buchungsdatum, Betrag, Empfänger, Hash des
+ * Verwendungszwecks und laufender Nummer (siehe `assignment-key.ts`).
+ */
+export const ADDITIVE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS pending_assignments (
+  key          TEXT    PRIMARY KEY,
+  iban         TEXT    NOT NULL,
+  booking_date TEXT    NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  counterparty TEXT    NOT NULL,
+  purpose_hash TEXT    NOT NULL,
+  occurrence   INTEGER NOT NULL CHECK (occurrence >= 0),
+  category_id  INTEGER NOT NULL REFERENCES categories (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS pending_assignments_by_iban ON pending_assignments (iban);
+CREATE INDEX IF NOT EXISTS pending_assignments_by_category ON pending_assignments (category_id);
+`;
+
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 /**
@@ -34,7 +58,8 @@ export function openDatabase(file: string): Database {
 
 /**
  * Legt eine neue Datenbank mit dem aktuellen Schema an. Es gibt keine Migrationen:
- * Datenbanken mit anderer Schema-Version werden abgelehnt.
+ * Datenbanken mit anderer Schema-Version werden abgelehnt. Ergänzungen aus
+ * {@link ADDITIVE_SCHEMA_SQL} werden bei jedem Start (idempotent) angelegt.
  */
 function initSchema(db: Database): void {
   const version = Number(db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0);
@@ -49,6 +74,7 @@ function initSchema(db: Database): void {
       db.exec(schemaSql());
       seedDefaults(db);
     }
+    db.exec(ADDITIVE_SCHEMA_SQL);
     ensureDefaultCategory(db);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
