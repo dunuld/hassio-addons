@@ -100,6 +100,44 @@ und bei **Regeln neu anwenden**.
   wenn es ausdrücklich ausgewählt ist. Beim Löschen eines Kontos werden auch alle seine Auszüge und
   Buchungen gelöscht.
 - **Auszüge**: Importierte Kontoauszüge mit Konto auflisten und löschen.
+- **Datensicherung**: Eigene Einstellungen und manuelle Zuordnungen exportieren und importieren
+  (siehe unten).
+
+### Datensicherung
+
+Unter **Einstellungen → Datensicherung** lädst du mit **Datensicherung herunterladen** eine
+JSON-Datei mit allem herunter, was sich nicht aus den Kontoauszügen ergibt:
+
+- Kategorien (Name, Farbe, Typ, Sortierung) und Regeln
+- Konten (Name, Farbe, Sortierung, „In Alle Konten“), zugeordnet über die IBAN
+- alle manuellen Zuordnungen von Buchungen zu Kategorien
+
+Die Kontoauszüge selbst sind nicht enthalten. Manuelle Zuordnungen werden nicht über interne IDs
+gespeichert, sondern über einen stabilen Schlüssel aus IBAN, Buchungsdatum, Betrag, Empfänger und
+einem Hash des Verwendungszwecks (gleiche Buchungen am selben Tag werden durchnummeriert). Dadurch
+passen sie auch nach dem Löschen der Datenbank und einem Neuimport der Auszüge wieder.
+
+Beim Import wählst du den Modus:
+
+- **Zusammenführen**: Fehlende Kategorien und Regeln werden ergänzt; gleichnamige Kategorien
+  übernehmen Farbe, Typ und Sortierung aus der Sicherung. Vorhandene Regeln bleiben erhalten.
+- **Ersetzen**: Alle Regeln und alle Kategorien, die nicht in der Sicherung stehen, werden vorher
+  gelöscht. Buchungen gelöschter Kategorien fallen auf die Standardkategorie zurück.
+
+In beiden Modi wird die Standardkategorie der Sicherung auf die vorhandene Standardkategorie
+abgebildet, Konten werden über die IBAN aktualisiert oder – falls noch kein Auszug importiert ist –
+schon angelegt, und anschließend werden die Regeln neu angewendet. Manuelle Zuordnungen, deren
+Buchung bereits vorhanden ist, werden sofort übernommen. Alle anderen werden **vorgemerkt** und
+automatisch angewendet, sobald du den passenden Kontoauszug hochlädst. Die Zahl der vorgemerkten
+Zuordnungen siehst du im Tab Datensicherung; dort lassen sie sich auch verwerfen.
+
+**Empfohlener Ablauf, wenn die Datenbank neu angelegt werden muss:**
+
+1. Vor dem Update **Datensicherung herunterladen**.
+2. `/data/budget.db` und `/data/uploads/` löschen und das Add-on neu starten.
+3. Die Sicherung unter **Einstellungen → Datensicherung** importieren (Modus „Ersetzen“, damit
+   gelöschte Standardkategorien und -regeln nicht zurückkommen).
+4. Die Kontoauszüge erneut hochladen – manuelle Zuordnungen werden dabei wiederhergestellt.
 
 ### Darstellung
 
@@ -122,7 +160,8 @@ Add-ons enthalten.
 Die Datenbank wird beim ersten Start angelegt; es gibt keine automatischen Migrationen. Passt eine
 vorhandene `budget.db` nicht zur installierten Version (z. B. aus einer Vorabversion vor 1.4.0),
 startet das Add-on mit einer Fehlermeldung. Lösche dann `/data/budget.db` und `/data/uploads/`
-und importiere die Kontoauszüge neu.
+und importiere die Kontoauszüge neu. Eigene Kategorien, Regeln, Kontoeinstellungen und manuelle
+Zuordnungen stellst du über eine vorher erstellte [Datensicherung](#datensicherung) wieder her.
 
 ## Bekannte Einschränkungen
 

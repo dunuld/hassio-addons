@@ -19,6 +19,7 @@ automatisch ausgelesen, anhand von Regeln kategorisiert und als Diagramme darges
 - **Monatsübersicht** mit Einnahmen, Ausgaben, Saldo und Ausgaben nach Kategorie
 - **Transaktionsliste** mit Filtern und direkter Kategorie-Zuordnung
 - **Verlauf** über mehrere Monate als gestapeltes Balkendiagramm
+- **Datensicherung** von Kategorien, Regeln, Konten und manuellen Zuordnungen als JSON
 - **Nahtlose Integration** als Panel über Ingress – übernimmt das aktive Home-Assistant-Theme
 - **Lokal & privat**: Alle Daten bleiben auf deinem Home-Assistant-System
 

@@ -1,8 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import SettingsComponent from './settings.component';
-import type { Account, Category, Rule, Statement } from '../../../../shared/api-types';
+import SettingsComponent, { backupSummary } from './settings.component';
+import type {
+  Account,
+  BackupImportResult,
+  Category,
+  Rule,
+  Statement,
+} from '../../../../shared/api-types';
 
 describe('SettingsComponent', () => {
   let httpMock: HttpTestingController;
@@ -82,16 +88,17 @@ describe('SettingsComponent', () => {
     httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);
   });
 
-  it('should display all four tabs', () => {
+  it('should display all five tabs', () => {
     const fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     const tabs = compiled.querySelectorAll('.tab');
-    expect(tabs.length).toBe(4);
+    expect(tabs.length).toBe(5);
     expect(tabs[0]?.textContent).toContain('Kategorien');
     expect(tabs[1]?.textContent).toContain('Regeln');
     expect(tabs[2]?.textContent).toContain('Konten');
     expect(tabs[3]?.textContent).toContain('Auszüge');
+    expect(tabs[4]?.textContent).toContain('Datensicherung');
     httpMock.expectOne((req) => req.url.includes('api/categories')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/rules')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);
@@ -793,6 +800,197 @@ describe('SettingsComponent', () => {
       expect(
         fixture.componentInstance.balanceLabel(fixture.componentInstance.accountList()[0]!),
       ).toBe('');
+    });
+  });
+
+  describe('Datensicherung', () => {
+    const importResult = (overrides: Partial<BackupImportResult> = {}): BackupImportResult => ({
+      categoriesCreated: 2,
+      categoriesUpdated: 3,
+      categoriesDeleted: 0,
+      rulesCreated: 4,
+      rulesDeleted: 0,
+      accountsCreated: 1,
+      accountsUpdated: 0,
+      assignmentsApplied: 5,
+      assignmentsPending: 6,
+      assignmentsSkipped: 0,
+      reapplied: 0,
+      warnings: [],
+      ...overrides,
+    });
+
+    async function openBackupTab(pending = 0) {
+      const fixture = TestBed.createComponent(SettingsComponent);
+      fixture.detectChanges();
+      httpMock.expectOne('api/categories').flush([]);
+      httpMock.expectOne('api/rules').flush([]);
+      httpMock.expectOne('api/statements').flush([]);
+      const el = fixture.nativeElement as HTMLElement;
+      (
+        [...el.querySelectorAll('.tab')].find((t) =>
+          t.textContent?.includes('Datensicherung'),
+        ) as HTMLElement
+      ).click();
+      httpMock.expectOne('api/backup/status').flush({ pendingAssignments: pending });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { fixture, component: fixture.componentInstance, el };
+    }
+
+    const backupFile = (content: string) =>
+      new File([content], 'sicherung.json', { type: 'application/json' });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('lädt den Status und zeigt vorgemerkte Zuordnungen, die verworfen werden können', async () => {
+      const { fixture, component, el } = await openBackupTab(7);
+      expect(component.activeTab()).toBe('backup');
+      expect(el.textContent).toContain('7 manuelle Zuordnungen warten');
+
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      (el.querySelector('.backup .btn-danger') as HTMLButtonElement).click();
+      const req = httpMock.expectOne('api/backup/pending');
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null);
+      fixture.detectChanges();
+      expect(component.pendingAssignments()).toBe(0);
+      expect(el.textContent).not.toContain('warten auf den Import');
+    });
+
+    it('verwirft nichts ohne Bestätigung und meldet Fehler', async () => {
+      const { component } = await openBackupTab(1);
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      component.clearPending();
+      httpMock.expectNone('api/backup/pending');
+
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      component.clearPending();
+      httpMock.expectOne('api/backup/pending').error(new ProgressEvent('error'));
+      expect(component.errorMsg()).toBe('Vormerkungen konnten nicht verworfen werden');
+
+      component.loadBackupStatus();
+      httpMock.expectOne('api/backup/status').error(new ProgressEvent('error'));
+      expect(component.errorMsg()).toContain('Status der Datensicherung');
+    });
+
+    it('exportiert die Sicherung als JSON-Datei', async () => {
+      const { component, el } = await openBackupTab();
+      const download = vi.spyOn(component, 'downloadJson').mockImplementation(() => undefined);
+
+      (el.querySelector('.backup .btn-primary') as HTMLButtonElement).click();
+      expect(component.backupBusy()).toBe(true);
+      httpMock.expectOne('api/backup').flush({ format: 'haushaltsbuch-datensicherung' });
+
+      expect(download).toHaveBeenCalledWith(
+        { format: 'haushaltsbuch-datensicherung' },
+        expect.stringMatching(/^haushaltsbuch-datensicherung-\d{4}-\d{2}-\d{2}\.json$/),
+      );
+      expect(component.backupBusy()).toBe(false);
+    });
+
+    it('meldet Fehler beim Export', async () => {
+      const { component } = await openBackupTab();
+      component.exportBackup();
+      httpMock.expectOne('api/backup').error(new ProgressEvent('error'));
+      expect(component.errorMsg()).toBe('Datensicherung konnte nicht erstellt werden');
+      expect(component.backupBusy()).toBe(false);
+    });
+
+    it('downloadJson erzeugt einen Download-Link', async () => {
+      const { component } = await openBackupTab();
+      const createUrl = vi.fn(() => 'blob:test');
+      const revokeUrl = vi.fn();
+      Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+
+      component.downloadJson({ a: 1 }, 'x.json');
+      expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+      expect(click).toHaveBeenCalled();
+      expect(revokeUrl).toHaveBeenCalledWith('blob:test');
+    });
+
+    it('importiert zusammenführend, zeigt das Ergebnis und lädt die Daten neu', async () => {
+      const { fixture, component, el } = await openBackupTab();
+      const backup = { format: 'haushaltsbuch-datensicherung', version: 1 };
+      const input = el.querySelector('input[type=file]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [backupFile(JSON.stringify(backup))] });
+      input.dispatchEvent(new Event('change'));
+      await vi
+        .waitFor(() => httpMock.expectOne('api/backup/import'), { timeout: 1000 })
+        .then((req) => {
+          expect(req.request.body).toEqual({ mode: 'merge', backup });
+          req.flush(importResult({ warnings: ['Achtung'] }));
+        });
+
+      httpMock.expectOne('api/categories').flush(createMockCategories());
+      httpMock.expectOne('api/rules').flush(createMockRules());
+      httpMock.expectOne('api/statements').flush([]);
+      httpMock.expectOne('api/backup/status').flush({ pendingAssignments: 6 });
+      fixture.detectChanges();
+
+      expect(component.backupMsg()).toContain('5 übernommen, 6 vorgemerkt');
+      expect(component.categories()).toHaveLength(3);
+      expect(el.textContent).toContain('Achtung');
+      expect(el.textContent).toContain('6 manuelle Zuordnungen warten');
+    });
+
+    it('fragt beim Ersetzen nach und bricht ohne Bestätigung ab', async () => {
+      const { component } = await openBackupTab();
+      component.importMode = 'replace';
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await component.importBackupFile(backupFile('{}'));
+      expect(confirmSpy).toHaveBeenCalled();
+      httpMock.expectNone('api/backup/import');
+
+      confirmSpy.mockReturnValue(true);
+      await component.importBackupFile(backupFile('{}'));
+      const req = httpMock.expectOne('api/backup/import');
+      expect(req.request.body.mode).toBe('replace');
+      req.flush(
+        { error: 'Die Datei ist keine Datensicherung des Haushaltsbuchs.' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      expect(component.errorMsg()).toBe('Die Datei ist keine Datensicherung des Haushaltsbuchs.');
+      expect(component.backupBusy()).toBe(false);
+    });
+
+    it('meldet ungültiges JSON ohne Request', async () => {
+      const { component } = await openBackupTab();
+      await component.importBackupFile(backupFile('kein json'));
+      httpMock.expectNone('api/backup/import');
+      expect(component.errorMsg()).toBe('Die Datei ist keine gültige JSON-Datei.');
+    });
+
+    it('ignoriert eine leere Dateiauswahl', async () => {
+      const { component } = await openBackupTab();
+      const input = document.createElement('input');
+      await component.onBackupFileSelected({ target: input } as unknown as Event);
+      httpMock.expectNone('api/backup/import');
+    });
+
+    it('fasst das Import-Ergebnis zusammen', () => {
+      expect(backupSummary(importResult())).toBe(
+        'Import abgeschlossen. Kategorien: 2 neu, 3 aktualisiert · Regeln: 4 neu · ' +
+          'Konten: 1 neu, 0 aktualisiert · Manuelle Zuordnungen: 5 übernommen, 6 vorgemerkt',
+      );
+      expect(
+        backupSummary(
+          importResult({
+            categoriesDeleted: 1,
+            rulesDeleted: 2,
+            assignmentsSkipped: 3,
+            reapplied: 4,
+          }),
+        ),
+      ).toBe(
+        'Import abgeschlossen. Kategorien: 2 neu, 3 aktualisiert, 1 gelöscht · ' +
+          'Regeln: 4 neu, 2 gelöscht · Konten: 1 neu, 0 aktualisiert · ' +
+          'Manuelle Zuordnungen: 5 übernommen, 6 vorgemerkt, 3 übersprungen · ' +
+          '4 Buchungen neu kategorisiert',
+      );
     });
   });
 });

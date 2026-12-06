@@ -1,6 +1,22 @@
 # Changelog
 
-## 1.5.0 (2026-12-01)
+## 1.5.0 (2026-12-06)
+
+### Neu
+
+- **Einstellungen → Datensicherung**: Kategorien, Regeln, Konten (Name, Farbe, Sortierung,
+  „In Alle Konten“) und alle manuellen Zuordnungen als JSON-Datei exportieren und wieder
+  importieren – z. B. bevor `/data/budget.db` nach einem Update neu angelegt werden muss.
+- **Import zusammenführen oder ersetzen**: „Zusammenführen“ ergänzt fehlende Kategorien und Regeln
+  und übernimmt Farbe, Typ und Sortierung gleichnamiger Kategorien; „Ersetzen“ löscht vorher alle
+  Regeln und alle Kategorien, die nicht in der Sicherung stehen. Konten werden über die IBAN
+  zugeordnet und bei Bedarf schon vor dem ersten Auszug angelegt. Anschließend werden die Regeln
+  neu angewendet.
+- **Manuelle Zuordnungen überleben einen Neuimport**: Sie werden über einen stabilen Schlüssel
+  (IBAN, Buchungsdatum, Betrag, Empfänger, Hash des Verwendungszwecks) gesichert. Ist die Buchung
+  beim Import der Sicherung noch nicht vorhanden, wird die Zuordnung vorgemerkt und beim Hochladen
+  des passenden Kontoauszugs automatisch angewendet. Das Import-Ergebnis im Upload nennt die Zahl
+  wiederhergestellter Zuordnungen.
 
 ### Behoben
 
@@ -25,6 +41,10 @@
   und Lösch-Trigger werden beim Start ersetzt, das Tabellenschema (v3) bleibt unverändert
 - Der Typ einer Standardkategorie kann per API nicht mehr geändert werden (409
   `DEFAULT_CATEGORY`)
+- API: `GET api/backup`, `POST api/backup/import`, `GET api/backup/status`,
+  `DELETE api/backup/pending`; `ImportResult.restoredCount`
+- Neue Tabelle `pending_assignments`. Sie wird bei jedem Start per `CREATE TABLE IF NOT EXISTS`
+  ergänzt; das Schema bleibt v3, eine vorhandene `budget.db` aus 1.4.0 läuft ohne Neuimport weiter.
 
 ## 1.4.0 (2026-11-09)
 

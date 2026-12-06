@@ -56,6 +56,10 @@
           {{ result()!.transferCount }} Buchungen als Umbuchung zwischen eigenen Konten erkannt
         </dd>
       }
+      @if (result()!.restoredCount) {
+        <dt>Datensicherung</dt>
+        <dd>{{ result()!.restoredCount }} manuelle Zuordnungen wiederhergestellt</dd>
+      }
     </dl>
     @if (!result()!.balanceOk) {
       <div class="warning">
