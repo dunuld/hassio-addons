@@ -165,6 +165,39 @@ export function localClockTime(d: Date): ClockTime {
   return minutesToClock(d.getHours() * 60 + d.getMinutes());
 }
 
+const zonedFormats = new Map<string, Intl.DateTimeFormat>();
+
+function zonedParts(d: Date, timeZone: string): Record<string, string> {
+  let format = zonedFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    zonedFormats.set(timeZone, format);
+  }
+  const parts: Record<string, string> = {};
+  for (const { type, value } of format.formatToParts(d)) parts[type] = value;
+  return parts;
+}
+
+/** Datum eines Zeitpunkts in der IANA-Zeitzone `timeZone` als `YYYY-MM-DD`. */
+export function zonedIsoDate(d: Date, timeZone: string): IsoDate {
+  const p = zonedParts(d, timeZone);
+  return `${p['year']}-${p['month']}-${p['day']}`;
+}
+
+/** Uhrzeit eines Zeitpunkts in der IANA-Zeitzone `timeZone` als `HH:MM`. */
+export function zonedClockTime(d: Date, timeZone: string): ClockTime {
+  const p = zonedParts(d, timeZone);
+  return `${p['hour']}:${p['minute']}`;
+}
+
 // ---------- Tagesberechnung ----------
 
 export interface StampPair {

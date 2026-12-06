@@ -23,6 +23,8 @@ export interface AppOptions {
   fallbackUser?: HaUser | null;
   /** Uhr für „heute“/„jetzt“ (Tests) */
   now?: () => Date;
+  /** IANA-Zeitzone für „heute“/„jetzt“; Standard: Zeitzone der Node-Laufzeit */
+  timeZone?: string;
 }
 
 /** Entfernt das IPv4-mapped-Präfix (`::ffff:172.30.32.2` → `172.30.32.2`). */
@@ -81,7 +83,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   });
 
   const holidays = new HolidayCalendar();
-  const time = new TimeService(db, holidays, options.now);
+  const time = new TimeService(db, holidays, options.now, options.timeZone);
 
   api.get('/regions', (_req, res) => {
     res.json(holidays.regions());

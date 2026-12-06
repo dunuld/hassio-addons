@@ -18,16 +18,17 @@ import {
   baseTargetMinutes,
   calculateDay,
   dateRange,
-  localClockTime,
-  localIsoDate,
   minutesToQuarters,
   scheduleFor,
   stampEndFor,
   targetMinutes,
   weekdayOf,
+  zonedClockTime,
+  zonedIsoDate,
 } from '../../../shared/time-calc.js';
 import type { Database } from '../db/database.js';
 import type { HolidayCalendar } from '../holidays.js';
+import { systemTimeZone } from '../timezone.js';
 
 type Row = Record<string, unknown>;
 
@@ -81,22 +82,25 @@ export const BOOKING_SELECT = `
 
 /**
  * Berechnet Tages-Zusammenfassungen, Soll/Ist und das Überstundenkonto eines Benutzers.
- * `now` ist injizierbar, damit Tests ein festes „heute“ verwenden können.
+ * `now` und `timeZone` sind injizierbar, damit Tests ein festes „heute“ verwenden können.
  */
 export class TimeService {
   constructor(
     private readonly db: Database,
     private readonly holidays: HolidayCalendar,
     private readonly now: () => Date = () => new Date(),
+    /** IANA-Zeitzone, in der „heute“ und „jetzt“ gelten (Home Assistant) */
+    readonly timeZone: string = systemTimeZone(),
   ) {}
 
+  /** Heutiges Datum in der Zeitzone `timeZone` */
   today(): IsoDate {
-    return localIsoDate(this.now());
+    return zonedIsoDate(this.now(), this.timeZone);
   }
 
-  /** Aktuelle Uhrzeit `HH:MM` */
+  /** Aktuelle Uhrzeit `HH:MM` in der Zeitzone `timeZone` */
   nowClock(): string {
-    return localClockTime(this.now());
+    return zonedClockTime(this.now(), this.timeZone);
   }
 
   /**
