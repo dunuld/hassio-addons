@@ -13,7 +13,7 @@ import type {
 import { assignmentKey, keyedTransactions, purposeHash } from '../src/assignment-key.js';
 import { createApp } from '../src/app.js';
 import { openDatabase, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME } from '../src/db/seed.js';
+import { DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME } from '../src/db/seed.js';
 import { BACKUP_FORMAT, parseBackup } from '../src/services/backup.service.js';
 import { SYNTHETIC_ING_PDF } from './fixtures.js';
 import { categoryId, insertTransactions } from './helpers.js';
@@ -134,9 +134,12 @@ describe('GET api/backup', () => {
       sort: 5,
       isDefault: false,
     });
-    expect(backup.categories.filter((c) => c.isDefault).map((c) => c.name)).toEqual([
-      DEFAULT_CATEGORY_NAME,
-    ]);
+    expect(
+      backup.categories
+        .filter((c) => c.isDefault)
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual([DEFAULT_INCOME_CATEGORY_NAME, DEFAULT_CATEGORY_NAME]);
     expect(backup.rules).toContainEqual({
       category: 'Hobby',
       field: 'purpose',
@@ -324,7 +327,14 @@ describe('POST api/backup/import – Kategorien und Regeln', () => {
       sort: 1,
     });
     // Die Standardkategorie übernimmt Name und Farbe aus der Sicherung.
-    expect(after.find((c) => c.isDefault)).toMatchObject({ name: 'Rest', color: '#222222' });
+    expect(after.find((c) => c.isDefault && c.kind === 'expense')).toMatchObject({
+      name: 'Rest',
+      color: '#222222',
+    });
+    // Die Sicherung enthält keine Einnahmen-Standardkategorie → bleibt unverändert.
+    expect(after.find((c) => c.isDefault && c.kind === 'income')).toMatchObject({
+      name: DEFAULT_INCOME_CATEGORY_NAME,
+    });
     const rulesAfter = (await request(app).get('/api/rules')).body as Rule[];
     expect(rulesAfter).toHaveLength(rulesBefore.length + 1);
   });
@@ -347,7 +357,13 @@ describe('POST api/backup/import – Kategorien und Regeln', () => {
     const names = ((await request(app).get('/api/categories')).body as Category[]).map(
       (c) => c.name,
     );
-    expect(names.sort()).toEqual(['Lebensmittel & Einkäufe', 'Reisen', 'Rest']);
+    // Standardkategorien bleiben immer erhalten.
+    expect(names.sort()).toEqual([
+      'Lebensmittel & Einkäufe',
+      'Reisen',
+      'Rest',
+      DEFAULT_INCOME_CATEGORY_NAME,
+    ]);
     expect((await request(app).get('/api/rules')).body).toHaveLength(2);
     // Buchungen gelöschter Kategorien fallen auf die Standardkategorie zurück.
     const tx = db.prepare('SELECT category_id FROM transactions WHERE id = ?').get(manualId!);
@@ -366,9 +382,57 @@ describe('POST api/backup/import – Kategorien und Regeln', () => {
     ).body as BackupImportResult;
     expect(result.warnings).toEqual([expect.stringContaining('heißt weiterhin „Sonstiges“')]);
     const categories = (await request(app).get('/api/categories')).body as Category[];
-    expect(categories.find((c) => c.isDefault)).toMatchObject({
+    expect(categories.find((c) => c.isDefault && c.kind === 'expense')).toMatchObject({
       name: DEFAULT_CATEGORY_NAME,
       color: '#333333',
+    });
+  });
+
+  it('bildet die Standardkategorien je Typ ab', async () => {
+    const result = (
+      await importBackup(
+        emptyBackup({
+          categories: [
+            { name: 'Rest', color: '#222222', kind: 'expense', sort: 98, isDefault: true },
+            { name: 'Zufluss', color: '#444444', kind: 'income', sort: 99, isDefault: true },
+          ],
+        }),
+      ).expect(200)
+    ).body as BackupImportResult;
+    expect(result).toMatchObject({ categoriesCreated: 0, categoriesUpdated: 2, warnings: [] });
+    const defaults = ((await request(app).get('/api/categories')).body as Category[]).filter(
+      (c) => c.isDefault,
+    );
+    expect(defaults).toHaveLength(2);
+    expect(defaults.find((c) => c.kind === 'expense')).toMatchObject({ name: 'Rest' });
+    expect(defaults.find((c) => c.kind === 'income')).toMatchObject({
+      name: 'Zufluss',
+      color: '#444444',
+    });
+  });
+
+  it('ändert den Typ einer Standardkategorie nicht', async () => {
+    const result = (
+      await importBackup(
+        emptyBackup({
+          categories: [
+            {
+              name: DEFAULT_INCOME_CATEGORY_NAME,
+              color: '#555555',
+              kind: 'expense',
+              sort: 1,
+              isDefault: false,
+            },
+          ],
+        }),
+      ).expect(200)
+    ).body as BackupImportResult;
+    expect(result.warnings).toEqual([expect.stringContaining('behält ihren Typ')]);
+    const categories = (await request(app).get('/api/categories')).body as Category[];
+    expect(categories.find((c) => c.name === DEFAULT_INCOME_CATEGORY_NAME)).toMatchObject({
+      kind: 'income',
+      isDefault: true,
+      color: '#555555',
     });
   });
 
@@ -427,7 +491,7 @@ describe('POST api/backup/import – Validierung', () => {
       'doppelt',
     ],
     [
-      'zwei Standardkategorien',
+      'zwei Standardkategorien desselben Typs',
       emptyBackup({
         categories: [
           { name: 'A', color: '#000000', kind: 'expense', sort: 1, isDefault: true },

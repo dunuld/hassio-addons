@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  CostPriceInput,
   Depot,
   DepotDocument,
   DepotUpdate,
@@ -106,6 +107,11 @@ export class ApiService {
 
   addPrice(isin: string, input: PriceInput) {
     return this.http.post<void>(`api/securities/${isin}/prices`, input);
+  }
+
+  /** Einstandskurs der Stücke aus dem Startpunkt eines Depots */
+  setCostPrice(depotId: number, isin: string, input: CostPriceInput) {
+    return this.http.put<void>(`api/depots/${depotId}/cost-prices/${isin}`, input);
   }
 
   updateSecurity(isin: string, update: SecurityUpdate) {

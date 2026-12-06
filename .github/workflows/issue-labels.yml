@@ -1,0 +1,78 @@
+name: Issue-Labels
+
+# Setzt das Label des Add-ons aus dem Dropdown „Add-on“ der Issue-Vorlagen
+# (.github/ISSUE_TEMPLATE/*.yml). Der Wert steht im Issue-Body unter „### Add-on“; das Label ist
+# der Verzeichnisname in Klammern, z. B. „Zeiterfassung (time_tracker)“ → time_tracker,
+# „Repository allgemein (…)“ → repository. Fehlende Labels werden angelegt.
+# Wird das Dropdown nachträglich geändert, wird nur das Label des alten Werts entfernt; manuell
+# gesetzte Labels bleiben erhalten. Issues ohne Add-on-Dropdown bleiben unverändert.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-labels-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Add-on-Label setzen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Label aus dem Dropdown setzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          # Issue-Texte nur über die Umgebung übergeben, nie direkt ins Skript einsetzen
+          BODY: ${{ github.event.issue.body }}
+          OLD_BODY: ${{ github.event.changes.body.from }}
+          BODY_CHANGED: ${{ github.event.changes.body != null }}
+          CURRENT: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          set -euo pipefail
+
+          # Label zum Dropdown-Wert im Body ($1) ausgeben, leer wenn keins passt
+          addon_label() {
+            local value
+            # Erste nicht leere Zeile nach der Überschrift „### Add-on“
+            value=$(printf '%s\n' "$1" | tr -d '\r' \
+              | awk '/^### Add-on[[:space:]]*$/ {f=1; next} f && NF {print; exit}')
+            case "$value" in
+              *'(budget_tracker)'*) echo budget_tracker ;;
+              *'(time_tracker)'*) echo time_tracker ;;
+              *'(ing_depot)'*) echo ing_depot ;;
+              *'(new_addon)'*) echo new_addon ;;
+              'Repository allgemein'*) echo repository ;;
+            esac
+          }
+
+          has_label() { jq -e --arg l "$1" 'index($l) != null' <<<"$CURRENT" > /dev/null; }
+
+          label=$(addon_label "$BODY")
+
+          # Bei geändertem Dropdown das Label des alten Werts entfernen
+          if [ "$BODY_CHANGED" = true ]; then
+            old=$(addon_label "$OLD_BODY")
+            if [ -n "$old" ] && [ "$old" != "$label" ] && has_label "$old"; then
+              gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$old" --silent
+              echo "Label $old entfernt." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+          if [ -z "$label" ]; then echo "Kein Add-on-Label aus dem Body ableitbar."; exit 0; fi
+          if has_label "$label"; then echo "Label $label ist bereits gesetzt."; exit 0; fi
+
+          # Fehlendes Label anlegen (Farbe wie die vorhandenen Add-on-Labels)
+          if ! gh api "repos/$REPO/labels/$label" --silent 2> /dev/null; then
+            gh api "repos/$REPO/labels" -f name="$label" -f color=ededed --silent
+            echo "Label $label angelegt."
+          fi
+
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$label" --silent
+          echo "Label $label gesetzt." | tee -a "$GITHUB_STEP_SUMMARY"

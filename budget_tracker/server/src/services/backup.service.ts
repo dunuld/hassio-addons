@@ -19,12 +19,14 @@ import {
 } from '../assignment-key.js';
 import { compileRuleRegex } from '../categorization/categorizer.js';
 import { transaction, type Database } from '../db/database.js';
+import type { DefaultCategoryKind } from '../db/seed.js';
 import { badRequest } from '../http-error.js';
 
 export const BACKUP_FORMAT = 'haushaltsbuch-datensicherung';
 export const BACKUP_VERSION = 1;
 
 const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer'];
+const DEFAULT_KINDS: readonly DefaultCategoryKind[] = ['expense', 'income'];
 const FIELDS: readonly RuleField[] = ['counterparty', 'purpose', 'any'];
 const MATCH_TYPES: readonly RuleMatchType[] = ['contains', 'regex'];
 const MODES: readonly BackupImportMode[] = ['merge', 'replace'];
@@ -99,6 +101,10 @@ export function parseBackup(input: unknown): Backup {
       isDefault: field(c, 'isDefault', where, bool),
     };
   });
+  // Umbuchungen haben keine Fallback-Kategorie (siehe ensureDefaultCategories) → normal importieren.
+  for (const category of categories) {
+    if (category.isDefault && category.kind === 'transfer') category.isDefault = false;
+  }
   const names = new Set<string>();
   for (const category of categories) {
     const lower = category.name.toLowerCase();
@@ -107,8 +113,11 @@ export function parseBackup(input: unknown): Backup {
     }
     names.add(lower);
   }
-  if (categories.filter((c) => c.isDefault).length > 1) {
-    throw badRequest('Datensicherung: mehr als eine Standardkategorie');
+  // Je Typ höchstens eine Standardkategorie; fehlt eine, bleibt die vorhandene unverändert.
+  for (const kind of DEFAULT_KINDS) {
+    if (categories.filter((c) => c.isDefault && c.kind === kind).length > 1) {
+      throw badRequest(`Datensicherung: mehr als eine Standardkategorie vom Typ „${kind}“`);
+    }
   }
 
   const rules: BackupRule[] = list(input['rules'], 'rules').map((r, i) => {
@@ -177,6 +186,7 @@ export function parseBackup(input: unknown): Backup {
 interface CategoryRow {
   id: number;
   name: string;
+  kind: CategoryKind;
   is_default: number;
 }
 
@@ -367,8 +377,9 @@ export class BackupService {
 
   /**
    * Gleicht Kategorien über den Namen (ohne Groß-/Kleinschreibung) ab: vorhandene werden
-   * aktualisiert, fehlende angelegt. Die Standardkategorie der Sicherung wird immer auf die
-   * vorhandene Standardkategorie abgebildet. Bei `replace` werden alle übrigen Kategorien gelöscht.
+   * aktualisiert, fehlende angelegt. Die Standardkategorien der Sicherung werden je Typ immer auf
+   * die vorhandene Standardkategorie desselben Typs abgebildet; deren Typ ändert sich nie.
+   * Bei `replace` werden alle übrigen Kategorien gelöscht.
    * Liefert die Zuordnung Name (klein) → ID.
    */
   private importCategories(
@@ -377,10 +388,11 @@ export class BackupService {
     result: BackupImportResult,
   ): Map<string, number> {
     const rows = this.db
-      .prepare('SELECT id, name, is_default FROM categories')
+      .prepare('SELECT id, name, kind, is_default FROM categories')
       .all() as unknown as CategoryRow[];
     const byName = new Map(rows.map((row) => [row.name.toLowerCase(), row]));
-    const defaultRow = rows.find((row) => Number(row.is_default) === 1)!;
+    const defaultRows = rows.filter((row) => Number(row.is_default) === 1);
+    const defaultIds = new Set(defaultRows.map((row) => Number(row.id)));
     const ids = new Map<string, number>();
 
     const update = this.db.prepare(
@@ -392,7 +404,10 @@ export class BackupService {
 
     for (const category of categories) {
       const lower = category.name.toLowerCase();
-      if (category.isDefault) {
+      const defaultRow = category.isDefault
+        ? defaultRows.find((row) => row.kind === category.kind)
+        : undefined;
+      if (defaultRow) {
         const sameName = byName.get(lower);
         let name = category.name;
         if (sameName && Number(sameName.id) !== Number(defaultRow.id)) {
@@ -402,7 +417,7 @@ export class BackupService {
             `Die Standardkategorie heißt weiterhin „${defaultRow.name}“, da „${category.name}“ bereits existiert.`,
           );
         }
-        update.run(name, category.color, category.kind, category.sort, defaultRow.id);
+        update.run(name, category.color, defaultRow.kind, category.sort, defaultRow.id);
         byName.delete(defaultRow.name.toLowerCase());
         defaultRow.name = name;
         byName.set(name.toLowerCase(), defaultRow);
@@ -413,7 +428,15 @@ export class BackupService {
 
       const existing = byName.get(lower);
       if (existing) {
-        update.run(existing.name, category.color, category.kind, category.sort, existing.id);
+        // Typ einer Standardkategorie bleibt unverändert (sonst fehlte die Fallback-Kategorie).
+        let kind = category.kind;
+        if (defaultIds.has(Number(existing.id)) && kind !== existing.kind) {
+          kind = existing.kind;
+          result.warnings.push(
+            `„${existing.name}“ ist eine Standardkategorie und behält ihren Typ.`,
+          );
+        }
+        update.run(existing.name, category.color, kind, category.sort, existing.id);
         ids.set(lower, Number(existing.id));
         result.categoriesUpdated++;
       } else {
@@ -423,7 +446,12 @@ export class BackupService {
           category.kind,
           category.sort,
         );
-        const row = { id: Number(lastInsertRowid), name: category.name, is_default: 0 };
+        const row: CategoryRow = {
+          id: Number(lastInsertRowid),
+          name: category.name,
+          kind: category.kind,
+          is_default: 0,
+        };
         byName.set(lower, row);
         ids.set(lower, row.id);
         result.categoriesCreated++;
@@ -431,11 +459,12 @@ export class BackupService {
     }
 
     if (replace) {
-      const keep = new Set([...ids.values(), Number(defaultRow.id)]);
+      const keep = new Set([...ids.values(), ...defaultIds]);
       const remove = this.db.prepare('DELETE FROM categories WHERE id = ?');
       for (const row of byName.values()) {
         if (keep.has(Number(row.id))) continue;
-        // Trigger setzt deren Buchungen auf die Standardkategorie zurück.
+        // Trigger setzt deren Buchungen je nach Vorzeichen auf „Sonstiges“ bzw.
+        // „Sonstige Einnahmen“ zurück.
         remove.run(row.id);
         result.categoriesDeleted++;
       }

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureDefaultCategory, seedDefaults } from './seed.js';
+import { ensureDefaultCategories, seedDefaults } from './seed.js';
 
 /** Kapselt den SQLite-Treiber (node:sqlite); bei Bedarf gegen better-sqlite3 austauschbar. */
 export type Database = DatabaseSync;
@@ -75,7 +75,7 @@ function initSchema(db: Database): void {
       seedDefaults(db);
     }
     db.exec(ADDITIVE_SCHEMA_SQL);
-    ensureDefaultCategory(db);
+    ensureDefaultCategories(db);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }

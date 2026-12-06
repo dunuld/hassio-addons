@@ -3,8 +3,12 @@ import type { DayType, DayWarning, Location, Weekday } from '../../../shared/api
 export {
   formatDuration,
   formatQuarters,
+  formatStampEnd,
+  isNextDayEnd,
   localClockTime,
   localIsoDate,
+  stampEndClock,
+  stampEndFor,
 } from '../../../shared/time-calc';
 
 export const DAY_TYPE_LABELS: Record<DayType, string> = {

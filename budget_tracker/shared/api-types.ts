@@ -14,7 +14,11 @@ export interface Category {
   color: string;
   kind: CategoryKind;
   sort: number;
-  /** Fallback-Kategorie ("Sonstiges"); genau eine, nicht löschbar */
+  /**
+   * Fallback-Kategorie für Buchungen ohne passende Regel; genau eine je Typ `expense`
+   * („Sonstiges“, Abbuchungen) und `income` („Sonstige Einnahmen“, Gutschriften).
+   * Nicht löschbar, Typ nicht änderbar.
+   */
   isDefault: boolean;
 }
 
@@ -157,7 +161,7 @@ export interface BackupCategory {
   color: string;
   kind: CategoryKind;
   sort: number;
-  /** Fallback-Kategorie; wird beim Import auf die vorhandene Fallback-Kategorie abgebildet */
+  /** Fallback-Kategorie; wird beim Import auf die vorhandene Fallback-Kategorie desselben Typs abgebildet */
   isDefault: boolean;
 }
 

@@ -1,7 +1,9 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { concat, type Observable } from 'rxjs';
 import type {
+  CostSource,
   Overview,
   Position,
   PriceUpdateStatus,
@@ -30,6 +32,26 @@ const SOURCE_LABEL = {
   yahoo: 'Yahoo Finance',
 } as const;
 
+const COST_SOURCE_LABEL: Record<CostSource, string> = {
+  transactions: 'aus Abrechnungen',
+  start: 'Kurswert Startpunkt',
+  manual: 'manuell',
+};
+
+const COST_SOURCE_TITLE: Record<CostSource, string> = {
+  transactions: 'Einstandswert aus den Kaufabrechnungen bzw. dem erfassten Startbestand',
+  start:
+    'Kurswert laut Depotauszug am Startpunkt – Depotauszüge enthalten keine Einstandskurse. ' +
+    'Unter „Kurs“ lässt sich der Einstandskurs aus der ING-App eintragen.',
+  manual: 'Für die Stücke aus dem Startpunkt eingetragener Einstandskurs',
+};
+
+/** Einstandskurs für die Eingabe, z. B. `123,45` */
+const COST_INPUT = new Intl.NumberFormat('de-DE', {
+  maximumFractionDigits: 6,
+  useGrouping: false,
+});
+
 const TIME = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Jahresübersicht: Kennzahlen, Monatsverlauf und Positionen. */
@@ -54,6 +76,7 @@ export default class OverviewComponent {
   entityInput = '';
   symbolInput = '';
   onlineInput = true;
+  costInput = '';
 
   readonly months = MONTHS;
   readonly euro = formatEuro;
@@ -84,6 +107,11 @@ export default class OverviewComponent {
   );
   readonly sinceLabel = computed(() => `seit ${this.fromStart() ?? '01.01.'}`);
   readonly sinceHeader = computed(() => `Seit ${this.fromStart() ?? '01.01.'}`);
+
+  /** Einstand mindestens einer Position ist noch der Kurswert des Startpunkts */
+  readonly startCostOpen = computed(
+    () => this.overview()?.positions.some((p) => p.costSource === 'start') ?? false,
+  );
 
   readonly isEmpty = computed(() => {
     const o = this.overview();
@@ -160,6 +188,14 @@ export default class OverviewComponent {
     return position.priceSource ? SOURCE_LABEL[position.priceSource] : '';
   }
 
+  costSourceLabel(position: Position): string {
+    return COST_SOURCE_LABEL[position.costSource];
+  }
+
+  costSourceTitle(position: Position): string {
+    return COST_SOURCE_TITLE[position.costSource];
+  }
+
   edit(position: Position): void {
     this.editing.set(position.isin);
     this.editError.set(null);
@@ -167,6 +203,7 @@ export default class OverviewComponent {
     this.entityInput = position.priceEntity ?? '';
     this.symbolInput = position.priceSymbol ?? '';
     this.onlineInput = position.onlinePrices;
+    this.costInput = position.costPrice === null ? '' : COST_INPUT.format(position.costPrice);
   }
 
   cancelEdit(): void {
@@ -179,26 +216,34 @@ export default class OverviewComponent {
       this.editError.set('Bitte einen gültigen Kurs eingeben, z. B. 123,45.');
       return;
     }
+    const costPrice = parseNumber(this.costInput);
+    if (this.costInput.trim() && (costPrice === null || costPrice <= 0)) {
+      this.editError.set('Bitte einen gültigen Einstandskurs eingeben, z. B. 98,76.');
+      return;
+    }
     const entity = this.entityInput.trim() || null;
     const symbol = this.symbolInput.trim() || null;
     const update: SecurityUpdate = {};
     if (entity !== position.priceEntity) update.priceEntity = entity;
     if (symbol !== position.priceSymbol) update.priceSymbol = symbol;
     if (this.onlineInput !== position.onlinePrices) update.onlinePrices = this.onlineInput;
-    const fail = (err: unknown) =>
-      this.editError.set(apiErrorMessage(err, 'Speichern fehlgeschlagen'));
-    const done = () => {
-      this.editing.set(null);
-      this.load(this.overview()?.year);
-    };
-    const savePrice = () => {
-      if (price === null) return done();
-      this.api.addPrice(position.isin, { price }).subscribe({ next: done, error: fail });
-    };
+    // Nacheinander speichern; ein Fehler bricht ab und bleibt im Formular sichtbar
+    const requests: Observable<void>[] = [];
     if (Object.keys(update).length > 0) {
-      this.api.updateSecurity(position.isin, update).subscribe({ next: savePrice, error: fail });
-    } else {
-      savePrice();
+      requests.push(this.api.updateSecurity(position.isin, update));
     }
+    if (price !== null) requests.push(this.api.addPrice(position.isin, { price }));
+    if (position.startDepotId !== null && costPrice !== position.costPrice) {
+      requests.push(
+        this.api.setCostPrice(position.startDepotId, position.isin, { price: costPrice }),
+      );
+    }
+    concat(...requests).subscribe({
+      error: (err: unknown) => this.editError.set(apiErrorMessage(err, 'Speichern fehlgeschlagen')),
+      complete: () => {
+        this.editing.set(null);
+        this.load(this.overview()?.year);
+      },
+    });
   }
 }

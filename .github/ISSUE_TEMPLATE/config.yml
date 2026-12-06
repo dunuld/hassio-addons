@@ -3,6 +3,12 @@ contact_links:
   - name: 📖 Dokumentation Haushaltsbuch
     url: https://github.com/dunuld/hassio-addons/blob/main/budget_tracker/DOCS.md
     about: Installation, Bedienung und häufige Fragen zum Haushaltsbuch.
+  - name: 📖 Dokumentation Zeiterfassung
+    url: https://github.com/dunuld/hassio-addons/blob/main/time_tracker/DOCS.md
+    about: Installation, Bedienung und häufige Fragen zur Zeiterfassung.
+  - name: 📖 Dokumentation ING Depot
+    url: https://github.com/dunuld/hassio-addons/blob/main/ing_depot/DOCS.md
+    about: Installation, Bedienung und häufige Fragen zum ING Depot.
   - name: 🏠 Home Assistant Community
     url: https://community.home-assistant.io/
     about: Allgemeine Fragen zu Home Assistant, Supervisor und Add-ons.

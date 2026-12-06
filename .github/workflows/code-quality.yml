@@ -2,6 +2,7 @@ name: Code Quality
 
 # Läuft pro Add-on: Bei Push/PR nur für Add-ons mit Änderungen (Änderungen an .github/ → alle),
 # manuell für alle. Der Release-Workflow ruft diesen Workflow für das getaggte Add-on auf.
+# Das Add-on-Grundgerüst templates/addon wird wie ein Add-on mitgeprüft (.github/scripts/changed-addons.sh).
 on:
   push:
     branches: [main]

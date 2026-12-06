@@ -5,6 +5,7 @@ import type { ImportResult, Statement } from '../../../shared/api-types.js';
 import { defaultAccountColor, defaultAccountName } from '../accounts.js';
 import type { CategoryAssignment } from '../categorization/categorizer.js';
 import { transaction, type Database } from '../db/database.js';
+import { defaultKindFor } from '../db/seed.js';
 import { HttpError, badRequest, notFound } from '../http-error.js';
 import {
   StatementParseError,
@@ -302,8 +303,10 @@ export class ImportService {
   }
 
   private defaultCategorize(): Categorize {
-    return () => {
-      const row = this.db.prepare('SELECT id FROM categories WHERE is_default = 1').get();
+    return (tx) => {
+      const row = this.db
+        .prepare('SELECT id FROM categories WHERE is_default = 1 AND kind = ?')
+        .get(defaultKindFor(tx.amountCents));
       return { categoryId: row ? Number(row['id']) : null, source: 'default', ruleId: null };
     };
   }
