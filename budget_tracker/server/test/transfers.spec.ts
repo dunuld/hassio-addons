@@ -8,7 +8,7 @@ import {
   type TransferCandidate,
 } from '../src/categorization/transfers.js';
 import { openDatabase, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME } from '../src/db/seed.js';
+import { DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME } from '../src/db/seed.js';
 import { accountId, categoryId, insertTransactions } from './helpers.js';
 
 const tx = (
@@ -116,7 +116,9 @@ describe('Umbuchungen in der Datenbank', () => {
       .delete(`/api/accounts/${accountId(db, 'DE02')}`)
       .expect(204);
     const defaultId = Number(
-      db.prepare('SELECT id FROM categories WHERE is_default = 1').get()?.['id'],
+      db.prepare("SELECT id FROM categories WHERE is_default = 1 AND kind = 'expense'").get()?.[
+        'id'
+      ],
     );
     expect(source(out!)).toEqual({ category_id: defaultId, category_source: 'default' });
   });
@@ -155,7 +157,13 @@ describe('Umbuchungen in der Datenbank', () => {
     );
     insertTransactions(
       db,
-      [{ date: '2026-10-01', amountCents: 300, categoryId: fallback }],
+      [
+        {
+          date: '2026-10-01',
+          amountCents: 300,
+          categoryId: categoryId(db, DEFAULT_INCOME_CATEGORY_NAME),
+        },
+      ],
       'DE02',
     );
 

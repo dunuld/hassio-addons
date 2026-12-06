@@ -1,5 +1,5 @@
 name: Haushaltsbuch
-version: '1.4.0'
+version: '1.5.0'
 slug: budget_tracker
 description: Haushaltsbuch für ING-Kontoauszüge (PDF) mit automatischer Kategorisierung
 arch:
