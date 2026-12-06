@@ -33,6 +33,9 @@
   REWE), mindern weiterhin bewusst die Ausgaben dieser Kategorie.
 - Beim Löschen einer Kategorie fallen ihre Buchungen je nach Vorzeichen auf „Sonstiges“ oder
   „Sonstige Einnahmen“ zurück.
+- Ein Klick auf eine Kategorie in der Übersicht öffnet die Transaktionen jetzt mit dem angeklickten
+  Monat und dieser Kategorie als Filter. Bisher wurden die Link-Parameter ignoriert und die Liste
+  zeigte den Startmonat mit allen Kategorien.
 
 ### Hinweis zum Update
 

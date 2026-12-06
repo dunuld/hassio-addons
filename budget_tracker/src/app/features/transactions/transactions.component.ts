@@ -1,5 +1,6 @@
 import { Component, signal, computed, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AccountService } from '../../core/account.service';
 import { apiErrorMessage } from '../../core/api-error';
@@ -20,15 +21,19 @@ export default class TransactionsComponent {
   readonly accounts = inject(AccountService);
   /** Startmonat laut Einstellung (beim Öffnen per Route-Resolver bereits geladen) */
   private readonly initial = inject(SettingsService).initialYearMonth();
+  /** Vorbelegung aus dem Link, z. B. aus der Übersicht (`?year=…&month=…&categoryId=…`) */
+  private readonly linked = parseLinkParams(
+    inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap,
+  );
 
   transactions = signal<Transaction[]>([]);
   categories = signal<Category[]>([]);
   loading = signal(false);
   error = signal<string | null>(null);
 
-  year = signal(this.initial.year);
-  month = signal(this.initial.month);
-  categoryId = signal<number | null>(null);
+  year = signal(this.linked.month ? this.linked.month.year : this.initial.year);
+  month = signal(this.linked.month ? this.linked.month.month : this.initial.month);
+  categoryId = signal<number | null>(this.linked.categoryId);
   search = signal('');
 
   monthLabel = computed(() => formatMonthYear(this.year(), this.month()));
@@ -120,4 +125,25 @@ export default class TransactionsComponent {
   }
 
   formatEuro = formatEuro;
+}
+
+/** Liest Monat und Kategorie aus den Query-Parametern; ungültige Werte werden ignoriert. */
+export function parseLinkParams(params: ParamMap | undefined): {
+  month: { year: number; month: number } | null;
+  categoryId: number | null;
+} {
+  const int = (name: string): number | null => {
+    const raw = params?.get(name);
+    return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+  };
+  const year = int('year');
+  const month = int('month');
+  const categoryId = int('categoryId');
+  return {
+    month:
+      year !== null && month !== null && year >= 1900 && year <= 9999 && month >= 1 && month <= 12
+        ? { year, month }
+        : null,
+    categoryId: categoryId !== null && categoryId > 0 ? categoryId : null,
+  };
 }
