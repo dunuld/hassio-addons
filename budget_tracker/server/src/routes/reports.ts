@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import { accountIdParam, badRequest } from '../http-error.js';
+import { attachment, toCsv } from '../csv.js';
+import { accountIdParam, badRequest, intParam } from '../http-error.js';
 import { ReportService } from '../services/report.service.js';
 
 /** `YYYY-MM` mit gültigem Monat 01–12. */
@@ -33,6 +34,26 @@ export function reportsRouter(db: DatabaseSync): Router {
       throw badRequest(`Zeitraum darf höchstens ${MAX_TREND_MONTHS} Monate umfassen`);
     }
     res.json(reportService.trend(from, to, accountIdParam(req.query['accountId'])));
+  });
+
+  const yearParam = (value: unknown): number => {
+    const year = intParam(value, 'year', 1990, 2200);
+    if (year === undefined) throw badRequest('year ist erforderlich (z. B. ?year=2026)');
+    return year;
+  };
+
+  router.get('/yearly', (req, res) => {
+    const year = yearParam(req.query['year']);
+    res.json(reportService.yearly(year, accountIdParam(req.query['accountId'])));
+  });
+
+  router.get('/yearly/csv', (req, res) => {
+    const year = yearParam(req.query['year']);
+    const rows = reportService.yearlyCsvRows(year, accountIdParam(req.query['accountId']));
+    res
+      .type('text/csv; charset=utf-8')
+      .setHeader('Content-Disposition', attachment(`haushaltsbuch-jahresuebersicht-${year}.csv`))
+      .send(toCsv(rows));
   });
 
   return router;

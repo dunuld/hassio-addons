@@ -40,7 +40,7 @@ Du kannst Auszüge mehrerer ING-Konten importieren, z. B. Girokonto und Gemeinsc
 ersten Import eines Auszugs wird das Konto anhand der IBAN automatisch angelegt, zunächst mit dem
 Namen `ING ••<letzte 4 Ziffern>`. Unter **Einstellungen → Konten** kannst du Name und Farbe ändern.
 
-Sobald es mehr als ein Konto gibt, erscheint in Übersicht, Transaktionen und Verlauf eine
+Sobald es mehr als ein Konto gibt, erscheint in Übersicht, Transaktionen, Verlauf und Jahr eine
 **Kontoauswahl**. Dort wählst du „Alle Konten“ oder ein einzelnes Konto. Die Auswahl gilt für alle
 Seiten und bleibt im Browser gespeichert. Unter „Alle Konten“ zeigt die Transaktionsliste
 zusätzlich, zu welchem Konto eine Buchung gehört.
@@ -83,6 +83,8 @@ und bei **Regeln neu anwenden**.
 - Die Kategorie einer Buchung kann direkt geändert werden.
 - Optional kann dabei eine neue Regel für den Empfänger angelegt werden, damit künftige Buchungen
   automatisch zugeordnet werden.
+- **CSV-Export** lädt genau die angezeigte, gefilterte Liste (Konto, Monat, Kategorie, Suche) als
+  CSV-Datei herunter (siehe [CSV-Export](#csv-export)).
 
 ### Verlauf
 
@@ -90,6 +92,42 @@ und bei **Regeln neu anwenden**.
 - Der Zeitraum wird über die Monatsauswahl festgelegt (maximal 120 Monate).
 - Voreingestellt sind die letzten 6 Monate bis zum aktuellen bzw. – bei **Monat beim Öffnen**
   „Letzter Monat“ – bis zum letzten Monat.
+
+### Jahresübersicht
+
+Die Seite **Jahr** fasst ein Kalenderjahr zusammen, z. B. für die Jahresplanung oder die
+Steuererklärung. Mit den Pfeilen wechselst du das Jahr; beim Öffnen ist das Jahr des Startmonats
+gewählt (**Monat beim Öffnen**).
+
+- **Einnahmen, Ausgaben und Saldo** des Jahres, jeweils mit dem Wert des Vorjahres und der
+  Veränderung.
+- **Monate**: Einnahmen, Ausgaben und Saldo je Monat als Tabelle mit Jahressumme und Vorjahr.
+- **Kategorien**: getrennt nach Einnahmen und Ausgaben je Kategorie die Jahressumme, der
+  **Monatsdurchschnitt**, die Summe im Vorjahr und die Veränderung (grün = besser für den Saldo,
+  also mehr Einnahmen oder weniger Ausgaben). Der Durchschnitt teilt durch die Zahl der Monate mit
+  Buchungen – im laufenden Jahr oder im ersten Jahr mit Auszügen also nicht durch 12. Kategorien
+  ohne Buchungen in beiden Jahren werden ausgeblendet.
+
+Gezählt wird genau wie in der Monatsübersicht: Umbuchungen zwischen eigenen Konten zählen nicht,
+Erstattungen mindern die Ausgaben ihrer Kategorie, und es gilt die Kontoauswahl.
+
+### CSV-Export
+
+CSV-Dateien lassen sich in Excel, LibreOffice oder Numbers öffnen und weiter auswerten:
+
+- **Transaktionen → CSV-Export**: die aktuell gefilterte Liste mit Buchungsdatum, Valuta, Konto,
+  IBAN, Art, Empfänger, Verwendungszweck, Betrag, Kategorie und Kategorietyp. Für die
+  Steuererklärung z. B. Kategorie „Versicherungen“ wählen und Monat für Monat exportieren – oder
+  in der Jahresübersicht alle Buchungen des Jahres auf einmal.
+- **Jahr → Jahresübersicht als CSV**: die Monatstabelle (mit Summe, Vorjahr und Veränderung) und
+  darunter je Kategorie die zwölf Monatswerte, Summe, Monatsdurchschnitt, Vorjahr und Veränderung.
+- **Jahr → Buchungen <Jahr> als CSV**: alle Buchungen des Jahres im gewählten Konto, Spalten wie
+  oben.
+
+Die Dateien sind für ein deutsches Excel eingerichtet: Semikolon als Trennzeichen, Dezimalkomma
+ohne Tausenderpunkt (`-1234,56`), Datum als `TT.MM.JJJJ` und UTF-8 mit BOM, damit Umlaute richtig
+angezeigt werden. Ausgaben sind negativ. Texte, die mit `=`, `+`, `-` oder `@` beginnen, erhalten
+ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
 
 ### Einstellungen
 

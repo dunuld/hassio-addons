@@ -32,12 +32,13 @@ describe('App', () => {
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     const links = compiled.querySelectorAll('nav a');
-    expect(links.length).toBe(5);
+    expect(links.length).toBe(6);
     expect(links[0]?.textContent).toBe('Übersicht');
     expect(links[1]?.textContent).toBe('Transaktionen');
     expect(links[2]?.textContent).toBe('Verlauf');
-    expect(links[3]?.textContent).toBe('Upload');
-    expect(links[4]?.textContent).toBe('Einstellungen');
+    expect(links[3]?.textContent).toBe('Jahr');
+    expect(links[4]?.textContent).toBe('Upload');
+    expect(links[5]?.textContent).toBe('Einstellungen');
   });
 
   describe('Theme-Schalter', () => {

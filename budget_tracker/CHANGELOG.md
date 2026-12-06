@@ -22,6 +22,14 @@
   abgeschlossenen Monat öffnen – praktisch, weil die Kontoauszüge erst nach Monatsende kommen.
   Der voreingestellte Zeitraum im Verlauf (6 Monate) endet mit demselben Monat. Die Einstellung
   wird serverseitig gespeichert und gilt für alle Geräte.
+- **Jahresübersicht** (#69): Die neue Seite **Jahr** zeigt Einnahmen, Ausgaben und Saldo je Monat
+  als Tabelle mit Jahressumme, dazu je Kategorie Summe, Monatsdurchschnitt und den Vergleich zum
+  Vorjahr. Gezählt wird wie in der Monatsübersicht (Umbuchungen zählen nicht, Erstattungen mindern
+  die Ausgaben ihrer Kategorie); die Kontoauswahl gilt auch hier.
+- **CSV-Export** (#69): Die Transaktionsliste exportiert über **CSV-Export** genau die aktuell
+  gefilterte Liste (Konto, Monat, Kategorie, Suche); die Jahresübersicht exportiert sich selbst und
+  alle Buchungen des Jahres. Die Dateien öffnen sich direkt in Excel: Semikolon als Trenner,
+  Dezimalkomma, Datum als `TT.MM.JJJJ`, UTF-8 mit BOM.
 
 ### Behoben
 
@@ -57,6 +65,11 @@
   `initialMonth: 'current' | 'previous'`; `PUT` ändert nur übergebene Werte, unbekannte Schlüssel
   oder ungültige Werte → 400). Gespeichert in der neuen Schlüssel/Wert-Tabelle `settings`, die
   ebenso per `CREATE TABLE IF NOT EXISTS` ergänzt wird; fehlende Werte gelten als Standard.
+- API: `GET api/reports/yearly?year=…` (`YearlyReport`), `GET api/reports/yearly/csv` und
+  `GET api/transactions/csv` (gleiche Filter wie `GET api/transactions`). `api/transactions`
+  filtert mit `year` ohne `month` jetzt nach dem ganzen Jahr (bisher wurde `year` allein
+  ignoriert). Texte in CSV-Dateien, die mit `=`, `+`, `-` oder `@` beginnen, erhalten ein
+  vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
 - Übersicht, Transaktionen und Verlauf öffnen erst, wenn die Einstellungen geladen sind
   (Route-Resolver, Wert wird zwischengespeichert) – kein Laden des falschen Monats mit
   anschließendem Sprung.

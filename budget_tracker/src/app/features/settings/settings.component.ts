@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AccountService } from '../../core/account.service.js';
 import { apiErrorMessage } from '../../core/api-error.js';
 import { ApiService } from '../../core/api.service.js';
+import { downloadBlob } from '../../core/download.js';
 import { SettingsService } from '../../core/settings.service.js';
 import {
   formatDate as fmtDate,
@@ -889,13 +890,7 @@ export default class SettingsComponent {
 
   /** Bietet `data` als JSON-Datei zum Download an. */
   downloadJson(data: unknown, fileName: string) {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), fileName);
   }
 
   async onBackupFileSelected(event: Event) {

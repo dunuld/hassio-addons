@@ -8,6 +8,7 @@ import type {
   Rule,
   Transaction,
   TrendReport,
+  YearlyReport,
 } from '../../shared/api-types.js';
 import { createApp } from '../src/app.js';
 import { openDatabase, type Database } from '../src/db/database.js';
@@ -393,6 +394,235 @@ describe('api/reports', () => {
     ['/api/reports/trend', { from: '2000-01', to: `${2000 + MAX_TREND_MONTHS / 12}-01` }],
   ])('validiert %s %o', async (url, query) => {
     await api().get(url).query(query).expect(400);
+  });
+});
+
+describe('api/reports/yearly', () => {
+  let food: number;
+  let income: number;
+  let hidden: number;
+
+  beforeEach(() => {
+    food = categoryId(db, 'Lebensmittel & Einkäufe');
+    income = categoryId(db, 'Einnahmen');
+    const transfer = categoryId(db, 'Umbuchungen');
+    insertTransactions(
+      db,
+      [
+        { date: '2026-01-10', counterparty: 'REWE', amountCents: -2000, categoryId: food },
+        {
+          date: '2026-01-25',
+          counterparty: 'Arbeitgeber',
+          amountCents: 300000,
+          categoryId: income,
+        },
+        { date: '2026-03-05', counterparty: 'EDEKA', amountCents: -1000, categoryId: food },
+        // Erstattung in einer Ausgabenkategorie mindert die Ausgaben
+        { date: '2026-03-06', counterparty: 'EDEKA', amountCents: 500, categoryId: food },
+        { date: '2026-03-20', counterparty: 'Sparen', amountCents: -50000, categoryId: transfer },
+        { date: '2025-06-01', counterparty: 'REWE', amountCents: -6000, categoryId: food },
+        {
+          date: '2025-06-30',
+          counterparty: 'Arbeitgeber',
+          amountCents: 200000,
+          categoryId: income,
+        },
+        { date: '2027-01-02', counterparty: 'REWE', amountCents: -999, categoryId: food },
+      ],
+      'DE01',
+    );
+    hidden = accountId(db, 'DE03', false);
+    insertTransactions(
+      db,
+      [{ date: '2026-02-01', counterparty: 'ALDI', amountCents: -7777, categoryId: food }],
+      'DE03',
+    );
+  });
+
+  const yearly = async (query: Record<string, string | number>) =>
+    (await api().get('/api/reports/yearly').query(query).expect(200)).body as YearlyReport;
+
+  it('berechnet Monate, Kategorien, Durchschnitt und Vorjahr wie die Monatsübersicht', async () => {
+    const report = await yearly({ year: 2026 });
+    expect(report).toMatchObject({
+      year: 2026,
+      incomeCents: 300000,
+      expenseCents: -2500,
+      balanceCents: 297500,
+      monthCount: 2,
+      previous: { incomeCents: 200000, expenseCents: -6000, balanceCents: 194000 },
+    });
+    expect(report.months).toHaveLength(12);
+    expect(report.months[0]).toEqual({
+      month: 1,
+      incomeCents: 300000,
+      expenseCents: -2000,
+      balanceCents: 298000,
+    });
+    expect(report.months[1]).toEqual({
+      month: 2,
+      incomeCents: 0,
+      expenseCents: 0,
+      balanceCents: 0,
+    });
+    expect(report.months[2]).toMatchObject({ expenseCents: -500, balanceCents: -500 });
+    expect(report.categories.some((c) => (c.kind as string) === 'transfer')).toBe(false);
+
+    const foodRow = report.categories.find((c) => c.categoryId === food)!;
+    expect(foodRow).toMatchObject({
+      kind: 'expense',
+      totalCents: -2500,
+      averageCents: -1250,
+      previousTotalCents: -6000,
+    });
+    expect(foodRow.months).toEqual([-2000, 0, -500, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+    // Jede Monatszeile stimmt mit der Monatsübersicht überein
+    for (const month of [1, 3]) {
+      const monthly = (
+        await api().get('/api/reports/monthly').query({ year: 2026, month }).expect(200)
+      ).body as MonthlyReport;
+      expect(report.months[month - 1]).toEqual({
+        month,
+        incomeCents: monthly.incomeCents,
+        expenseCents: monthly.expenseCents,
+        balanceCents: monthly.balanceCents,
+      });
+    }
+  });
+
+  it('beachtet den Konto-Filter', async () => {
+    const hiddenReport = await yearly({ year: 2026, accountId: hidden });
+    expect(hiddenReport).toMatchObject({ expenseCents: -7777, incomeCents: 0, monthCount: 1 });
+    expect(hiddenReport.categories.find((c) => c.categoryId === food)?.averageCents).toBe(-7777);
+  });
+
+  it('liefert ein leeres Jahr ohne Division durch null', async () => {
+    const report = await yearly({ year: 2020 });
+    expect(report).toMatchObject({ incomeCents: 0, expenseCents: 0, monthCount: 0 });
+    expect(report.categories.every((c) => c.averageCents === 0)).toBe(true);
+  });
+
+  it('exportiert die Jahresübersicht als CSV für Excel', async () => {
+    const res = await api()
+      .get('/api/reports/yearly/csv')
+      .query({ year: 2026 })
+      .buffer(true)
+      .parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="haushaltsbuch-jahresuebersicht-2026.csv"',
+    );
+    const body = res.body as Buffer;
+    expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const lines = body.toString('utf8').slice(1).split('\r\n');
+    expect(lines[0]).toBe('Monat;Einnahmen;Ausgaben;Saldo');
+    expect(lines[1]).toBe('Januar 2026;3000,00;-20,00;2980,00');
+    expect(lines[2]).toBe('Februar 2026;0,00;0,00;0,00');
+    expect(lines[13]).toBe('Summe;3000,00;-25,00;2975,00');
+    expect(lines[14]).toBe('Vorjahr 2025;2000,00;-60,00;1940,00');
+    expect(lines[15]).toBe('Veränderung zum Vorjahr;1000,00;35,00;1035,00');
+    expect(lines[16]).toBe('');
+    expect(lines[17]).toBe(
+      'Kategorie;Typ;Januar;Februar;März;April;Mai;Juni;Juli;August;September;Oktober;November;' +
+        'Dezember;Summe;Monatsdurchschnitt (2 Monate);Vorjahr 2025;Veränderung zum Vorjahr',
+    );
+    // Nur Kategorien mit Buchungen in einem der beiden Jahre
+    const categoryLines = lines.slice(18, -1);
+    expect(categoryLines).toHaveLength(2);
+    expect(categoryLines).toContain(
+      'Lebensmittel & Einkäufe;Ausgabe;-20,00;0,00;-5,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00;' +
+        '0,00;-25,00;-12,50;-60,00;35,00',
+    );
+    expect(categoryLines.find((l) => l.startsWith('Einnahmen;'))).toMatch(
+      /^Einnahmen;Einnahme;3000,00;.*;3000,00;1500,00;2000,00;1000,00$/,
+    );
+    expect(lines.at(-1)).toBe('');
+  });
+
+  it.each([
+    ['/api/reports/yearly', {}],
+    ['/api/reports/yearly', { year: 'x' }],
+    ['/api/reports/yearly', { year: 1800 }],
+    ['/api/reports/yearly/csv', {}],
+    ['/api/reports/yearly', { year: 2026, accountId: 0 }],
+  ])('validiert %s %o', async (url, query) => {
+    await api().get(url).query(query).expect(400);
+  });
+});
+
+describe('api/transactions/csv', () => {
+  beforeEach(() => {
+    const food = categoryId(db, 'Lebensmittel & Einkäufe');
+    insertTransactions(
+      db,
+      [
+        {
+          date: '2026-03-05',
+          counterparty: '=HYPERLINK("x")',
+          purpose: 'Einkauf; "Bio"\nZeile 2',
+          amountCents: -123456,
+          categoryId: food,
+        },
+        { date: '2026-04-01', counterparty: 'Arbeitgeber', amountCents: 300000 },
+      ],
+      'DE01',
+    );
+    insertTransactions(
+      db,
+      [{ date: '2025-12-31', counterparty: 'Silvester', amountCents: -100 }],
+      'DE01',
+    );
+  });
+
+  const csv = async (query: Record<string, string | number>) => {
+    const res = await api().get('/api/transactions/csv').query(query).expect(200);
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.text.startsWith('\uFEFF')).toBe(true);
+    return { lines: res.text.slice(1).split('\r\n'), res };
+  };
+
+  it('exportiert die gefilterte Liste mit Semikolon, Dezimalkomma und Formelschutz', async () => {
+    const { lines, res } = await csv({ year: 2026, month: 3 });
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="haushaltsbuch-buchungen-2026-03.csv"',
+    );
+    expect(lines[0]).toBe(
+      'Buchungsdatum;Valuta;Konto;IBAN;Art;Empfänger;Verwendungszweck;Betrag;Kategorie;Kategorietyp',
+    );
+    expect(lines[1]).toBe(
+      `05.03.2026;05.03.2026;DE01;DE01;;"'=HYPERLINK(""x"")";"Einkauf; ""Bio""\nZeile 2";` +
+        '-1234,56;Lebensmittel & Einkäufe;Ausgabe',
+    );
+    expect(lines).toHaveLength(3); // Kopf, eine Buchung, abschließendes CRLF
+  });
+
+  it('filtert nach ganzem Jahr, Suche und Konto wie die Liste', async () => {
+    const year = await csv({ year: 2026 });
+    expect(year.res.headers['content-disposition']).toContain('haushaltsbuch-buchungen-2026.csv');
+    expect(year.lines).toHaveLength(4);
+    expect(year.lines[2]).toBe('01.04.2026;01.04.2026;DE01;DE01;;Arbeitgeber;;3000,00;;');
+
+    const all = await csv({});
+    expect(all.res.headers['content-disposition']).toContain('haushaltsbuch-buchungen.csv');
+    expect(all.lines).toHaveLength(5);
+    expect((await csv({ q: 'silvester' })).lines).toHaveLength(3);
+    const other = accountId(db, 'DE99');
+    expect((await csv({ accountId: other })).lines).toHaveLength(2);
+
+    // Die JSON-Liste filtert ebenfalls nach ganzem Jahr
+    const list = (await api().get('/api/transactions').query({ year: 2025 }).expect(200))
+      .body as Transaction[];
+    expect(list.map((t) => t.counterparty)).toEqual(['Silvester']);
+  });
+
+  it('validiert Filter', async () => {
+    await api().get('/api/transactions/csv').query({ month: 13, year: 2026 }).expect(400);
   });
 });
 

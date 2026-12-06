@@ -1,14 +1,48 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { accountScope } from '../accounts.js';
+import { amount, type CsvCell } from '../csv.js';
 import { monthStart, nextMonthStart } from '../month.js';
 import type {
   AccountBalance,
   CategoryKind,
   CategoryTotal,
   MonthlyReport,
+  PeriodTotals,
   TrendMonth,
   TrendReport,
+  YearlyCategory,
+  YearlyMonth,
+  YearlyReport,
 } from '../../../shared/api-types.js';
+
+const MONTH_NAMES = [
+  'Januar',
+  'Februar',
+  'März',
+  'April',
+  'Mai',
+  'Juni',
+  'Juli',
+  'August',
+  'September',
+  'Oktober',
+  'November',
+  'Dezember',
+];
+
+/**
+ * Einnahmen = Summe der Kategorien vom Typ `income`, Ausgaben = Summe der Kategorien vom Typ
+ * `expense` (Erstattungen mindern sie), Saldo = beides zusammen. Umbuchungen zählen nicht.
+ */
+function periodTotals(rows: { kind: CategoryKind; totalCents: number }[]): PeriodTotals {
+  let incomeCents = 0;
+  let expenseCents = 0;
+  for (const row of rows) {
+    if (row.kind === 'income') incomeCents += row.totalCents;
+    else if (row.kind === 'expense') expenseCents += row.totalCents;
+  }
+  return { incomeCents, expenseCents, balanceCents: incomeCents + expenseCents };
+}
 
 /**
  * Berechnet Monats- und Trendberichte aus den gespeicherten Transaktionen.
@@ -43,29 +77,20 @@ export class ReportService {
       count: number;
     }[];
 
-    let incomeCents = 0;
-    let expenseCents = 0;
-    const categoryTotals: CategoryTotal[] = categories.map((row) => {
-      const totalCents = Number(row['total_cents']);
-      if (row.kind === 'income') incomeCents += totalCents;
-      else if (row.kind === 'expense') expenseCents += totalCents;
-      return {
-        categoryId: Number(row['id']),
-        name: row.name,
-        color: row.color,
-        kind: row.kind,
-        totalCents,
-        count: Number(row['count']),
-      };
-    });
+    const categoryTotals: CategoryTotal[] = categories.map((row) => ({
+      categoryId: Number(row['id']),
+      name: row.name,
+      color: row.color,
+      kind: row.kind,
+      totalCents: Number(row['total_cents']),
+      count: Number(row['count']),
+    }));
 
     const accountBalances = this.accountBalances(year, month, accountId);
     return {
       year,
       month,
-      incomeCents,
-      expenseCents,
-      balanceCents: incomeCents + expenseCents,
+      ...periodTotals(categoryTotals),
       categories: categoryTotals,
       accountBalances,
       totalBalanceCents: accountBalances.length
@@ -144,5 +169,150 @@ export class ReportService {
     }
 
     return { from, to, categories, months };
+  }
+
+  /**
+   * Jahresübersicht: Einnahmen, Ausgaben und Saldo je Monat, Summen und Monatsdurchschnitt je
+   * Kategorie und die Summen des Vorjahres. Gezählt wird wie in {@link monthly}.
+   */
+  yearly(year: number, accountId?: number): YearlyReport {
+    const scope = accountScope(accountId);
+    const categories = this.db
+      .prepare(
+        "SELECT id, name, color, kind FROM categories WHERE kind != 'transfer' ORDER BY sort, name",
+      )
+      .all() as { id: number; name: string; color: string; kind: 'expense' | 'income' }[];
+
+    // Summen je Kategorie und Monat für Vorjahr und Jahr in einer Abfrage
+    const totals = this.db
+      .prepare(
+        `SELECT t.category_id,
+                CAST(substr(t.booking_date, 1, 4) AS INTEGER) AS year,
+                CAST(substr(t.booking_date, 6, 2) AS INTEGER) AS month,
+                SUM(t.amount_cents) AS total_cents
+           FROM transactions t
+          WHERE t.booking_date >= ? AND t.booking_date < ?
+            AND t.category_id IS NOT NULL
+            AND ${scope.sql}
+          GROUP BY t.category_id, year, month`,
+      )
+      .all(monthStart(year - 1, 1), monthStart(year + 1, 1), ...scope.params) as {
+      category_id: number;
+      year: number;
+      month: number;
+      total_cents: number;
+    }[];
+
+    const monthCount = Number(
+      this.db
+        .prepare(
+          `SELECT COUNT(DISTINCT substr(t.booking_date, 1, 7)) AS n
+             FROM transactions t
+            WHERE t.booking_date >= ? AND t.booking_date < ? AND ${scope.sql}`,
+        )
+        .get(monthStart(year, 1), monthStart(year + 1, 1), ...scope.params)?.['n'] ?? 0,
+    );
+
+    const byCategory = new Map(
+      categories.map((c) => [c.id, { months: new Array<number>(12).fill(0), previous: 0 }]),
+    );
+    for (const row of totals) {
+      const entry = byCategory.get(Number(row.category_id));
+      if (!entry) continue; // Umbuchungen
+      const cents = Number(row.total_cents);
+      if (Number(row.year) === year) entry.months[Number(row.month) - 1]! += cents;
+      else entry.previous += cents;
+    }
+
+    const yearlyCategories: YearlyCategory[] = categories.map((c) => {
+      const { months, previous } = byCategory.get(c.id)!;
+      const totalCents = months.reduce((sum, cents) => sum + cents, 0);
+      return {
+        categoryId: c.id,
+        name: c.name,
+        color: c.color,
+        kind: c.kind,
+        months,
+        totalCents,
+        averageCents: monthCount ? Math.round(totalCents / monthCount) : 0,
+        previousTotalCents: previous,
+      };
+    });
+
+    const months: YearlyMonth[] = Array.from({ length: 12 }, (_, i) => ({
+      month: i + 1,
+      ...periodTotals(yearlyCategories.map((c) => ({ kind: c.kind, totalCents: c.months[i]! }))),
+    }));
+
+    return {
+      year,
+      ...periodTotals(yearlyCategories),
+      months,
+      monthCount,
+      categories: yearlyCategories,
+      previous: periodTotals(
+        yearlyCategories.map((c) => ({ kind: c.kind, totalCents: c.previousTotalCents })),
+      ),
+    };
+  }
+
+  /**
+   * Jahresübersicht als Tabelle für den CSV-Export: Monate mit Einnahmen, Ausgaben und Saldo,
+   * darunter die Kategorien mit Monatswerten, Summe, Durchschnitt und Vorjahr.
+   * Kategorien ohne Buchungen in beiden Jahren entfallen.
+   */
+  yearlyCsvRows(year: number, accountId?: number): CsvCell[][] {
+    const report = this.yearly(year, accountId);
+    const change = (current: number, previous: number) => amount(current - previous);
+    const rows: CsvCell[][] = [
+      ['Monat', 'Einnahmen', 'Ausgaben', 'Saldo'],
+      ...report.months.map((m) => [
+        `${MONTH_NAMES[m.month - 1]} ${year}`,
+        amount(m.incomeCents),
+        amount(m.expenseCents),
+        amount(m.balanceCents),
+      ]),
+      [
+        'Summe',
+        amount(report.incomeCents),
+        amount(report.expenseCents),
+        amount(report.balanceCents),
+      ],
+      [
+        `Vorjahr ${year - 1}`,
+        amount(report.previous.incomeCents),
+        amount(report.previous.expenseCents),
+        amount(report.previous.balanceCents),
+      ],
+      [
+        'Veränderung zum Vorjahr',
+        change(report.incomeCents, report.previous.incomeCents),
+        change(report.expenseCents, report.previous.expenseCents),
+        change(report.balanceCents, report.previous.balanceCents),
+      ],
+      [],
+      [
+        'Kategorie',
+        'Typ',
+        ...MONTH_NAMES,
+        'Summe',
+        `Monatsdurchschnitt (${report.monthCount} Monate)`,
+        `Vorjahr ${year - 1}`,
+        'Veränderung zum Vorjahr',
+      ],
+    ];
+    for (const c of report.categories) {
+      if (c.totalCents === 0 && c.previousTotalCents === 0) continue;
+      rows.push([
+        c.name,
+        c.kind === 'income' ? 'Einnahme' : 'Ausgabe',
+        ...c.months.map(amount),
+        amount(c.totalCents),
+        amount(c.averageCents),
+        amount(c.previousTotalCents),
+        change(c.totalCents, c.previousTotalCents),
+      ]);
+    }
+    return rows;
   }
 }

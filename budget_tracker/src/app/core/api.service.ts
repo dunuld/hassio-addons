@@ -22,6 +22,7 @@ import type {
   TransactionPatchResult,
   TransactionQuery,
   TrendReport,
+  YearlyReport,
 } from '../../../shared/api-types';
 
 @Injectable({ providedIn: 'root' })
@@ -85,13 +86,14 @@ export class ApiService {
 
   // Transactions
   listTransactions(query: TransactionQuery) {
-    const params: Record<string, string> = {};
-    if (query.accountId) params['accountId'] = String(query.accountId);
-    if (query.year) params['year'] = String(query.year);
-    if (query.month) params['month'] = String(query.month);
-    if (query.categoryId) params['categoryId'] = String(query.categoryId);
-    if (query.q) params['q'] = query.q;
-    return this.http.get<Transaction[]>('api/transactions', { params });
+    return this.http.get<Transaction[]>('api/transactions', { params: transactionParams(query) });
+  }
+  /** Gefilterte Transaktionsliste als CSV (Excel: Semikolon, Dezimalkomma, UTF-8 mit BOM). */
+  transactionsCsv(query: TransactionQuery) {
+    return this.http.get('api/transactions/csv', {
+      params: transactionParams(query),
+      responseType: 'blob',
+    });
   }
   patchTransaction(id: number, patch: TransactionPatch) {
     return this.http.patch<TransactionPatchResult>(`api/transactions/${id}`, patch);
@@ -130,6 +132,29 @@ export class ApiService {
       params: { from, to, ...accountParam(accountId) },
     });
   }
+  yearlyReport(year: number, accountId?: number | null) {
+    return this.http.get<YearlyReport>('api/reports/yearly', {
+      params: { year: String(year), ...accountParam(accountId) },
+    });
+  }
+  /** Jahresübersicht als CSV (Excel: Semikolon, Dezimalkomma, UTF-8 mit BOM). */
+  yearlyReportCsv(year: number, accountId?: number | null) {
+    return this.http.get('api/reports/yearly/csv', {
+      params: { year: String(year), ...accountParam(accountId) },
+      responseType: 'blob',
+    });
+  }
+}
+
+/** Nur gesetzte Filter als Query-Parameter. */
+function transactionParams(query: TransactionQuery): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (query.accountId) params['accountId'] = String(query.accountId);
+  if (query.year) params['year'] = String(query.year);
+  if (query.month) params['month'] = String(query.month);
+  if (query.categoryId) params['categoryId'] = String(query.categoryId);
+  if (query.q) params['q'] = query.q;
+  return params;
 }
 
 /** Ohne Konto (`null`/`undefined`) = „Alle Konten“ → kein Parameter. */

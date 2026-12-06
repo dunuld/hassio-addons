@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AccountService } from '../../core/account.service';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
+import { downloadBlob } from '../../core/download';
 import { formatEuro, formatMonthYear } from '../../core/format';
 import { SettingsService } from '../../core/settings.service';
 import AccountSelectComponent from '../../shared/account-select.component';
@@ -29,6 +30,7 @@ export default class TransactionsComponent {
   transactions = signal<Transaction[]>([]);
   categories = signal<Category[]>([]);
   loading = signal(false);
+  exporting = signal(false);
   error = signal<string | null>(null);
 
   year = signal(this.linked.month ? this.linked.month.year : this.initial.year);
@@ -69,6 +71,21 @@ export default class TransactionsComponent {
       this.error.set(apiErrorMessage(err, 'Fehler beim Laden'));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Exportiert die aktuell gefilterte Liste (Konto, Monat, Kategorie, Suche) als CSV. */
+  async exportCsv() {
+    const query = this.query();
+    const fileName = `haushaltsbuch-buchungen-${query.year}-${String(query.month).padStart(2, '0')}.csv`;
+    this.exporting.set(true);
+    this.error.set(null);
+    try {
+      downloadBlob(await firstValueFrom(this.api.transactionsCsv(query)), fileName);
+    } catch (err: unknown) {
+      this.error.set(apiErrorMessage(err, 'CSV-Export fehlgeschlagen'));
+    } finally {
+      this.exporting.set(false);
     }
   }
 

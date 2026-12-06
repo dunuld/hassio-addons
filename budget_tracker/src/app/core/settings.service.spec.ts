@@ -56,10 +56,10 @@ describe('SettingsService', () => {
     httpMock.expectNone('api/settings');
   });
 
-  it('Übersicht, Transaktionen und Verlauf warten per Resolver auf die Einstellungen', () => {
+  it('Übersicht, Transaktionen, Verlauf und Jahr warten per Resolver auf die Einstellungen', () => {
     const withResolver = routes
       .filter((r) => r.resolve?.['settings'] === settingsResolver)
       .map((r) => r.path);
-    expect(withResolver).toEqual(['', 'transactions', 'trend']);
+    expect(withResolver).toEqual(['', 'transactions', 'trend', 'year']);
   });
 });
