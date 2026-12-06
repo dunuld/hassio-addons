@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (2026-12-01)
+## 0.1.2 (2026-12-06)
 
 ### Behoben
 
@@ -18,6 +18,15 @@
   höchstens 24 Stunden nach dem Kommen; in der Tagesansicht erscheinen sie als Uhrzeit mit
   Hinweis „+1 Tag“. Beim Bearbeiten und Nachtragen gilt: Gehen vor Kommen = Folgetag.
 - Die Tagesansicht zeigt einen offenen Stempel des Vortags an und bietet dafür **GEHEN** an
+
+## 0.1.1 (2026-12-02)
+
+### Technik
+
+- deps: bump the minor-and-patch group across 4 directories with 12 updates
+- deps: bump the minor-and-patch group across 3 directories with 5 updates
+- deps: bump the minor-and-patch group across 3 directories with 11 updates
+- deps(dev): bump the vitest group across 3 directories with 1 update
 
 ## 0.1.0 (2026-11-16)
 

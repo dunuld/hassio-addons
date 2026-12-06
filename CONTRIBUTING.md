@@ -138,6 +138,22 @@ und `package.json` dieselbe Version tragen, führt CI und Code Quality für dies
 erstellt anschließend das GitHub-Release mit den Release Notes aus dem Changelog. Versionen mit
 Suffix (z. B. `1.2.0-beta.1`) werden als Pre-Release veröffentlicht.
 
+### Monatliches Release
+
+Der Workflow [Monatliches Release](.github/workflows/monthly-release.yml) läuft am 1. jedes
+Monats (manuell über „Run workflow“ jederzeit) und veröffentlicht jedes Add-on mit Änderungen;
+Add-ons mit `stage: experimental` werden übersprungen:
+
+- Hat die Version in `config.yaml` noch keinen Tag (z. B. in einem Feature-PR erhöht), wird
+  sie direkt über den Release-Workflow veröffentlicht; der Tag landet auf dem aktuellen `main`.
+- Gibt es seit dem letzten Tag Änderungen ohne Versionssprung (z. B. Dependabot), öffnet der
+  Workflow den PR „Monatliches Release“ (Branch `release/monatlich`), der die Patch-Version
+  erhöht und `CHANGELOG.md` um die Commit-Titel ergänzt. Nach dem Merge werden diese Versionen
+  sofort veröffentlicht.
+
+Dafür muss unter Settings → Actions → General „Allow GitHub Actions to create and approve pull
+requests“ aktiviert sein.
+
 Ältere Releases des Haushaltsbuchs (bis 1.1.0) tragen noch Tags ohne Präfix (`v1.1.0`).
 
 ## Neues Add-on anlegen
