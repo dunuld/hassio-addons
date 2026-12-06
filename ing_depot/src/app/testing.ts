@@ -1,5 +1,5 @@
 import type { HttpTestingController } from '@angular/common/http/testing';
-import type { Depot } from '../../shared/api-types';
+import type { Depot, Settings } from '../../shared/api-types';
 
 /** Testdaten eines Depots. */
 export function depotFixture(patch: Partial<Depot> = {}): Depot {
@@ -20,4 +20,12 @@ export function depotFixture(patch: Partial<Depot> = {}): Depot {
 /** Beantwortet alle offenen Anfragen nach der Depotliste. */
 export function flushDepots(http: HttpTestingController, depots: Depot[] = []): void {
   http.match('api/depots').forEach((req) => req.flush(depots));
+}
+
+/** Beantwortet alle offenen Anfragen nach den Einstellungen. */
+export function flushSettings(
+  http: HttpTestingController,
+  settings: Settings = { initialMonth: 'current' },
+): void {
+  http.match('api/settings').forEach((req) => req.flush(settings));
 }

@@ -7,6 +7,7 @@ import type {
   OpeningInput,
   PriceInput,
   SecurityUpdate,
+  SettingsUpdate,
 } from '../../shared/api-types.js';
 import type { DepotService } from './depot.service.js';
 import { HttpError, badRequest, notFound, parseId } from './http-error.js';
@@ -173,6 +174,15 @@ export function depotRouter(
       body<CostPriceInput>(req.body),
     );
     res.status(204).end();
+  });
+
+  // ---- Einstellungen ----
+  router.get('/settings', (_req, res) => {
+    res.json(depot.getSettings());
+  });
+
+  router.put('/settings', (req, res) => {
+    res.json(depot.updateSettings(body<SettingsUpdate>(req.body)));
   });
 
   // ---- Wertpapiere / Kurse ----

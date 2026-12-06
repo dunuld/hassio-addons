@@ -206,6 +206,24 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 Die Sensoren werden nach jedem Import und alle 15 Minuten aktualisiert. Nach einem Neustart von
 Home Assistant erscheinen sie erst mit der nächsten Aktualisierung wieder.
 
+### Zeitraum beim Öffnen
+
+Auf der Seite **Einstellungen** legst du fest, mit welchem Zeitraum **Übersicht** und
+**Dividenden** öffnen. Die Einstellung wird in der Datenbank gespeichert und gilt für alle Geräte.
+
+| Wert                           | Wirkung                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| **Aktueller Monat** (Standard) | Beide Seiten öffnen mit dem laufenden Jahr (bisheriges Verhalten).                          |
+| **Letzter Monat**              | Beide Seiten öffnen mit dem Jahr des abgeschlossenen Vormonats – im Januar mit dem Vorjahr. |
+
+Abrechnungen und Depotauszüge eines Monats liegen oft erst nach Monatsende vor; mit „Letzter
+Monat“ zeigt die App im Januar also noch das vollständige Vorjahr statt eines fast leeren Jahres.
+Das Jahr lässt sich wie gewohnt über die Jahresauswahl wechseln. Im Monatsverlauf der Übersicht
+ist der Bezugsmonat unterstrichen. Für ein vergangenes Jahr bewertet die Übersicht – wie bei jeder
+Auswahl eines Vorjahres – zum 31.12.; das laufende Jahr zeigt den Stand von heute. Die Seite
+**Buchungen** zeigt unabhängig davon alle Jahre, die Sensoren melden immer die Werte des laufenden
+Jahres.
+
 ### Darstellung
 
 Über den Theme-Umschalter in der Navigation wählst du zwischen Hell, Dunkel und System. Im Modus

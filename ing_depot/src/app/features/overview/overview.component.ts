@@ -12,6 +12,7 @@ import type {
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { DepotSelectionService } from '../../core/depot-selection.service';
+import { SettingsService, yearOptions } from '../../core/settings.service';
 import { DepotSelectComponent } from '../../shared/depot-select.component';
 import {
   MONTHS,
@@ -64,6 +65,7 @@ const TIME = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 
 export default class OverviewComponent {
   private readonly api = inject(ApiService);
   private readonly selection = inject(DepotSelectionService);
+  private readonly settings = inject(SettingsService);
 
   readonly overview = signal<Overview | null>(null);
   readonly error = signal<string | null>(null);
@@ -118,12 +120,26 @@ export default class OverviewComponent {
     return !!o && o.positions.length === 0 && o.years.length === 1 && o.investedGrossCents === 0;
   });
 
+  /** Bezugsmonat (1–12), falls er im angezeigten Jahr liegt – wird im Monatsverlauf markiert */
+  readonly referenceMonth = computed(() => {
+    const reference = this.settings.reference();
+    return reference && reference.year === this.overview()?.year ? reference.month : null;
+  });
+
+  /** Jahre zur Auswahl, inkl. des angezeigten (z. B. Vorjahr ohne Daten) */
+  readonly years = computed(() => {
+    const data = this.overview();
+    return data ? yearOptions(data.years, data.year) : [];
+  });
+
   constructor() {
     this.loadPriceStatus();
-    // Laden – und neu laden, sobald ein anderes Depot gewählt wird
+    // Laden, sobald die Einstellungen da sind (Jahr des Bezugsmonats, ohne Sprung vom laufenden
+    // Jahr) – und neu laden, sobald ein anderes Depot gewählt wird
     effect(() => {
       this.selection.selected();
-      untracked(() => this.load(this.overview()?.year));
+      if (!this.settings.settings()) return;
+      untracked(() => this.load(this.overview()?.year ?? this.settings.initialYear()));
     });
   }
 

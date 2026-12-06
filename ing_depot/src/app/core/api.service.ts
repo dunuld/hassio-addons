@@ -14,6 +14,8 @@ import type {
   Overview,
   PriceInput,
   SecurityUpdate,
+  Settings,
+  SettingsUpdate,
   Transaction,
 } from '../../../shared/api-types';
 
@@ -38,6 +40,14 @@ export class ApiService {
     if (year) params['year'] = year;
     if (depot) params['depot'] = depot;
     return this.http.get<DividendCalendar>('api/dividends', { params });
+  }
+
+  settings() {
+    return this.http.get<Settings>('api/settings');
+  }
+
+  updateSettings(update: SettingsUpdate) {
+    return this.http.put<Settings>('api/settings', update);
   }
 
   depots() {

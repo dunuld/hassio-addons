@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Overview, Position, PriceUpdateStatus } from '../../../../shared/api-types';
-import { depotFixture, flushDepots } from '../../testing';
+import { depotFixture, flushDepots, flushSettings } from '../../testing';
 import OverviewComponent from './overview.component';
 
 const position: Position = {
@@ -103,6 +103,8 @@ describe('OverviewComponent', () => {
     const fixture = TestBed.createComponent(OverviewComponent);
     fixture.detectChanges();
     flushDepots(http);
+    flushSettings(http);
+    fixture.detectChanges();
     const statusReq = http.expectOne('api/prices/status');
     if (status) statusReq.flush(status);
     else statusReq.flush(null, { status: 500, statusText: 'Server Error' });
@@ -177,6 +179,59 @@ describe('OverviewComponent', () => {
     http.expectOne('api/overview?year=2025').flush(overview({ year: 2025, asOf: '2025-12-31' }));
     expect(text()).toContain(sq('Investiert 2025'));
     expect(text()).toContain(sq('Stand 31.12.2025'));
+  });
+
+  describe('Zeitraum beim Öffnen', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2027, 0, 10));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('lädt erst nach den Einstellungen und öffnet bei „Letzter Monat“ im Januar das Vorjahr', () => {
+      const fixture = TestBed.createComponent(OverviewComponent);
+      fixture.detectChanges();
+      flushDepots(http);
+      http.expectOne('api/prices/status').flush(priceStatus());
+      fixture.detectChanges();
+      // Ohne Einstellungen keine Übersicht – sonst sähe man kurz das laufende Jahr
+      expect(http.match((req) => req.url === 'api/overview')).toHaveLength(0);
+
+      flushSettings(http, { initialMonth: 'previous' });
+      fixture.detectChanges();
+      http
+        .expectOne('api/overview?year=2026')
+        .flush(overview({ year: 2026, years: [2027, 2026, 2025] }));
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector<HTMLSelectElement>('.year-select select')!.value).toBe('2026');
+      // Bezugsmonat Dezember 2026 ist im Monatsverlauf markiert
+      const groups = [...el.querySelectorAll('.bar-group')];
+      expect(groups.map((g) => g.classList.contains('reference'))).toEqual(
+        Array.from({ length: 12 }, (_, i) => i === 11),
+      );
+      expect(groups[11]!.getAttribute('title')).toBe('Bezugsmonat');
+    });
+
+    it('lädt bei „Aktueller Monat“ wie bisher ohne Jahr und markiert nur im Bezugsjahr', () => {
+      const { el, text } = render(overview({ year: 2027, years: [2027, 2026] }));
+      expect(el.querySelectorAll('.bar-group.reference')).toHaveLength(1);
+      expect(el.querySelectorAll('.bar-group')[0]!.classList).toContain('reference');
+
+      const select = el.querySelector<HTMLSelectElement>('.year-select select')!;
+      select.value = '2026';
+      select.dispatchEvent(new Event('change'));
+      http.expectOne('api/overview?year=2026').flush(overview({ year: 2026 }));
+      expect(text()).toContain(sq('Investiert 2026'));
+      expect(el.querySelectorAll('.bar-group.reference')).toHaveLength(0);
+    });
+
+    it('bietet ein Jahr ohne Daten trotzdem in der Auswahl an', () => {
+      const { el } = render(overview({ year: 2026, years: [2027] }));
+      const select = el.querySelector<HTMLSelectElement>('.year-select select')!;
+      expect([...select.options].map((o) => o.value)).toEqual(['2027', '2026']);
+      expect(select.value).toBe('2026');
+    });
   });
 
   it('zeigt Ladefehler an', () => {
@@ -269,6 +324,8 @@ describe('OverviewComponent', () => {
         displayName: 'Gemeinschaft',
       }),
     ]);
+    flushSettings(http);
+    fixture.detectChanges();
     http.expectOne('api/prices/status').flush(priceStatus());
     http.expectOne('api/overview').flush(overview());
     fixture.detectChanges();

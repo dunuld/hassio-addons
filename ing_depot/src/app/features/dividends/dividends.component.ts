@@ -3,6 +3,7 @@ import type { DividendCalendar, DividendMonth, DividendStatus } from '../../../.
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { DepotSelectionService } from '../../core/depot-selection.service';
+import { SettingsService, yearOptions } from '../../core/settings.service';
 import { formatDate, formatEuro, formatQuantity } from '../../core/format';
 import { DepotSelectComponent } from '../../shared/depot-select.component';
 
@@ -56,6 +57,7 @@ const PER_SHARE = new Intl.NumberFormat('de-DE', {
 export default class DividendsComponent {
   private readonly api = inject(ApiService);
   private readonly selection = inject(DepotSelectionService);
+  private readonly settings = inject(SettingsService);
 
   readonly calendar = signal<DividendCalendar | null>(null);
   readonly error = signal<string | null>(null);
@@ -78,11 +80,19 @@ export default class DividendsComponent {
     Math.max(1, ...(this.calendar()?.months ?? []).map((m) => this.monthTotal(m))),
   );
 
+  /** Jahre zur Auswahl, inkl. des angezeigten (z. B. Vorjahr ohne Daten) */
+  readonly years = computed(() => {
+    const data = this.calendar();
+    return data ? yearOptions(data.years, data.year) : [];
+  });
+
   constructor() {
-    // Laden – und neu laden, sobald ein anderes Depot gewählt wird
+    // Laden, sobald die Einstellungen da sind (Jahr des Bezugsmonats, ohne Sprung vom laufenden
+    // Jahr) – und neu laden, sobald ein anderes Depot gewählt wird
     effect(() => {
       this.selection.selected();
-      untracked(() => this.load(this.calendar()?.year));
+      if (!this.settings.settings()) return;
+      untracked(() => this.load(this.calendar()?.year ?? this.settings.initialYear()));
     });
   }
 
