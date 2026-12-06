@@ -3,16 +3,21 @@ import type { AddressInfo } from 'node:net';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db/database.js';
+import { describeTimeZone, resolveTimeZone } from './timezone.js';
 
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = openDatabase(config.dbPath);
+// Zeitzone aus Home Assistant – „heute“/„jetzt“ hängen so nicht von der Container-Zeitzone ab.
+const zone = await resolveTimeZone();
+console.log(describeTimeZone(zone));
 
 const app = createApp(db, {
   staticDir: config.staticDir,
   allowedIps: config.allowedIps,
   version: config.version,
   fallbackUser: config.fallbackUser,
+  timeZone: zone.timeZone,
 });
 
 const server = app.listen(config.port, config.host, () => {

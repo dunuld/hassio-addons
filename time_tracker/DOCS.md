@@ -20,6 +20,15 @@ Im Tab **Konfiguration** gibt es keine Optionen – alle Einstellungen nimmt jed
 im Panel unter **Einstellungen** vor. Der Zugriff erfolgt ausschließlich über Home Assistant
 Ingress; es werden keine Ports nach außen geöffnet.
 
+### Zeitzone
+
+„Heute“ und die aktuelle Uhrzeit (Stempeln, laufende Zeit, Saldo „bis gestern“) richten sich nach
+der Zeitzone aus der Home-Assistant-Konfiguration (**Einstellungen → System → Allgemein**). Das
+Add-on liest sie beim Start über die Supervisor-API; ist sie nicht erreichbar, gilt die
+Umgebungsvariable `TZ` bzw. die Zeitzone des Containers. Die verwendete Zeitzone samt Quelle und
+aktueller lokaler Zeit steht beim Start im Protokoll des Add-ons. Nach einer Änderung der Zeitzone
+in Home Assistant das Add-on neu starten.
+
 ### Mehrere Benutzer
 
 Das Add-on erkennt den in Home Assistant angemeldeten Benutzer automatisch. Beim ersten Öffnen

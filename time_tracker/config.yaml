@@ -13,6 +13,8 @@ init: true
 ingress: true
 ingress_port: 8099
 ingress_stream: false
+# Lesezugriff auf die Supervisor-API (/info) für die Zeitzone aus Home Assistant
+hassio_api: true
 panel_icon: mdi:clock-check-outline
 panel_title: Zeiterfassung
 panel_admin: false

@@ -8,8 +8,18 @@
   (Einstellungen, Arbeitszeitmodelle, Tage, Stempel, Projekte, Buchungen) als JSON-Datei
   exportieren und wieder importieren – unabhängig von Home-Assistant-Backups
 
+### Behoben
+
+- „Heute“ und „jetzt“ hängen nicht mehr von der Zeitzone des Containers ab (#79): Datum und
+  Uhrzeit werden explizit in der Zeitzone aus Home Assistant berechnet. Bisher galt bei einem
+  Container in UTC zwischen 0 und 1 bzw. 2 Uhr noch der Vortag als „heute“ (falscher Tag beim
+  Stempeln, verschobener Saldo „bis gestern“), und die laufende Zeit war um 1–2 Stunden falsch.
+
 ### Technik
 
+- Zeitzone wird beim Start über die Supervisor-API (`/info`, dafür `hassio_api: true`) gelesen,
+  Fallback auf `TZ` bzw. die Zeitzone der Laufzeit; Fehler verhindern den Start nicht. Das
+  Start-Log nennt Zeitzone, Quelle und aktuelle lokale Zeit.
 - Datenbank-Migrationen: vorwärtsgerichtete Migrationen über `PRAGMA user_version`, jede in
   einer eigenen Transaktion; vor der Migration einer bestehenden Datenbank wird automatisch die
   Sicherungskopie `/data/time_tracker.db.bak-v<alte Version>` angelegt
