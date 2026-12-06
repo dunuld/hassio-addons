@@ -126,5 +126,24 @@ describe('ApiService', () => {
     const trend = http.expectOne((req) => req.url === 'api/reports/trend');
     expect(trend.request.params.toString()).toBe('from=2026-01&to=2026-12');
     trend.flush(null);
+
+    api.yearlyReport(2026, 3).subscribe();
+    const yearly = http.expectOne((req) => req.url === 'api/reports/yearly');
+    expect(yearly.request.params.toString()).toBe('year=2026&accountId=3');
+    yearly.flush(null);
+  });
+
+  it('lädt CSV-Exporte als Blob mit denselben Filtern', () => {
+    api.transactionsCsv({ year: 2026, month: 3, q: 'rewe' }).subscribe();
+    const tx = http.expectOne((req) => req.url === 'api/transactions/csv');
+    expect(tx.request.responseType).toBe('blob');
+    expect(tx.request.params.toString()).toBe('year=2026&month=3&q=rewe');
+    tx.flush(new Blob(['x']));
+
+    api.yearlyReportCsv(2025).subscribe();
+    const yearly = http.expectOne((req) => req.url === 'api/reports/yearly/csv');
+    expect(yearly.request.responseType).toBe('blob');
+    expect(yearly.request.params.toString()).toBe('year=2025');
+    yearly.flush(new Blob(['x']));
   });
 });

@@ -7,7 +7,7 @@ const STORAGE_KEY = 'bt-account';
 
 /**
  * Kontenliste und global gewähltes Konto (`null` = „Alle Konten“).
- * Die Auswahl gilt für Übersicht, Transaktionen und Verlauf und bleibt im Browser gespeichert.
+ * Die Auswahl gilt für Übersicht, Transaktionen, Verlauf und Jahr und bleibt im Browser gespeichert.
  */
 @Injectable({ providedIn: 'root' })
 export class AccountService {

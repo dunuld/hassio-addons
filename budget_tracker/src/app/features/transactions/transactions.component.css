@@ -64,6 +64,24 @@ select:focus,
   min-width: 150px;
 }
 
+.btn-export {
+  height: 36px;
+  padding: 0 1rem;
+  border: 1px solid var(--bt-border-input);
+  border-radius: 8px;
+  background: var(--bt-surface);
+  color: var(--bt-text);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.btn-export:hover:not(:disabled) {
+  background: var(--bt-hover-btn);
+}
+.btn-export:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .error {
   background: var(--bt-error-bg);
   color: var(--bt-error-text);

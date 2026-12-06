@@ -12,6 +12,7 @@ export const routes: Routes = [
     resolve,
   },
   { path: 'trend', loadComponent: () => import('./features/trend/trend.component'), resolve },
+  { path: 'year', loadComponent: () => import('./features/year/year.component'), resolve },
   { path: 'upload', loadComponent: () => import('./features/upload/upload.component') },
   { path: 'settings', loadComponent: () => import('./features/settings/settings.component') },
 ];

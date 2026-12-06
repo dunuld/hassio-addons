@@ -114,7 +114,9 @@ export interface Transaction {
 export interface TransactionQuery {
   /** Ohne Angabe: alle Konten mit `includeInReports` */
   accountId?: number;
+  /** Ohne `month`: das ganze Jahr */
   year?: number;
+  /** Nur zusammen mit `year` */
   month?: number;
   categoryId?: number;
   q?: string;
@@ -298,6 +300,46 @@ export interface TrendReport {
   to: string;
   categories: Pick<Category, 'id' | 'name' | 'color' | 'kind'>[];
   months: TrendMonth[];
+}
+
+/** Einnahmen, Ausgaben und Saldo eines Monats bzw. Jahres (wie in {@link MonthlyReport}) */
+export interface PeriodTotals {
+  incomeCents: number;
+  /** negativ */
+  expenseCents: number;
+  balanceCents: number;
+}
+
+export interface YearlyMonth extends PeriodTotals {
+  /** 1–12 */
+  month: number;
+}
+
+export interface YearlyCategory {
+  categoryId: number;
+  name: string;
+  color: string;
+  kind: Exclude<CategoryKind, 'transfer'>;
+  /** Summe je Monat (Index 0 = Januar) */
+  months: number[];
+  totalCents: number;
+  /** Summe ÷ {@link YearlyReport.monthCount}, auf Cent gerundet; 0 ohne Monate mit Buchungen */
+  averageCents: number;
+  /** Summe im Vorjahr */
+  previousTotalCents: number;
+}
+
+/** Jahresübersicht; Umbuchungen zählen wie in der Monatsübersicht nicht mit. */
+export interface YearlyReport extends PeriodTotals {
+  year: number;
+  /** Immer 12 Einträge (Januar–Dezember) */
+  months: YearlyMonth[];
+  /** Monate des Jahres mit mindestens einer Buchung (Basis des Monatsdurchschnitts) */
+  monthCount: number;
+  /** Alle Kategorien außer Umbuchungen, sortiert wie in der Monatsübersicht */
+  categories: YearlyCategory[];
+  /** Summen des Vorjahres zum Vergleich */
+  previous: PeriodTotals;
 }
 
 /**

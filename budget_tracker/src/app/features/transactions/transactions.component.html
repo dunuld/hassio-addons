@@ -26,6 +26,15 @@
     (input)="onSearchChange($event)"
     class="search-input"
   />
+
+  <button
+    class="btn-export"
+    (click)="exportCsv()"
+    [disabled]="exporting()"
+    title="Gefilterte Liste als CSV für Excel herunterladen"
+  >
+    CSV-Export
+  </button>
 </div>
 
 @if (error()) {

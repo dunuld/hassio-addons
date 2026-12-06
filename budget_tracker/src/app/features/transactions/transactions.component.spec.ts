@@ -497,4 +497,55 @@ describe('TransactionsComponent', () => {
     expect(markers.length).toBe(1);
     expect(markers[0]!.getAttribute('title')).toContain('Umbuchung');
   });
+  describe('CSV-Export', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const open = async () => {
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      const component = fixture.componentInstance;
+      component.year.set(2026);
+      component.month.set(3);
+      component.categoryId.set(4);
+      component.search.set('rewe');
+      fixture.detectChanges();
+      httpMock.expectOne((req) => req.url === 'api/transactions').flush([]);
+      httpMock.expectOne((req) => req.url === 'api/categories').flush([]);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { fixture, component, el: fixture.nativeElement as HTMLElement };
+    };
+
+    it('lädt die gefilterte Liste als CSV herunter', async () => {
+      const createUrl = vi.fn(() => 'blob:csv');
+      Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() });
+      let fileName = '';
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        fileName = this.download;
+      });
+      const { component, el } = await open();
+
+      el.querySelector<HTMLButtonElement>('.btn-export')!.click();
+      expect(component.exporting()).toBe(true);
+      const req = httpMock.expectOne((r) => r.url === 'api/transactions/csv');
+      expect(req.request.responseType).toBe('blob');
+      expect(req.request.params.toString()).toBe('year=2026&month=3&categoryId=4&q=rewe');
+      req.flush(new Blob(['\uFEFFa;b']));
+      await vi.waitFor(() => expect(component.exporting()).toBe(false));
+
+      expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+      expect(fileName).toBe('haushaltsbuch-buchungen-2026-03.csv');
+      expect(component.error()).toBeNull();
+    });
+
+    it('meldet einen fehlgeschlagenen Export', async () => {
+      const { component } = await open();
+      const done = component.exportCsv();
+      httpMock.expectOne((r) => r.url === 'api/transactions/csv').error(new ProgressEvent('error'));
+      await done;
+      expect(component.error()).toBe('CSV-Export fehlgeschlagen');
+      expect(component.exporting()).toBe(false);
+    });
+  });
 });
