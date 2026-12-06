@@ -93,6 +93,16 @@ Grundgerüst [`templates/addon/`](templates/addon) wird dabei wie ein Add-on geb
 Voraussetzung: Jedes Add-on stellt dieselben npm-Skripte bereit (`build:all`, `test:coverage`,
 `test:server:coverage`, `format:check`, `typecheck`).
 
+### Datenbank-Migrationen (Zeiterfassung)
+
+Die Daten der Zeiterfassung lassen sich nicht neu importieren – Schemaänderungen brauchen daher
+immer eine Migration. Bestehende Migrationen in
+[`time_tracker/server/src/db/migrations.ts`](time_tracker/server/src/db/migrations.ts) werden nie
+geändert; jede Änderung wird als neue Version angehängt (SQL-Datei `migrations/00N_….sql` über
+`sqlFile()` oder eine Funktion). Beim Start migriert der Server in je einer Transaktion und legt
+vorher `time_tracker.db.bak-v<alt>` an. Neue Migrationen brauchen einen Test „alte Version mit
+Beispieldaten → neue Version ohne Verlust“ (Vorlage: `server/test/migrations.spec.ts`).
+
 ### Docker-Image bauen
 
 ```bash

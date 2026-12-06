@@ -221,3 +221,74 @@ export interface ProjectInput {
 export interface WorkPackageInput extends ProjectInput {
   budgetQuarters?: number | null;
 }
+
+// ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
+
+export const EXPORT_FORMAT = 'time-tracker-export';
+export const EXPORT_FORMAT_VERSION = 1;
+
+/** Arbeitspaket im Export; `id` gilt nur innerhalb der Datei (Bezug für Buchungen). */
+export interface ExportWorkPackage {
+  id: number;
+  code: string | null;
+  name: string;
+  active: boolean;
+  budgetQuarters: number | null;
+}
+
+export interface ExportProject {
+  code: string | null;
+  name: string;
+  active: boolean;
+  packages: ExportWorkPackage[];
+}
+
+export interface ExportDay {
+  date: IsoDate;
+  /** `null` = automatisch */
+  dayType: DayType | null;
+  location: Location | null;
+  note: string | null;
+}
+
+export interface ExportStamp {
+  date: IsoDate;
+  start: ClockTime;
+  end: ClockTime | null;
+}
+
+export interface ExportBooking {
+  date: IsoDate;
+  /** Verweist auf {@link ExportWorkPackage.id} */
+  workPackageId: number;
+  quarters: number;
+  comment: string | null;
+}
+
+/** Alle Daten eines Benutzers (Datensicherung außerhalb von HA-Backups). */
+export interface UserExport {
+  format: typeof EXPORT_FORMAT;
+  formatVersion: number;
+  /** Schema-Version der Datenbank beim Export (nur zur Information) */
+  schemaVersion: number;
+  appVersion: string;
+  exportedAt: string;
+  settings: UserSettings;
+  schedules: ScheduleInput[];
+  days: ExportDay[];
+  stamps: ExportStamp[];
+  projects: ExportProject[];
+  bookings: ExportBooking[];
+}
+
+export interface ImportResult {
+  user: User;
+  counts: {
+    schedules: number;
+    days: number;
+    stamps: number;
+    projects: number;
+    packages: number;
+    bookings: number;
+  };
+}

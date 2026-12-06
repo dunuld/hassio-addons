@@ -5,9 +5,12 @@ import {
   type DayType,
   type IsoDate,
   type Location,
+  type ScheduleInput,
+  type UserSettings,
   type Weekday,
 } from '../../shared/api-types.js';
 import { isClockTime, isIsoDate, isStampEnd } from '../../shared/time-calc.js';
+import type { HolidayCalendar } from './holidays.js';
 import { badRequest } from './http-error.js';
 
 export function date(value: unknown, name = 'Datum'): IsoDate {
@@ -67,4 +70,40 @@ export function workdays(value: unknown): Weekday[] {
     throw badRequest('Ungültige Arbeitstage');
   // sortiert und ohne Duplikate
   return WEEKDAYS.filter((d) => value.includes(d));
+}
+
+const MAX_BALANCE = 10_000 * 60;
+
+/** Persönliche Einstellungen; `partial` = nur gesetzte Felder prüfen (PATCH). */
+export function settings(
+  input: Partial<UserSettings>,
+  holidays: HolidayCalendar,
+  partial: boolean,
+): Partial<UserSettings> {
+  const has = (key: keyof UserSettings) => !partial || input[key] !== undefined;
+  const out: Partial<UserSettings> = {};
+  if (has('region')) {
+    if (typeof input.region !== 'string' || !holidays.isValidRegion(input.region))
+      throw badRequest('Unbekanntes Bundesland');
+    out.region = input.region;
+  }
+  if (has('trackingStart')) out.trackingStart = date(input.trackingStart, 'Startdatum');
+  if (has('openingBalanceMinutes'))
+    out.openingBalanceMinutes = int(
+      input.openingBalanceMinutes,
+      'Anfangssaldo',
+      -MAX_BALANCE,
+      MAX_BALANCE,
+    );
+  if (has('autoBreak')) out.autoBreak = bool(input.autoBreak, 'autoBreak');
+  if (has('defaultLocation')) out.defaultLocation = location(input.defaultLocation);
+  return out;
+}
+
+export function schedule(input: Partial<ScheduleInput>): ScheduleInput {
+  return {
+    validFrom: date(input.validFrom, 'Gültig ab'),
+    weeklyMinutes: int(input.weeklyMinutes, 'Wochenstunden (Minuten)', 0, 80 * 60),
+    workdays: workdays(input.workdays),
+  };
 }

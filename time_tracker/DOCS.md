@@ -132,6 +132,32 @@ Die Daten liegen in der SQLite-Datenbank `/data/time_tracker.db` im persistenten
 Add-on-Verzeichnis. Es wird vom Supervisor verwaltet, bleibt bei Updates erhalten und ist in
 Home-Assistant-Backups des Add-ons enthalten.
 
+### Updates und Sicherungskopie
+
+Ändert ein Update den Aufbau der Datenbank, wird sie beim ersten Start automatisch umgestellt
+(Migration). Vorher legt das Add-on eine Sicherungskopie `time_tracker.db.bak-v<alte Version>`
+neben der Datenbank in `/data` an. Schlägt eine Migration fehl, bleibt die Datenbank unverändert
+und das Add-on meldet den Fehler im Protokoll.
+
+Ein Downgrade auf eine ältere Add-on-Version, die den neueren Datenbank-Aufbau noch nicht kennt,
+ist nicht möglich: Das Add-on startet dann nicht und meldet „Die Datenbank hat Schema vX, dieses
+Add-on kennt nur bis vY“. In diesem Fall die aktuelle Version installieren oder ein
+Home-Assistant-Backup von vor dem Update wiederherstellen.
+
+### Datensicherung (Export/Import)
+
+Unter **Einstellungen → Datensicherung** kann jeder Benutzer seine eigenen Daten unabhängig von
+Home-Assistant-Backups sichern:
+
+- **Exportieren** lädt eine JSON-Datei `zeiterfassung-<Datum>.json` mit Einstellungen,
+  Arbeitszeitmodellen, Tagen (Tagesart, Ort, Notiz), Stempeln, Projekten, Arbeitspaketen und
+  Buchungen herunter. Daten anderer Benutzer sind nicht enthalten.
+- **Importieren** ersetzt nach einer Rückfrage **alle** eigenen Daten durch den Inhalt der Datei.
+  Die Datei wird vorher vollständig geprüft; ist sie fehlerhaft, bleibt alles unverändert.
+
+So lassen sich Daten z. B. nach einer Neuinstallation wiederherstellen (zuerst die Einrichtung
+durchlaufen, dann importieren) oder auf einen anderen Home-Assistant-Benutzer übertragen.
+
 ## Support
 
 Hast du Fragen oder ein Problem gefunden?

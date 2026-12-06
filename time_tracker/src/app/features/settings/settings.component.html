@@ -100,3 +100,30 @@
     <button class="btn primary" type="button" (click)="addSchedule()">Übernehmen</button>
   </div>
 </section>
+
+<section class="app-card">
+  <h3 class="card-title">Datensicherung</h3>
+  <p class="muted">
+    Exportiert alle deine Daten (Einstellungen, Arbeitszeitmodelle, Tage, Stempel, Projekte und
+    Buchungen) als JSON-Datei – zusätzlich zu den Home-Assistant-Backups. Beim Import werden alle
+    deine bisherigen Daten durch den Inhalt der Datei ersetzt.
+  </p>
+  <div class="backup-actions">
+    <button class="btn" type="button" (click)="exportData()">Exportieren</button>
+    <button class="btn" type="button" [disabled]="busy()" (click)="fileInput.click()">
+      Importieren …
+    </button>
+    <input
+      #fileInput
+      class="file-input"
+      type="file"
+      accept="application/json,.json"
+      tabindex="-1"
+      aria-label="Datensicherung importieren"
+      (change)="importFile(fileInput)"
+    />
+  </div>
+  @if (restored()) {
+    <p class="backup-result" role="status">✓ {{ restored() }}</p>
+  }
+</section>
