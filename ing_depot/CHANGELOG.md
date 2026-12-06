@@ -12,6 +12,13 @@
 - Die Positionsliste zeigt die Herkunft des Einstandswerts: aus Abrechnungen, Kurswert des
   Startpunkts oder manuell
 
+### Behoben
+
+- Umbenannte Wertpapiere (gleiche ISIN, z. B. „Deutsche Post AG“ → „DHL AG“) zeigen den neuen
+  Namen: Maßgeblich ist jetzt der Name aus dem jüngsten Dokument; bei gleichem Datum hat die
+  Abrechnung Vorrang vor dem oft gekürzten Namen im Depotauszug. Ein nachträglich importiertes
+  älteres Dokument ändert den Namen nicht mehr
+
 ### Geändert
 
 - Die Kachel „Kursgewinn seit Kauf“ weist nur noch auf den Startpunkt hin, solange ein
