@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type {
   Account,
+  AppSettings,
   Category,
   MonthlyReport,
   Rule,
@@ -571,5 +572,39 @@ describe('Filter nach Konto', () => {
       .body as MonthlyReport;
     expect(before.accountBalances).toEqual([]);
     expect(before.totalBalanceCents).toBeNull();
+  });
+});
+
+describe('api/settings', () => {
+  it('liefert Standardwerte und speichert den Monat beim Öffnen', async () => {
+    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+
+    const saved = (await api().put('/api/settings').send({ initialMonth: 'previous' }).expect(200))
+      .body as AppSettings;
+    expect(saved).toEqual({ initialMonth: 'previous' });
+    await api().get('/api/settings').expect(200, { initialMonth: 'previous' });
+
+    // Leeres Objekt ändert nichts
+    await api().put('/api/settings').send({}).expect(200, { initialMonth: 'previous' });
+    await api().put('/api/settings').send({ initialMonth: 'current' }).expect(200);
+    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+  });
+
+  it.each([
+    [{ initialMonth: 'last' }, /initialMonth/],
+    [{ initialMonth: null }, /initialMonth/],
+    [{ defaultAccount: 1 }, /Unbekannte Einstellung defaultAccount/],
+    [[], /Objekt/],
+  ])('lehnt ungültige Eingaben ab: %j', async (body, message) => {
+    const res = await api().put('/api/settings').send(body).expect(400);
+    expect(res.body.error).toMatch(message);
+    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+  });
+
+  it('ignoriert ungültige oder unbekannte gespeicherte Werte', async () => {
+    db.exec(`INSERT INTO settings (key, value) VALUES ('initialMonth', '"last"'), ('alt', '1')`);
+    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    db.exec(`UPDATE settings SET value = 'kein json' WHERE key = 'initialMonth'`);
+    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
   });
 });

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { SettingsService } from '../../core/settings.service';
 import TransactionsComponent from './transactions.component';
 import { AccountService } from '../../core/account.service';
 import type { Account, Transaction, Category } from '../../../../shared/api-types';
@@ -140,6 +141,27 @@ describe('TransactionsComponent', () => {
     component.nextMonth();
     expect(component.month()).toBe(1);
     expect(component.year()).toBe(2024);
+  });
+
+  describe('Monat beim Öffnen', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['current', new Date(2026, 2, 31), 'year=2026&month=3'],
+      ['previous', new Date(2026, 2, 31), 'year=2026&month=2'],
+      // Jahreswechsel: im Januar ist der letzte Monat der Dezember des Vorjahres
+      ['previous', new Date(2026, 0, 5), 'year=2025&month=12'],
+    ] as const)('lädt bei „%s“ am %s den passenden Monat', (initialMonth, now, params) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(now);
+      TestBed.inject(SettingsService).settings.set({ initialMonth });
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      fixture.detectChanges();
+      const req = httpMock.expectOne((r) => r.url === 'api/transactions');
+      expect(req.request.params.toString()).toBe(params);
+      req.flush([]);
+      httpMock.expectOne('api/categories').flush([]);
+    });
   });
 
   it('should build query with categoryId', async () => {

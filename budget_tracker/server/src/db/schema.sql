@@ -1,5 +1,5 @@
 -- Schema-Version 3 (PRAGMA user_version), ohne Migrationen: wird nur bei neuer Datenbank angelegt. Beträge in Integer-Cent, Daten als ISO-Text.
--- Additive Tabellen (z. B. pending_assignments) stehen in ADDITIVE_SCHEMA_SQL (database.ts) und werden bei jedem Start angelegt.
+-- Additive Tabellen (z. B. pending_assignments, settings) stehen in ADDITIVE_SCHEMA_SQL (database.ts) und werden bei jedem Start angelegt.
 
 CREATE TABLE categories (
   id         INTEGER PRIMARY KEY,

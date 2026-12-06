@@ -5,6 +5,7 @@ import { AccountService } from '../../core/account.service';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { formatEuro, formatMonthYear } from '../../core/format';
+import { SettingsService } from '../../core/settings.service';
 import AccountSelectComponent from '../../shared/account-select.component';
 import type { Category, Transaction, TransactionQuery } from '../../../../shared/api-types';
 
@@ -17,14 +18,16 @@ import type { Category, Transaction, TransactionQuery } from '../../../../shared
 export default class TransactionsComponent {
   private api = inject(ApiService);
   readonly accounts = inject(AccountService);
+  /** Startmonat laut Einstellung (beim Öffnen per Route-Resolver bereits geladen) */
+  private readonly initial = inject(SettingsService).initialYearMonth();
 
   transactions = signal<Transaction[]>([]);
   categories = signal<Category[]>([]);
   loading = signal(false);
   error = signal<string | null>(null);
 
-  year = signal(new Date().getFullYear());
-  month = signal(new Date().getMonth() + 1);
+  year = signal(this.initial.year);
+  month = signal(this.initial.month);
   categoryId = signal<number | null>(null);
   search = signal('');
 

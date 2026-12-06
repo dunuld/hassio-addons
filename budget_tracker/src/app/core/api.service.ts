@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import type {
   Account,
   AccountInput,
+  AppSettings,
+  AppSettingsInput,
   Backup,
   BackupImportRequest,
   BackupImportResult,
@@ -107,6 +109,14 @@ export class ApiService {
   }
   clearPendingAssignments() {
     return this.http.delete<void>('api/backup/pending');
+  }
+
+  // Einstellungen
+  getSettings() {
+    return this.http.get<AppSettings>('api/settings');
+  }
+  updateSettings(input: AppSettingsInput) {
+    return this.http.put<AppSettings>('api/settings', input);
   }
 
   // Reports

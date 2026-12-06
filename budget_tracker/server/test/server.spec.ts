@@ -111,6 +111,29 @@ describe('Datenbank', () => {
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
   });
 
+  it('ergänzt die Tabelle settings in einer Datenbank aus 1.4.0/1.5.0 ohne Datenverlust', async () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    insertTransactions(db, [{ date: '2026-10-01', amountCents: -100 }]);
+    db.exec('DROP TABLE settings');
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.['n'])).toBe(1);
+    await request(createApp(db)).get('/api/settings').expect(200, { initialMonth: 'current' });
+    await request(createApp(db))
+      .put('/api/settings')
+      .send({ initialMonth: 'previous' })
+      .expect(200);
+    db.close();
+
+    // Gespeicherte Einstellung überlebt einen Neustart
+    db = openDatabase(file);
+    openDbs.push(db);
+    await request(createApp(db)).get('/api/settings').expect(200, { initialMonth: 'previous' });
+  });
+
   it.each([1, 2, SCHEMA_VERSION + 1])('lehnt eine Datenbank mit Schema v%i ab', (version) => {
     const file = join(tempDir(), 'budget.db');
     const old = new DatabaseSync(file);

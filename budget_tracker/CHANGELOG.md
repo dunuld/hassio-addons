@@ -17,6 +17,11 @@
   beim Import der Sicherung noch nicht vorhanden, wird die Zuordnung vorgemerkt und beim Hochladen
   des passenden Kontoauszugs automatisch angewendet. Das Import-Ergebnis im Upload nennt die Zahl
   wiederhergestellter Zuordnungen.
+- **Monat beim Öffnen** (#109): Unter **Einstellungen → Allgemein** legst du fest, ob Übersicht
+  und Transaktionen mit dem aktuellen Monat (Standard, wie bisher) oder dem letzten
+  abgeschlossenen Monat öffnen – praktisch, weil die Kontoauszüge erst nach Monatsende kommen.
+  Der voreingestellte Zeitraum im Verlauf (6 Monate) endet mit demselben Monat. Die Einstellung
+  wird serverseitig gespeichert und gilt für alle Geräte.
 
 ### Behoben
 
@@ -45,6 +50,13 @@
   `DELETE api/backup/pending`; `ImportResult.restoredCount`
 - Neue Tabelle `pending_assignments`. Sie wird bei jedem Start per `CREATE TABLE IF NOT EXISTS`
   ergänzt; das Schema bleibt v3, eine vorhandene `budget.db` aus 1.4.0 läuft ohne Neuimport weiter.
+- API: `GET api/settings` und `PUT api/settings` (`AppSettings` mit
+  `initialMonth: 'current' | 'previous'`; `PUT` ändert nur übergebene Werte, unbekannte Schlüssel
+  oder ungültige Werte → 400). Gespeichert in der neuen Schlüssel/Wert-Tabelle `settings`, die
+  ebenso per `CREATE TABLE IF NOT EXISTS` ergänzt wird; fehlende Werte gelten als Standard.
+- Übersicht, Transaktionen und Verlauf öffnen erst, wenn die Einstellungen geladen sind
+  (Route-Resolver, Wert wird zwischengespeichert) – kein Laden des falschen Monats mit
+  anschließendem Sprung.
 
 ## 1.4.0 (2026-11-09)
 

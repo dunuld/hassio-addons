@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { SettingsService } from '../../core/settings.service';
 import TrendComponent from './trend.component';
 import type { TrendReport } from '../../../../shared/api-types';
 
@@ -200,6 +201,22 @@ describe('TrendComponent', () => {
       vi.setSystemTime(now);
       const fixture = TestBed.createComponent(TrendComponent);
       // Request zuerst beantworten, damit ein Fehlschlag keine offenen Requests hinterlässt
+      const req = trendRequest();
+      req.flush(createMockTrendReport());
+      expect(fixture.componentInstance.fromMonth()).toBe(from);
+      expect(fixture.componentInstance.toMonth()).toBe(to);
+      expect(req.request.params.toString()).toBe(`from=${from}&to=${to}`);
+    });
+
+    it.each([
+      ['31.07.2026', new Date(2026, 6, 31), '2026-01', '2026-06'],
+      // Jahreswechsel: im Januar endet der Zeitraum im Dezember des Vorjahres
+      ['01.01.2026', new Date(2026, 0, 1), '2025-07', '2025-12'],
+    ])('endet bei „Letzter Monat“ am %s mit dem Vormonat', (_label, now, from, to) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(now);
+      TestBed.inject(SettingsService).settings.set({ initialMonth: 'previous' });
+      const fixture = TestBed.createComponent(TrendComponent);
       const req = trendRequest();
       req.flush(createMockTrendReport());
       expect(fixture.componentInstance.fromMonth()).toBe(from);

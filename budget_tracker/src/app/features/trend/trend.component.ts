@@ -2,6 +2,8 @@ import { Component, computed, signal, inject } from '@angular/core';
 import { AccountService } from '../../core/account.service.js';
 import { ApiService } from '../../core/api.service.js';
 import { formatMonthYear as fmtMonthYear } from '../../core/format.js';
+import { addMonths, toIsoMonth } from '../../core/month.js';
+import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
 import ChartComponent from '../../shared/chart.component.js';
 import type { TooltipItem } from 'chart.js';
@@ -177,6 +179,7 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
 export default class TrendComponent {
   private readonly api = inject(ApiService);
   private readonly accounts = inject(AccountService);
+  private readonly settings = inject(SettingsService);
 
   readonly fromMonth = signal(this.defaultFrom());
   readonly toMonth = signal(this.defaultTo());
@@ -273,20 +276,13 @@ export default class TrendComponent {
     return `${context.dataset.label}: ${this.formatEuro(value)}`;
   }
 
+  /** Standard: 6 Monate bis einschließlich {@link defaultTo}. */
   private defaultFrom(): string {
-    // Über Jahr/Monat rechnen: setMonth(-5) läuft am 29.–31. in den Folgemonat über.
-    const now = new Date();
-    const index = now.getFullYear() * 12 + now.getMonth() - 5;
-    return yearMonth(Math.floor(index / 12), index % 12);
+    return toIsoMonth(addMonths(this.settings.initialYearMonth(), -5));
   }
 
+  /** Standard-Ende des Zeitraums: aktueller oder letzter Monat laut Einstellung. */
   private defaultTo(): string {
-    const now = new Date();
-    return yearMonth(now.getFullYear(), now.getMonth());
+    return toIsoMonth(this.settings.initialYearMonth());
   }
-}
-
-/** `YYYY-MM` aus Jahr und 0-basiertem Monat. */
-function yearMonth(year: number, monthIndex: number): string {
-  return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
 }
