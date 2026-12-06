@@ -51,8 +51,10 @@
   @if (c.isCurrentYear) {
     <p class="footnote">
       Erwartete Dividenden sind eine Hochrechnung: die Ausschüttungen der letzten 12 Monate laut
-      Yahoo Finance, ein Jahr später mit dem aktuellen Bestand. Beträge brutto vor Steuern, Datum =
-      voraussichtlicher Ex-Tag; Fremdwährungen zum aktuellen Devisenkurs umgerechnet.
+      Yahoo Finance, ein Jahr später mit dem aktuellen Bestand. Beträge brutto vor Steuern;
+      Fremdwährungen zum aktuellen Devisenkurs umgerechnet. Datum = voraussichtlicher Zahltag:
+      Ex-Tag plus der Abstand bis zur Zahlung laut deinen Ertragsgutschriften – ohne eigene
+      Gutschrift bleibt es beim Ex-Tag (gekennzeichnet).
     </p>
   }
 
@@ -85,7 +87,9 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Datum</th>
+            <th title="Zahltag bzw. voraussichtlicher Zahltag; ohne eigene Gutschrift der Ex-Tag">
+              Datum
+            </th>
             <th>Wertpapier</th>
             <th class="num optional">Stück</th>
             <th class="num optional">Je Stück</th>
@@ -97,7 +101,12 @@
         <tbody>
           @for (e of m.entries; track $index) {
             <tr [class.planned]="e.status !== 'paid'">
-              <td>{{ date(e.date) }}</td>
+              <td [title]="dateHint(e)">
+                {{ date(e.date) }}
+                @if (e.dateKind !== 'payment') {
+                  <div class="muted">{{ dateKindLabel(e.dateKind) }}</div>
+                }
+              </td>
               <td>
                 {{ e.name }}
                 <div class="muted">{{ e.isin }}</div>

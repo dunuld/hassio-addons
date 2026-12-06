@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 (2026-12-06)
+
+### Geändert
+
+- Dividendenkalender: Ausstehende und erwartete Dividenden stehen am voraussichtlichen Zahltag
+  statt am Ex-Tag. Den Abstand zwischen Ex-Tag und Zahltag lernt das Add-on je Wertpapier aus den
+  eigenen Ertragsgutschriften (Median der letzten vier) – bei US-Aktien oft drei bis vier Wochen,
+  sodass eine Dividende bisher im falschen Monat erscheinen konnte. Ohne eigene Gutschrift bleibt
+  es beim Ex-Tag, in der Tabelle als „Ex-Tag“ gekennzeichnet. Der Tooltip am Datum nennt Ex-Tag und
+  (voraussichtlichen) Zahltag
+
+### Technik
+
+- Der Ex-Tag einer Ertragsgutschrift wird beim Import gespeichert (Schema v8: Spalte
+  `transactions.ex_date`). Bereits importierte Gutschriften erhalten ihn beim Start aus der
+  gespeicherten PDF
+- `GET /api/dividends`: Einträge mit `dateKind` (`payment`, `estimated_payment`, `ex`) und `exDate`
+
 ## 1.3.0 (2026-12-06)
 
 ### Hinzugefügt

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
   Depot,
@@ -108,6 +108,30 @@ export function shiftDate(iso: string, by: { days?: number; years?: number }): s
   if (by.years) date.setUTCFullYear(date.getUTCFullYear() + by.years);
   if (by.days) date.setUTCDate(date.getUTCDate() + by.days);
   return date.toISOString().slice(0, 10);
+}
+
+/** Tage von `from` bis `to` (ISO-Daten) */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Aus so vielen der jüngsten eigenen Gutschriften wird der Abstand Ex-Tag → Zahltag gelernt */
+const PAYMENT_OFFSET_SAMPLES = 4;
+
+/**
+ * Abstand Ex-Tag → Zahltag in Tagen: Median der jüngsten Gutschriften (neueste zuerst).
+ * Unplausible Abstände (negativ oder länger als die Wartezeit auf ausstehende Gutschriften)
+ * zählen nicht; ohne verwertbare Gutschrift `null`.
+ */
+export function paymentOffset(credits: { date: string; exDate: string }[]): number | null {
+  const offsets = credits
+    .map((c) => daysBetween(c.exDate, c.date))
+    .filter((days) => days >= 0 && days <= PENDING_DAYS)
+    .slice(0, PAYMENT_OFFSET_SAMPLES)
+    .sort((a, b) => a - b);
+  if (offsets.length === 0) return null;
+  const mid = Math.floor(offsets.length / 2);
+  return offsets.length % 2 ? offsets[mid]! : Math.round((offsets[mid - 1]! + offsets[mid]!) / 2);
 }
 
 const DOCUMENT_LABEL: Record<DocumentType, string> = {
@@ -364,14 +388,15 @@ export class DepotService {
     taxCents: number;
     totalCents: number;
     gainCents?: number | null;
+    exDate?: string | null;
   }): number {
     return Number(
       this.db
         .prepare(
           `INSERT INTO transactions
              (document_id, depot_id, type, date, isin, quantity, price,
-              gross_cents, fee_cents, tax_cents, total_cents, gain_cents)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              gross_cents, fee_cents, tax_cents, total_cents, gain_cents, ex_date)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           row.documentId,
@@ -386,6 +411,7 @@ export class DepotService {
           row.taxCents,
           row.totalCents,
           row.gainCents ?? null,
+          row.exDate ?? null,
         ).lastInsertRowid,
     );
   }
@@ -528,6 +554,7 @@ export class DepotService {
       taxCents: doc.taxCents,
       totalCents: doc.totalCents,
       gainCents: doc.type === 'sell' ? doc.gainCents : null,
+      exDate: doc.type === 'dividend' ? doc.exDate : null,
     });
     if (price > 0) this.upsertPrice(doc.isin, doc.date, price, 'document', id);
     return id;
@@ -955,6 +982,67 @@ export class DepotService {
     });
   }
 
+  /**
+   * Ergänzt den Ex-Tag bei Ertragsgutschriften, die vor dessen Speicherung importiert wurden, aus
+   * der gespeicherten PDF. Gutschriften ohne PDF oder ohne Ex-Tag bleiben unverändert.
+   * Liefert die Anzahl ergänzter Gutschriften.
+   */
+  async backfillDividendExDates(): Promise<number> {
+    const documentsDir = this.documentsDir;
+    if (!documentsDir) return 0;
+    const rows = this.db
+      .prepare(
+        `SELECT id, document_id FROM transactions
+          WHERE type = 'dividend' AND ex_date IS NULL AND document_id IS NOT NULL`,
+      )
+      .all();
+    let updated = 0;
+    for (const row of rows) {
+      const file = join(documentsDir, `${Number(row['document_id'])}.pdf`);
+      if (!existsSync(file)) continue;
+      try {
+        const parsed = parseIngDocument(await this.readPdf(readFileSync(file)));
+        if (parsed.type !== 'dividend' || !parsed.exDate) continue;
+        const result = this.db
+          .prepare('UPDATE transactions SET ex_date = ? WHERE id = ? AND ex_date IS NULL')
+          .run(parsed.exDate, Number(row['id']));
+        updated += Number(result.changes);
+      } catch (error) {
+        console.warn(`Ex-Tag aus ${file} nicht lesbar:`, error);
+      }
+    }
+    return updated;
+  }
+
+  /**
+   * Abstand Ex-Tag → Zahltag je Wertpapier aus den eigenen Gutschriften aller Depots und der
+   * Ex-Tag je Gutschrift (Buchungs-ID).
+   */
+  private dividendExDates(): { offsets: Map<string, number>; exDates: Map<number, string> } {
+    const credits = new Map<string, { date: string; exDate: string }[]>();
+    const exDates = new Map<number, string>();
+    const rows = this.db
+      .prepare(
+        `SELECT id, isin, date, ex_date FROM transactions
+          WHERE type = 'dividend' AND ex_date IS NOT NULL ORDER BY date DESC, id DESC`,
+      )
+      .all();
+    for (const row of rows) {
+      const isin = String(row['isin']);
+      const exDate = String(row['ex_date']);
+      exDates.set(Number(row['id']), exDate);
+      const list = credits.get(isin) ?? [];
+      list.push({ date: String(row['date']), exDate });
+      credits.set(isin, list);
+    }
+    const offsets = new Map<string, number>();
+    for (const [isin, list] of credits) {
+      const offset = paymentOffset(list);
+      if (offset !== null) offsets.set(isin, offset);
+    }
+    return { offsets, exDates };
+  }
+
   /** Letzter Abruf der Dividendenhistorie (ISO-Zeitstempel) oder `null`. */
   dividendsFetchedAt(isin: string): string | null {
     const row = this.db
@@ -995,10 +1083,13 @@ export class DepotService {
     const dividends = this.listTransactions(undefined, depotId).filter(
       (t) => t.type === 'dividend',
     );
+    const { offsets, exDates } = this.dividendExDates();
     for (const tx of dividends) {
       if (!tx.date.startsWith(`${selected}-`)) continue;
       add({
         date: tx.date,
+        dateKind: 'payment',
+        exDate: exDates.get(tx.id) ?? null,
         isin: tx.isin,
         name: tx.name,
         status: 'paid',
@@ -1021,6 +1112,13 @@ export class DepotService {
           continue;
         }
         const paidDates = dividends.filter((t) => t.isin === position.isin).map((t) => t.date);
+        // Zahltag = Ex-Tag + gelernter Abstand; ohne eigene Gutschrift bleibt es beim Ex-Tag
+        const offset = offsets.get(position.isin);
+        const dated = (exDate: string): Pick<DividendEntry, 'date' | 'dateKind' | 'exDate'> => {
+          if (offset === undefined) return { date: exDate, dateKind: 'ex', exDate };
+          const date = shiftDate(exDate, { days: offset });
+          return { date, dateKind: 'estimated_payment', exDate };
+        };
         const events = this.db
           .prepare(
             'SELECT ex_date, amount FROM dividend_events WHERE isin = ? AND ex_date > ? AND ex_date <= ?',
@@ -1041,10 +1139,13 @@ export class DepotService {
           const paid = paidDates.some(
             (d) => d >= exDate && d <= shiftDate(exDate, { days: PENDING_DAYS }),
           );
-          if (exDate >= pendingSince && !paid) add({ ...base, date: exDate, status: 'pending' });
-          // Gleiche Zahlung ein Jahr später
+          if (exDate >= pendingSince && !paid)
+            add({ ...base, ...dated(exDate), status: 'pending' });
+          // Gleiche Zahlung ein Jahr später – im Kalender am (voraussichtlichen) Zahltag
           const next = shiftDate(exDate, { years: 1 });
-          if (next > today && next <= yearEnd) add({ ...base, date: next, status: 'expected' });
+          if (next > today && next <= yearEnd) {
+            add({ ...base, ...dated(next), status: 'expected' });
+          }
         }
       }
     }

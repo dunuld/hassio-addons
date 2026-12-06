@@ -1,5 +1,11 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import type { DividendCalendar, DividendMonth, DividendStatus } from '../../../../shared/api-types';
+import type {
+  DividendCalendar,
+  DividendDateKind,
+  DividendEntry,
+  DividendMonth,
+  DividendStatus,
+} from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { DepotSelectionService } from '../../core/depot-selection.service';
@@ -40,6 +46,11 @@ const STATUS_LABEL: Record<DividendStatus, string> = {
   pending: 'Ausstehend',
   expected: 'Erwartet',
 };
+const DATE_KIND_LABEL: Record<DividendDateKind, string> = {
+  payment: 'Zahltag',
+  estimated_payment: 'voraussichtl. Zahltag',
+  ex: 'Ex-Tag',
+};
 const PER_SHARE = new Intl.NumberFormat('de-DE', {
   style: 'currency',
   currency: 'EUR',
@@ -70,6 +81,21 @@ export default class DividendsComponent {
   readonly perShare = (value: number | null): string =>
     value === null ? '–' : PER_SHARE.format(value);
   readonly statusLabel = (status: DividendStatus): string => STATUS_LABEL[status];
+  readonly dateKindLabel = (kind: DividendDateKind): string => DATE_KIND_LABEL[kind];
+
+  /** Tooltip zum Datum: Ex-Tag und (voraussichtlicher) Zahltag */
+  dateHint(entry: DividendEntry): string {
+    const exDate = entry.exDate ? formatDate(entry.exDate) : null;
+    const payDate = formatDate(entry.date);
+    switch (entry.dateKind) {
+      case 'payment':
+        return exDate ? `Ex-Tag ${exDate} / Zahltag ${payDate}` : `Zahltag ${payDate}`;
+      case 'estimated_payment':
+        return `Ex-Tag ${exDate} / voraussichtlicher Zahltag ${payDate} (Abstand laut eigenen Gutschriften)`;
+      case 'ex':
+        return `Ex-Tag ${payDate} / Zahltag unbekannt – noch keine eigene Gutschrift zu diesem Wertpapier`;
+    }
+  }
 
   /** Monate mit mindestens einer Dividende */
   readonly activeMonths = computed(() =>
