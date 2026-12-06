@@ -1,7 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type { ImportResult, Schedule, UserExport } from '../../../../shared/api-types';
+import type {
+  ImportResult,
+  Schedule,
+  UserExport,
+  VacationCarryover,
+  VacationEntitlement,
+} from '../../../../shared/api-types';
 import { USER, clickButton, enter } from '../../../testing/fixtures';
 import { SessionService } from '../../core/session.service';
 import SettingsComponent from './settings.component';
@@ -15,7 +21,16 @@ const EXPORT = {
 
 const RESULT: ImportResult = {
   user: { ...USER, region: 'NW', openingBalanceMinutes: -30 },
-  counts: { schedules: 1, days: 2, stamps: 3, projects: 1, packages: 2, bookings: 4 },
+  counts: {
+    schedules: 1,
+    days: 2,
+    stamps: 3,
+    projects: 1,
+    packages: 2,
+    bookings: 4,
+    vacationEntitlements: 2,
+    vacationCarryovers: 1,
+  },
 };
 
 /** Datei-Input mit gewählter Datei (jsdom erlaubt kein Setzen von `files`). */
@@ -37,6 +52,12 @@ const SCHEDULES: Schedule[] = [
   { id: 2, validFrom: '2027-01-01', weeklyMinutes: 1890, workdays: ['mon', 'tue', 'wed', 'thu'] },
 ];
 
+const ENTITLEMENTS: VacationEntitlement[] = [
+  { id: 1, validFrom: '2026-01-01', daysPerYear: 30 },
+  { id: 2, validFrom: '2027-07-01', daysPerYear: 27.5 },
+];
+const CARRYOVERS: VacationCarryover[] = [{ year: 2026, days: 3.5, expiresOn: '2026-03-31' }];
+
 describe('SettingsComponent', () => {
   let http: HttpTestingController;
 
@@ -51,6 +72,8 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
     http.expectOne('api/regions').flush([{ code: 'BY', name: 'Bayern' }]);
     http.expectOne('api/me/schedules').flush(schedules);
+    http.expectOne('api/me/vacation/entitlements').flush(ENTITLEMENTS);
+    http.expectOne('api/me/vacation/carryovers').flush(CARRYOVERS);
     fixture.detectChanges();
     return fixture;
   }
@@ -186,6 +209,85 @@ describe('SettingsComponent', () => {
     expect(window.confirm).toHaveBeenCalled();
   });
 
+  it('zeigt und verwaltet den Urlaubsanspruch', () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    const t = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toContain('Urlaubskonto');
+    expect(t).toContain('27,5');
+    expect(t).toContain('31.03.2026');
+    expect(c.entitlementDays).toBe('27,5');
+
+    c.entitlementDays = '27,3';
+    c.addEntitlement();
+    expect(c.error()).toContain('Urlaubstage');
+
+    c.entitlementFrom = '2028-01-01';
+    c.entitlementDays = '25';
+    c.addEntitlement();
+    const req = http.expectOne('api/me/vacation/entitlements');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ validFrom: '2028-01-01', daysPerYear: 25 });
+    req.flush([...ENTITLEMENTS, { id: 3, validFrom: '2028-01-01', daysPerYear: 25 }]);
+    expect(c.entitlements()).toHaveLength(3);
+    expect(c.error()).toBeNull();
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    c.deleteEntitlement(ENTITLEMENTS[0]!);
+    confirm.mockReturnValue(true);
+    c.deleteEntitlement(ENTITLEMENTS[0]!);
+    http.expectOne('api/me/vacation/entitlements/1').flush(null);
+    expect(c.entitlements().map((e) => e.id)).toEqual([2, 3]);
+    c.deleteEntitlement(ENTITLEMENTS[1]!);
+    http
+      .expectOne('api/me/vacation/entitlements/2')
+      .flush({ error: 'Nicht gefunden' }, { status: 404, statusText: 'x' });
+    expect(c.error()).toBe('Nicht gefunden');
+  });
+
+  it('speichert und löscht den Übertrag aus dem Vorjahr', () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    c.saveCarryover();
+    expect(c.error()).toContain('Übertragstage');
+
+    c.carryoverYear = 2027;
+    c.onCarryoverYearChange();
+    expect(c.carryoverExpires).toBe('2027-03-31');
+    c.carryoverDays = '4,5';
+    c.saveCarryover();
+    let req = http.expectOne('api/me/vacation/carryovers/2027');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ days: 4.5, expiresOn: '2027-03-31' });
+    req.flush([...CARRYOVERS, { year: 2027, days: 4.5, expiresOn: null }]);
+    expect(c.carryovers()).toHaveLength(2);
+
+    // Ohne Verfallsdatum bleibt das Feld beim Jahreswechsel leer.
+    c.carryoverExpires = '';
+    c.carryoverYear = 2028;
+    c.onCarryoverYearChange();
+    expect(c.carryoverExpires).toBe('');
+    c.saveCarryover();
+    req = http.expectOne('api/me/vacation/carryovers/2028');
+    expect(req.request.body).toEqual({ days: 4.5, expiresOn: null });
+    req.flush({ error: 'Übertrag ungültig' }, { status: 400, statusText: 'x' });
+    expect(c.error()).toBe('Übertrag ungültig');
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    c.deleteCarryover(CARRYOVERS[0]!);
+    confirm.mockReturnValue(true);
+    c.deleteCarryover(CARRYOVERS[0]!);
+    http.expectOne('api/me/vacation/carryovers/2026').flush(null);
+    expect(c.carryovers().map((x) => x.year)).toEqual([2027]);
+    c.deleteCarryover(CARRYOVERS[0]!);
+    http
+      .expectOne('api/me/vacation/carryovers/2026')
+      .flush({ error: 'Übertrag nicht gefunden' }, { status: 404, statusText: 'x' });
+    expect(c.error()).toBe('Übertrag nicht gefunden');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('verfällt nicht');
+  });
+
   it('exportiert alle Daten als JSON-Datei', () => {
     const fixture = create();
     const el = fixture.nativeElement as HTMLElement;
@@ -233,6 +335,9 @@ describe('SettingsComponent', () => {
     expect(req.request.body).toEqual(EXPORT);
     req.flush(RESULT);
     http.expectOne('api/me/schedules').flush([SCHEDULES[0]]);
+    http.expectOne('api/me/vacation/entitlements').flush([]);
+    http.expectOne('api/me/vacation/carryovers').flush([]);
+    expect(c.entitlements()).toEqual([]);
     expect(c.busy()).toBe(false);
     expect(TestBed.inject(SessionService).user()?.region).toBe('NW');
     expect(c.region).toBe('NW');
@@ -240,7 +345,7 @@ describe('SettingsComponent', () => {
     expect(c.schedules()).toHaveLength(1);
     expect(c.restored()).toBe(
       'Wiederhergestellt: 3 Stempel, 4 Buchungen, 2 Tage, 1 Projekte mit 2 Arbeitspaketen, ' +
-        '1 Arbeitszeitmodelle.',
+        '1 Arbeitszeitmodelle, 2 Urlaubsansprüche, 1 Urlaubsüberträge.',
     );
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Wiederhergestellt');

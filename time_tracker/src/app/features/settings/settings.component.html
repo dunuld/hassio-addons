@@ -101,12 +101,120 @@
   </div>
 </section>
 
+<section class="app-card vacation">
+  <h3 class="card-title">Urlaubskonto</h3>
+  <p class="muted">
+    Jahresurlaub in Tagen, gültig ab dem angegebenen Datum. Ändert er sich im Laufe eines Jahres,
+    zählt jeder Monat mit einem Zwölftel des Anspruchs, der am Monatsende gilt.
+  </p>
+  @if (entitlements().length) {
+    <div class="table-scroll">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Gültig ab</th>
+            <th class="num">Tage pro Jahr</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of entitlements(); track e.id) {
+            <tr>
+              <td>{{ fmtDate(e.validFrom) }}</td>
+              <td class="num">{{ fmtDays(e.daysPerYear) }}</td>
+              <td>
+                <button class="btn small danger" type="button" (click)="deleteEntitlement(e)">
+                  Löschen
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <div class="form-row">
+    <label class="field">
+      Gültig ab
+      <input class="input" type="date" name="entitlementFrom" [(ngModel)]="entitlementFrom" />
+    </label>
+    <label class="field">
+      Jahresurlaub (Tage)
+      <input
+        class="input"
+        inputmode="decimal"
+        name="entitlementDays"
+        [(ngModel)]="entitlementDays"
+      />
+    </label>
+    <button class="btn primary" type="button" (click)="addEntitlement()">Übernehmen</button>
+  </div>
+
+  <h4>Übertrag aus dem Vorjahr</h4>
+  <p class="muted">
+    Resturlaub, der im angegebenen Jahr zusätzlich genommen werden kann. Urlaub verbraucht zuerst
+    den Übertrag; was bis zum Verfallsdatum nicht genommen ist, verfällt. Ohne Datum verfällt der
+    Übertrag nicht.
+  </p>
+  @if (carryovers().length) {
+    <div class="table-scroll">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Jahr</th>
+            <th class="num">Tage</th>
+            <th>Nutzbar bis</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of carryovers(); track c.year) {
+            <tr>
+              <td>{{ c.year }}</td>
+              <td class="num">{{ fmtDays(c.days) }}</td>
+              <td>{{ c.expiresOn ? fmtDate(c.expiresOn) : 'verfällt nicht' }}</td>
+              <td>
+                <button class="btn small danger" type="button" (click)="deleteCarryover(c)">
+                  Löschen
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <div class="form-row">
+    <label class="field">
+      Jahr
+      <input
+        class="input"
+        type="number"
+        min="1900"
+        max="2999"
+        name="carryoverYear"
+        [(ngModel)]="carryoverYear"
+        (ngModelChange)="onCarryoverYearChange()"
+      />
+    </label>
+    <label class="field">
+      Übertrag (Tage)
+      <input class="input" inputmode="decimal" name="carryoverDays" [(ngModel)]="carryoverDays" />
+    </label>
+    <label class="field">
+      Nutzbar bis (optional)
+      <input class="input" type="date" name="carryoverExpires" [(ngModel)]="carryoverExpires" />
+    </label>
+    <button class="btn primary" type="button" (click)="saveCarryover()">Speichern</button>
+  </div>
+</section>
+
 <section class="app-card">
   <h3 class="card-title">Datensicherung</h3>
   <p class="muted">
-    Exportiert alle deine Daten (Einstellungen, Arbeitszeitmodelle, Tage, Stempel, Projekte und
-    Buchungen) als JSON-Datei – zusätzlich zu den Home-Assistant-Backups. Beim Import werden alle
-    deine bisherigen Daten durch den Inhalt der Datei ersetzt.
+    Exportiert alle deine Daten (Einstellungen, Arbeitszeitmodelle, Urlaubskonto, Tage, Stempel,
+    Projekte und Buchungen) als JSON-Datei – zusätzlich zu den Home-Assistant-Backups. Beim Import
+    werden alle deine bisherigen Daten durch den Inhalt der Datei ersetzt.
   </p>
   <div class="backup-actions">
     <button class="btn" type="button" (click)="exportData()">Exportieren</button>

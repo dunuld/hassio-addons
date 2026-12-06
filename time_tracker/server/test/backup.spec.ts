@@ -31,6 +31,7 @@ function as(user: string) {
     get: (url: string) => set(agent.get(url)),
     post: (url: string, body: object = {}) => set(agent.post(url)).send(body),
     patch: (url: string, body: object) => set(agent.patch(url)).send(body),
+    put: (url: string, body: object) => set(agent.put(url)).send(body),
   };
 }
 
@@ -83,6 +84,15 @@ async function seedAlice(): Promise<void> {
     .post('/api/days/2026-11-10/bookings', { workPackageId: old.id, quarters: 4 })
     .expect(201);
   await alice.patch(`/api/packages/${old.id}`, { active: false }).expect(200);
+  await alice
+    .post('/api/me/vacation/entitlements', { validFrom: '2026-01-01', daysPerYear: 30 })
+    .expect(201);
+  await alice
+    .post('/api/me/vacation/entitlements', { validFrom: '2027-01-01', daysPerYear: 27.5 })
+    .expect(201);
+  await alice
+    .put('/api/me/vacation/carryovers/2026', { days: 3.5, expiresOn: '2026-03-31' })
+    .expect(200);
 }
 
 const exportOf = async (user: string) =>
@@ -112,7 +122,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     const data = res.body as UserExport;
     expect(data).toMatchObject({
       format: 'time-tracker-export',
-      formatVersion: 1,
+      formatVersion: 2,
       schemaVersion: SCHEMA_VERSION,
       appVersion: '9.9.9',
       settings: {
@@ -147,6 +157,11 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
       ['Alt', false, null],
     ]);
     expect(data.bookings.map((b) => b.quarters)).toEqual([30, 4]);
+    expect(data.vacationEntitlements).toEqual([
+      { validFrom: '2026-01-01', daysPerYear: 30 },
+      { validFrom: '2027-01-01', daysPerYear: 27.5 },
+    ]);
+    expect(data.vacationCarryovers).toEqual([{ year: 2026, days: 3.5, expiresOn: '2026-03-31' }]);
 
     // Andere Benutzer sind nicht enthalten, nicht eingerichtete erhalten 409.
     const bob = await as('bob').get('/api/me/export').expect(409);
@@ -178,6 +193,8 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
       projects: 2,
       packages: 2,
       bookings: 2,
+      vacationEntitlements: 2,
+      vacationCarryovers: 1,
     });
     expect(comparable(await exportOf('bob'))).toEqual(comparable(data));
 
@@ -220,7 +237,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     };
 
     await fail({}, 'Keine Datensicherung der Zeiterfassung');
-    await fail({ ...data, formatVersion: 2 }, /neueren Version/);
+    await fail({ ...data, formatVersion: 3 }, /neueren Version/);
     await fail({ ...data, settings: { ...data.settings, region: 'XX' } }, /Einstellungen: /);
     await fail({ ...data, schedules: [] }, /Mindestens ein Arbeitszeitmodell/);
     await fail({ ...data, schedules: 'x' }, 'Arbeitszeitmodelle fehlt in der Datei');
@@ -260,8 +277,37 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
       /widersprüchliche Daten/,
     );
     await fail({ ...data, days: [data.days[0], data.days[0]] }, /widersprüchliche Daten/);
+    await fail(
+      { ...data, vacationEntitlements: [{ validFrom: '2026-01-01', daysPerYear: 30.25 }] },
+      /^Urlaubsanspruch 1: Jahresurlaub muss zwischen 0 und 366 liegen/,
+    );
+    await fail(
+      { ...data, vacationCarryovers: [{ year: 2026, days: 2, expiresOn: '2027-03-31' }] },
+      'Urlaubsübertrag 1: Verfällt am muss im Jahr 2026 liegen',
+    );
+    await fail({ ...data, vacationEntitlements: undefined }, 'Urlaubsansprüche fehlt in der Datei');
 
     expect(comparable(await exportOf('alice'))).toEqual(comparable(data));
+  });
+
+  it('liest Sicherungen im Format 1 (ohne Urlaubskonto)', async () => {
+    await seedAlice();
+    const { vacationEntitlements: _e, vacationCarryovers: _c, ...rest } = await exportOf('alice');
+    const result = (
+      await as('bob')
+        .post('/api/me/import', { ...rest, formatVersion: 1 })
+        .expect(200)
+    ).body as ImportResult;
+    expect(result.counts).toMatchObject({ vacationEntitlements: 0, vacationCarryovers: 0 });
+    const bob = await exportOf('bob');
+    expect(bob.vacationEntitlements).toEqual([]);
+    expect(bob.stamps).toHaveLength(3);
+
+    // Import ersetzt auch das Urlaubskonto
+    await as('alice')
+      .post('/api/me/import', { ...rest, formatVersion: 1 })
+      .expect(200);
+    expect((await exportOf('alice')).vacationCarryovers).toEqual([]);
   });
 
   it('nimmt große Sicherungen über 1 MB an', async () => {

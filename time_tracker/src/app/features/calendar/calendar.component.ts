@@ -1,6 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { Balance, DaySummary, SummaryResponse } from '../../../../shared/api-types';
+import type {
+  Balance,
+  DaySummary,
+  SummaryResponse,
+  VacationAccount,
+} from '../../../../shared/api-types';
 import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../../../../shared/time-calc';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
@@ -15,6 +20,7 @@ import {
   formatQuarters,
   localIsoDate,
 } from '../../core/format';
+import { VacationSummaryComponent } from '../../shared/vacation-summary.component';
 
 interface Week {
   start: string;
@@ -24,9 +30,10 @@ interface Week {
   diffMinutes: number;
 }
 
-/** Monatsübersicht mit Wochensummen, Soll/Ist, Home-Office-Quote und Saldo. */
+/** Monatsübersicht mit Wochensummen, Soll/Ist, Home-Office-Quote, Saldo und Urlaubskonto. */
 @Component({
   selector: 'app-calendar',
+  imports: [VacationSummaryComponent],
   templateUrl: './calendar.component.html',
   styleUrl: './calendar.component.css',
 })
@@ -45,6 +52,8 @@ export default class CalendarComponent {
   readonly month = signal(startOfMonth(this.today));
   readonly summary = signal<SummaryResponse | null>(null);
   readonly balance = signal<Balance | null>(null);
+  /** Urlaubskonto des Jahres, in dem der angezeigte Monat liegt */
+  readonly vacation = signal<VacationAccount | null>(null);
   readonly error = signal<string | null>(null);
 
   readonly title = computed(() => formatMonth(this.month()));
@@ -75,6 +84,10 @@ export default class CalendarComponent {
     this.api.balance().subscribe((b) => this.balance.set(b));
   }
 
+  private year(): number {
+    return Number(this.month().slice(0, 4));
+  }
+
   load(): void {
     const from = this.month();
     this.api.summary(from, endOfMonth(from)).subscribe({
@@ -85,6 +98,8 @@ export default class CalendarComponent {
       error: (err: unknown) =>
         this.error.set(apiErrorMessage(err, 'Übersicht konnte nicht geladen werden')),
     });
+    if (this.vacation()?.year !== this.year())
+      this.api.vacation(this.year()).subscribe((v) => this.vacation.set(v));
   }
 
   shiftMonth(offset: number): void {

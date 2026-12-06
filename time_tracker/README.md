@@ -18,6 +18,8 @@ seine eigene, getrennte Zeiterfassung – ohne zusätzliche Anmeldung.
   „Rest auffüllen“ und Anzeige der noch zu verteilenden Zeit
 - **Gesetzliche Pausen** (ArbZG): fehlende Pause wird automatisch abgezogen oder angemahnt
 - **Überstundenkonto** mit eigenen Wochenstunden (gültig ab Datum), Urlaub, Krank, Gleittag
+- **Urlaubskonto** mit Jahresurlaub (gültig ab Datum), Übertrag mit Verfallsdatum sowie
+  genommenen, geplanten und verbleibenden Urlaubstagen
 - **Feiertage automatisch** nach Bundesland – pro Tag manuell überschreibbar
 - **Monatsübersicht** mit Wochensummen, Soll/Ist und Home-Office-Quote
 - **Lokal & privat**: alle Daten bleiben auf deinem Home-Assistant-System

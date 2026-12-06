@@ -9,8 +9,10 @@ import { backupRouter } from './routes/backup.js';
 import { daysRouter } from './routes/days.js';
 import { meRouter } from './routes/me.js';
 import { projectsRouter } from './routes/projects.js';
+import { vacationRouter } from './routes/vacation.js';
 import { BackupService } from './services/backup.service.js';
 import { TimeService } from './services/time.service.js';
+import { VacationService } from './services/vacation.service.js';
 import { identifyUser, type HaUser } from './user-context.js';
 
 export interface AppOptions {
@@ -89,8 +91,10 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
     res.json(holidays.regions());
   });
   api.use(identifyUser(options.fallbackUser ?? null));
-  const backup = new BackupService(db, time, holidays, options.version ?? '0.0.0');
+  const vacation = new VacationService(db, time, holidays);
+  const backup = new BackupService(db, time, vacation, holidays, options.version ?? '0.0.0');
   api.use('/me', backupRouter(backup, time));
+  api.use('/me/vacation', vacationRouter(vacation, time));
   api.use('/me', meRouter(db, time, holidays));
   api.use(daysRouter(db, time));
   api.use(projectsRouter(db, time));

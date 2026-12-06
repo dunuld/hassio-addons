@@ -1,4 +1,11 @@
-import { formatDate, formatDateLong, formatMonth, parseHours } from './format';
+import {
+  formatDate,
+  formatDateLong,
+  formatDays,
+  formatMonth,
+  parseDays,
+  parseHours,
+} from './format';
 
 describe('format', () => {
   it('formatiert Datumswerte deutsch', () => {
@@ -13,5 +20,16 @@ describe('format', () => {
     expect(parseHours(-2)).toBe(-120);
     expect(parseHours('')).toBeNull();
     expect(parseHours('abc')).toBeNull();
+  });
+
+  it('liest und formatiert Urlaubstage in halben Tagen', () => {
+    expect(parseDays('27,5')).toBe(27.5);
+    expect(parseDays(' 30 ')).toBe(30);
+    expect(parseDays(2)).toBe(2);
+    expect(parseDays('27,3')).toBeNull();
+    expect(parseDays('')).toBeNull();
+    expect(parseDays('x')).toBeNull();
+    expect(formatDays(27.5)).toBe('27,5');
+    expect(formatDays(30)).toBe('30');
   });
 });

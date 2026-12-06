@@ -120,7 +120,7 @@ können nicht gelöscht, aber archiviert werden; archivierte Pakete sind nicht m
 ### Kalender
 
 Die Monatsübersicht zeigt pro Tag Nettozeit, Soll, Differenz, Ort und Tagesart, dazu
-Wochensummen, die Home-Office-Quote und den Saldo. Tage mit offener Verteilung, Warnungen oder
+Wochensummen, die Home-Office-Quote, den Saldo und das Urlaubskonto des Jahres. Tage mit offener Verteilung, Warnungen oder
 vergessenem Ausstempeln sind markiert. Ein Klick auf einen Tag öffnet ihn.
 
 ### Überstundenkonto
@@ -129,6 +129,41 @@ Der Saldo umfasst den Übertrag sowie alle Tage ab „Zeiterfassung ab“ bis ge
 Tagesansicht ist der heutige Tag bereits eingerechnet. Zukünftige Tage zählen nicht.
 Wochenstunden lassen sich unter **Einstellungen → Arbeitszeitmodelle** mit einem
 „Gültig ab“-Datum ändern – frühere Tage bleiben unverändert.
+
+### Urlaubskonto
+
+Unter **Einstellungen → Urlaubskonto** hinterlegst du deinen **Jahresurlaub** in Tagen (auch
+halbe Tage wie 27,5) mit einem „Gültig ab“-Datum – wie beim Arbeitszeitmodell. Ein neuer
+Eintrag gilt ab seinem Datum, frühere Jahre bleiben unverändert. Auf **Heute** (unten) und im
+**Kalender** siehst du für das jeweilige Jahr:
+
+- **Anspruch** – Jahresurlaub, ggf. zuzüglich Übertrag
+- **genommen** – Urlaubstage bis einschließlich heute
+- **geplant** – Urlaubstage nach heute
+- **übrig** – Anspruch + Übertrag − verfallener Übertrag − genommen − geplant (kann negativ
+  werden, wenn mehr Urlaub eingetragen ist als vorhanden)
+
+Gezählt werden Tage mit der Tagesart **Urlaub**. Urlaub an arbeitsfreien Tagen (laut dem dann
+gültigen Arbeitszeitmodell, z. B. Samstag) und an gesetzlichen Feiertagen deines Bundeslands
+zählt nicht. Urlaub vor „Zeiterfassung ab“ zählt mit, damit du bereits genommenen Urlaub des
+Jahres nachtragen kannst; vor dem ersten Arbeitszeitmodell gelten dessen Arbeitstage.
+
+**Änderung im Laufe des Jahres:** Jeder Kalendermonat zählt mit einem Zwölftel des
+Jahresurlaubs, der am **Monatsende** gilt; das Ergebnis wird auf halbe Tage gerundet. Beispiel:
+30 Tage, ab 01.07. 20 Tage → 6 × 2,5 + 6 × 1,67 = 25 Tage. Gilt ein Anspruch erst ab Juni
+(z. B. Beginn der Erfassung), zählen nur Juni bis Dezember (7/12). Soll das volle Jahr zählen,
+„Gültig ab“ auf den 01.01. setzen.
+
+**Übertrag aus dem Vorjahr:** Resturlaub trägst du je Jahr unter **Übertrag aus dem Vorjahr**
+ein, optional mit Datum **Nutzbar bis** (z. B. 31.03.). Er wird nicht automatisch aus dem
+Vorjahr berechnet. Dabei gilt:
+
+- Urlaub verbraucht in zeitlicher Reihenfolge **zuerst den Übertrag**, danach den
+  Jahresanspruch.
+- Urlaub nach dem Verfallsdatum zieht vom Jahresanspruch ab.
+- Was bis zum Verfallsdatum nicht genommen (oder bereits als Urlaub eingetragen) ist,
+  **verfällt** am Folgetag. Bis dahin zeigt das Urlaubskonto den Rest als „nur bis … nutzbar“.
+- Ohne Datum verfällt der Übertrag nicht.
 
 ### Darstellung
 
@@ -159,7 +194,7 @@ Unter **Einstellungen → Datensicherung** kann jeder Benutzer seine eigenen Dat
 Home-Assistant-Backups sichern:
 
 - **Exportieren** lädt eine JSON-Datei `zeiterfassung-<Datum>.json` mit Einstellungen,
-  Arbeitszeitmodellen, Tagen (Tagesart, Ort, Notiz), Stempeln, Projekten, Arbeitspaketen und
+  Arbeitszeitmodellen, Urlaubsanspruch und -übertrag, Tagen (Tagesart, Ort, Notiz), Stempeln, Projekten, Arbeitspaketen und
   Buchungen herunter. Daten anderer Benutzer sind nicht enthalten.
 - **Importieren** ersetzt nach einer Rückfrage **alle** eigenen Daten durch den Inhalt der Datei.
   Die Datei wird vorher vollständig geprüft; ist sie fehlerhaft, bleibt alles unverändert.

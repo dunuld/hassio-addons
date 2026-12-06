@@ -43,6 +43,9 @@
         }}</strong>
       </div>
     }
+    @if (vacation(); as v) {
+      <app-vacation-summary class="app-card stat" [account]="v" />
+    }
   </div>
 
   <div class="app-card table-scroll">
