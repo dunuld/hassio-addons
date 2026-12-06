@@ -11,6 +11,9 @@ const position: Position = {
   name: 'MSCI World',
   quantity: 5,
   costCents: 30250,
+  costSource: 'transactions',
+  costPrice: null,
+  startDepotId: null,
   price: 80,
   priceDate: '2026-06-30',
   priceSource: 'manual',
@@ -130,6 +133,7 @@ describe('OverviewComponent', () => {
     expect(el.querySelectorAll<HTMLElement>('.bar.dividends')[5]!.style.height).toBe('1%');
     expect(text()).toContain(sq('MSCI World IE00B4L5Y983'));
     expect(text()).toContain(sq('30.06.2026 · manuell'));
+    expect(text()).toContain(sq('Einstand 302,50 € aus Abrechnungen'));
     expect(el.querySelector('.tile-value.neg')).toBeTruthy();
   });
 
@@ -240,8 +244,14 @@ describe('OverviewComponent', () => {
   });
 
   it('benennt den Zeitraum nach dem Startpunkt, wenn er im Jahr liegt', () => {
-    const { text } = render(overview({ periodStart: '2026-03-31', startDate: '2026-03-31' }));
-    expect(text()).toContain(sq('Einstand ab Startpunkt 31.03.2026'));
+    const { text } = render(
+      overview({
+        periodStart: '2026-03-31',
+        startDate: '2026-03-31',
+        positions: [{ ...position, costSource: 'start', startDepotId: 2 }],
+      }),
+    );
+    expect(text()).toContain(sq('Einstand teils Kurswert am Startpunkt 31.03.2026'));
     expect(text()).toContain(sq('Investiert seit 31.03.2026 605,00 €'));
     expect(text()).toContain(sq('Kursgewinn seit 31.03.2026'));
     expect(text()).toContain(sq('Seit 31.03.2026'));
@@ -360,5 +370,82 @@ describe('OverviewComponent', () => {
     http.expectOne('api/overview?year=2026').flush(overview());
     fixture.detectChanges();
     expect(el.querySelector('.edit-row')).toBeNull();
+  });
+
+  it('kennzeichnet die Herkunft des Einstands', () => {
+    const { el, text } = render(
+      overview({
+        startDate: '2025-12-31',
+        positions: [
+          { ...position, costSource: 'start', startDepotId: 2 },
+          {
+            ...position,
+            isin: 'US5949181045',
+            costSource: 'manual',
+            costPrice: 250,
+            startDepotId: 2,
+          },
+        ],
+      }),
+    );
+    expect(text()).toContain(sq('Kurswert Startpunkt'));
+    expect(text()).toContain(sq('Einstand 302,50 € manuell'));
+    const open = el.querySelector<HTMLElement>('.cost-source.open')!;
+    expect(open.title).toContain('ING-App');
+    expect(el.querySelectorAll('.cost-source.open')).toHaveLength(1);
+
+    // Ohne offenen Startpunkt-Einstand entfällt der Hinweis in der Kachel
+    const { text: done } = render(
+      overview({ startDate: '2025-12-31', positions: [{ ...position, costSource: 'manual' }] }),
+    );
+    expect(done()).not.toContain(sq('Einstand teils Kurswert'));
+  });
+
+  it('trägt den Einstandskurs für Positionen aus dem Startpunkt ein und setzt ihn zurück', () => {
+    const fromStart: Position = { ...position, costSource: 'start', startDepotId: 2 };
+    const { el, component, fixture } = render(overview({ positions: [fromStart] }));
+    component.edit(fromStart);
+    fixture.detectChanges();
+    expect(el.querySelector('input[name=cost]')).toBeTruthy();
+    expect(component.costInput).toBe('');
+
+    component.costInput = '0';
+    component.save(fromStart);
+    expect(component.editError()).toContain('gültigen Einstandskurs');
+
+    component.costInput = '98,765';
+    component.save(fromStart);
+    const put = http.expectOne('api/depots/2/cost-prices/IE00B4L5Y983');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ price: 98.765 });
+    put.flush(null);
+    http.expectOne('api/overview?year=2026').flush(overview());
+
+    // Bestehender Wert wird vorbelegt; leeres Feld setzt ihn zurück
+    const manual: Position = { ...fromStart, costSource: 'manual', costPrice: 1234.5 };
+    component.edit(manual);
+    expect(component.costInput).toBe('1234,5');
+    component.save(manual);
+    http.expectNone('api/depots/2/cost-prices/IE00B4L5Y983');
+    http.expectOne('api/overview?year=2026').flush(overview());
+
+    component.edit(manual);
+    component.costInput = ' ';
+    component.priceInput = '90';
+    component.save(manual);
+    http.expectOne('api/securities/IE00B4L5Y983/prices').flush(null);
+    const reset = http.expectOne('api/depots/2/cost-prices/IE00B4L5Y983');
+    expect(reset.request.body).toEqual({ price: null });
+    reset.flush({ error: 'Nicht erlaubt' }, { status: 400, statusText: 'Bad Request' });
+    expect(component.editError()).toBe('Nicht erlaubt');
+  });
+
+  it('verlangt bei mehrdeutigem Startpunkt die Wahl eines Depots', () => {
+    const ambiguous: Position = { ...position, costSource: 'start', startDepotId: null };
+    const { el, component, fixture } = render(overview({ positions: [ambiguous] }));
+    component.edit(ambiguous);
+    fixture.detectChanges();
+    expect(el.querySelector('input[name=cost]')).toBeNull();
+    expect(el.querySelector('.edit-row')?.textContent).toContain('einzelnes Depot wählen');
   });
 });

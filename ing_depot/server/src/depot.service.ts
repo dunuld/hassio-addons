@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type {
   Depot,
+  CostPriceInput,
   DividendCalendar,
   DividendEntry,
   DividendMonth,
@@ -311,6 +312,10 @@ export class DepotService {
       .run(isin, placeholder);
     this.db.prepare('UPDATE OR IGNORE prices SET isin = ? WHERE isin = ?').run(isin, placeholder);
     this.db.prepare('DELETE FROM prices WHERE isin = ?').run(placeholder);
+    this.db
+      .prepare('UPDATE OR IGNORE cost_prices SET isin = ? WHERE isin = ?')
+      .run(isin, placeholder);
+    this.db.prepare('DELETE FROM cost_prices WHERE isin = ?').run(placeholder);
     this.db.prepare('DELETE FROM securities WHERE isin = ?').run(placeholder);
   }
 
@@ -722,6 +727,41 @@ export class DepotService {
     return this.requireDepot(id);
   }
 
+  /**
+   * Trägt den Einstandskurs (EUR je Stück) der Stücke eines Wertpapiers aus dem Startpunkt ein,
+   * z. B. aus der ING-App; `null` verwendet wieder den Kurswert des Depotauszugs.
+   */
+  setCostPrice(depotId: number, isin: string, input: Partial<CostPriceInput>): void {
+    const depot = this.requireDepot(depotId);
+    this.requireSecurity(isin);
+    if (input.price === null) {
+      this.db.prepare('DELETE FROM cost_prices WHERE depot_id = ? AND isin = ?').run(depotId, isin);
+      this.changed();
+      return;
+    }
+    const price = Number(input.price);
+    if (input.price === undefined || !Number.isFinite(price) || price <= 0) {
+      throw badRequest('Der Einstandskurs muss größer als 0 sein.', 'INVALID_COST_PRICE');
+    }
+    const inStart = this.startPoint(depot)?.positions.some(
+      (p) => p.isin === isin && p.quantity > 0,
+    );
+    if (!inStart) {
+      throw badRequest(
+        'Den Einstandskurs gibt es nur für Wertpapiere aus dem Depotauszug, der als Startpunkt ' +
+          'dient – sonst stammt er aus den Abrechnungen.',
+        'NOT_IN_START',
+      );
+    }
+    this.db
+      .prepare(
+        `INSERT INTO cost_prices (depot_id, isin, price) VALUES (?, ?, ?)
+           ON CONFLICT (depot_id, isin) DO UPDATE SET price = excluded.price`,
+      )
+      .run(depotId, isin, price);
+    this.changed();
+  }
+
   // ---- Kurse ----
 
   private requireSecurity(isin: string): void {
@@ -1047,16 +1087,25 @@ export class DepotService {
       }));
   }
 
-  /** Bestände des als Startpunkt gewählten Depotauszugs, bewertet mit ihrem Kurswert. */
+  /**
+   * Bestände des als Startpunkt gewählten Depotauszugs, bewertet mit ihrem Kurswert, samt
+   * eingetragenem Einstandskurs.
+   */
   private startPoint(depot: Depot): StartPoint | null {
     if (!depot.startDocumentId || !depot.startDate) return null;
     const positions = this.db
-      .prepare('SELECT isin, quantity, value_cents FROM statement_positions WHERE document_id = ?')
-      .all(depot.startDocumentId)
+      .prepare(
+        `SELECT sp.isin, sp.quantity, sp.value_cents, c.price AS cost_price
+           FROM statement_positions sp
+           LEFT JOIN cost_prices c ON c.depot_id = ? AND c.isin = sp.isin
+          WHERE sp.document_id = ?`,
+      )
+      .all(depot.id, depot.startDocumentId)
       .map((row) => ({
         isin: String(row['isin']),
         quantity: Number(row['quantity']),
         costCents: Number(row['value_cents'] ?? 0),
+        costPrice: row['cost_price'] === null ? null : Number(row['cost_price']),
       }));
     return { date: depot.startDate, positions };
   }

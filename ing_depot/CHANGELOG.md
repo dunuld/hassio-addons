@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.2.2 (2026-12-04)
+## 1.3.0 (2026-12-06)
+
+### Hinzugefügt
+
+- Einstandskurs für Positionen aus dem Startpunkt korrigierbar: In der Positionsliste unter „Kurs“
+  lässt sich der tatsächliche Einstandskurs je Stück eintragen, z. B. aus der ING-App. Er ersetzt
+  den Kurswert des Depotauszugs als Einstandswert, sodass „Kursgewinn seit Kauf“ mit der App
+  übereinstimmt. Bei späteren Verkäufen fließt er in die FIFO-Rechnung ein; ein von der Bank
+  ausgewiesener Veräußerungsgewinn hat weiterhin Vorrang
+- Die Positionsliste zeigt die Herkunft des Einstandswerts: aus Abrechnungen, Kurswert des
+  Startpunkts oder manuell
 
 ### Behoben
 
@@ -8,6 +18,16 @@
   Namen: Maßgeblich ist jetzt der Name aus dem jüngsten Dokument; bei gleichem Datum hat die
   Abrechnung Vorrang vor dem oft gekürzten Namen im Depotauszug. Ein nachträglich importiertes
   älteres Dokument ändert den Namen nicht mehr
+
+### Geändert
+
+- Die Kachel „Kursgewinn seit Kauf“ weist nur noch auf den Startpunkt hin, solange ein
+  Einstandswert noch der Kurswert des Depotauszugs ist
+
+### Technik
+
+- Schema v6: Tabelle für eingetragene Einstandskurse je Depot und Wertpapier
+- Neuer Endpunkt `PUT /api/depots/:id/cost-prices/:isin`
 
 ## 1.2.1 (2026-12-02)
 

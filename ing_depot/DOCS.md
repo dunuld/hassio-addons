@@ -90,6 +90,18 @@ Wege:
   Buchungen bleiben gespeichert, zählen aber nicht. „Kursgewinn seit Kauf“ bezieht sich dann auf
   den Wert am Startpunkt. Liegt der Startpunkt im gewählten Jahr, gelten alle Jahreswerte ab
   seinem Stichtag (z. B. „Investiert seit 31.03.2026“).
+- **Einstandskurs korrigieren** (Übersicht, Positionsliste, **Kurs**): Depotauszüge enthalten
+  keine Einstandskurse. Für Wertpapiere aus dem Startpunkt kannst du unter
+  „Einstandskurs Startpunkt“ den tatsächlichen Einstandskurs je Stück eintragen, z. B. aus der
+  ING-App. Er ersetzt für die Stücke aus dem Startpunkt den Kurswert des Auszugs; „Kursgewinn seit
+  Kauf“ stimmt danach mit der App überein. Bei späteren Verkäufen gehen diese Stücke mit dem
+  eingetragenen Einstandskurs in die FIFO-Rechnung ein – weist die Verkaufsabrechnung einen
+  Veräußerungsgewinn aus, gilt weiterhin der Wert der Bank. „Kursgewinn seit Startpunkt“ rechnet
+  unverändert ab dem Kurswert des Auszugs. Ein leeres Feld stellt den Kurswert wieder her. Der
+  Einstandskurs gilt je Depot; in der Ansicht aller Depots lässt er sich nur eintragen, wenn das
+  Wertpapier im Startpunkt eines einzigen Depots liegt. Hast du nach dem Startpunkt nachgekauft,
+  zeigt die App einen Durchschnitt über alle Käufe – trage dann den Einstandskurs der Stücke aus
+  dem Startpunkt ein (in der App vor dem Nachkauf bzw. aus der Kaufhistorie).
 - **Startbestand** (Seite **Buchungen**): Stückzahl und tatsächlichen Einstandswert einzelner
   Wertpapiere von Hand eintragen.
 
@@ -109,7 +121,10 @@ Startpunkt in diesem Jahr).
   rechnet das Add-on selbst: Verkaufserlös nach Gebühren minus Einstandswert der verkauften Stücke,
   zuerst gekaufte Stücke gelten als zuerst verkauft (FIFO). Der Wert ist vor Steuern.
 - **Dividenden ausgezahlt**: Gutschriften nach Steuern; zusätzlich der Bruttobetrag.
-- **Kursgewinn seit Kauf**: aktueller Wert minus Einstandswert des Bestands.
+- **Kursgewinn seit Kauf**: aktueller Wert minus Einstandswert des Bestands. Unter dem
+  Einstandswert jeder Position steht seine Herkunft: „aus Abrechnungen“ (Kaufabrechnungen bzw.
+  Startbestand), „Kurswert Startpunkt“ (hervorgehoben – noch korrigierbar) oder „manuell“
+  (eingetragener Einstandskurs).
 - **Kursgewinn seit 01.01.**: aktueller Wert plus Verkaufserlöse, minus Wert am 31.12. des
   Vorjahres und minus Käufe des Jahres. Den Kurs zum 31.12. liefert der Jahresdepotauszug oder der
   Online-Abruf; fehlt beides, wird ersatzweise mit dem Einstandswert gerechnet. Verkäufe von Stücken ohne bekannten Kauf

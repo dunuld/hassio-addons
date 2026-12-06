@@ -48,6 +48,21 @@ Benutzer sehen sie nicht.
 - **Home Office / Office** und eine **Notiz** gelten jeweils für den ganzen Tag.
 - Mit ◀ ▶ oder dem Datumsfeld wechselst du zu anderen Tagen, um nachzutragen.
 
+### Arbeit über Mitternacht
+
+Ein Stempel darf über Mitternacht reichen (höchstens 24 Stunden); die gesamte Zeit zählt zum Tag
+des **Kommens** – üblich bei Schichtarbeit. Pausen und die 10-Stunden-Warnung werden über die
+Tagesgrenze hinweg geprüft. Eine automatische Aufteilung um 0 Uhr gibt es nicht.
+
+- Bist du seit gestern eingestempelt, zeigt die Heute-Ansicht den offenen Stempel an und bietet
+  **GEHEN** an. Der Stempel wird damit am Vortag beendet; bis dahin läuft die Zeit dort live
+  weiter. Neu **KOMMEN** kannst du erst nach dem Ausstempeln.
+- Liegt Gehen beim Bearbeiten oder **Stempel nachtragen** vor Kommen (z. B. 22:00 – 00:30), endet
+  der Stempel am Folgetag. In der Liste erscheint dann der Hinweis **+1 Tag**.
+- Stempel des Folgetags dürfen sich nicht mit der Zeit nach Mitternacht überschneiden.
+- Ein offener Stempel, der mehr als 24 Stunden zurückliegt, muss an seinem Tag korrigiert werden
+  (Hinweis „Ausstempeln vergessen“).
+
 ### Tagesart und Feiertage
 
 Gesetzliche Feiertage werden nach deinem Bundesland automatisch erkannt (Tagesart

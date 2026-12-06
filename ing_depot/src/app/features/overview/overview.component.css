@@ -128,3 +128,12 @@
   margin: 0.25rem 0 0;
   padding-left: 1.25rem;
 }
+
+/* Einstand noch Kurswert des Startpunkts – lässt sich unter „Kurs“ korrigieren */
+.cost-source {
+  font-size: 0.8rem;
+}
+
+.cost-source.open {
+  color: var(--app-warning-text);
+}

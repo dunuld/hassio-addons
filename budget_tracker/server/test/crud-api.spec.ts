@@ -10,7 +10,7 @@ import type {
 } from '../../shared/api-types.js';
 import { createApp } from '../src/app.js';
 import { openDatabase, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME } from '../src/db/seed.js';
+import { DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME } from '../src/db/seed.js';
 import { MAX_TREND_MONTHS } from '../src/routes/reports.js';
 import { accountId, categoryId, insertTransactions } from './helpers.js';
 
@@ -28,7 +28,10 @@ const api = () => request(app);
 describe('api/categories', () => {
   it('listet, legt an, ändert und löscht Kategorien', async () => {
     const list = (await api().get('/api/categories').expect(200)).body as Category[];
-    expect(list.find((c) => c.isDefault)?.name).toBe(DEFAULT_CATEGORY_NAME);
+    expect(list.filter((c) => c.isDefault).map((c) => [c.name, c.kind])).toEqual([
+      [DEFAULT_INCOME_CATEGORY_NAME, 'income'],
+      [DEFAULT_CATEGORY_NAME, 'expense'],
+    ]);
 
     const created = (
       await api()
@@ -88,11 +91,25 @@ describe('api/categories', () => {
       .expect(409);
   });
 
-  it('schützt die Standardkategorie vor dem Löschen (409)', async () => {
-    const res = await api()
-      .delete(`/api/categories/${categoryId(db, DEFAULT_CATEGORY_NAME)}`)
-      .expect(409);
+  it.each([DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME])(
+    'schützt die Standardkategorie %s vor dem Löschen (409)',
+    async (name) => {
+      const res = await api()
+        .delete(`/api/categories/${categoryId(db, name)}`)
+        .expect(409);
+      expect(res.body).toMatchObject({ code: 'DEFAULT_CATEGORY' });
+    },
+  );
+
+  it('verbietet, den Typ einer Standardkategorie zu ändern (409)', async () => {
+    const id = categoryId(db, DEFAULT_INCOME_CATEGORY_NAME);
+    const res = await api().patch(`/api/categories/${id}`).send({ kind: 'expense' }).expect(409);
     expect(res.body).toMatchObject({ code: 'DEFAULT_CATEGORY' });
+    // Name, Farbe und unveränderter Typ bleiben änderbar
+    await api()
+      .patch(`/api/categories/${id}`)
+      .send({ name: 'Diverse Eingänge', color: '#00ff00', kind: 'income' })
+      .expect(200);
   });
 
   it('setzt Buchungen einer gelöschten Kategorie auf die Standardkategorie zurück', async () => {
@@ -105,6 +122,20 @@ describe('api/categories', () => {
       db.prepare('SELECT category_id, category_source FROM transactions WHERE id = ?').get(id!),
     ).toEqual({
       category_id: categoryId(db, DEFAULT_CATEGORY_NAME),
+      category_source: 'default',
+    });
+  });
+
+  it('setzt Gutschriften einer gelöschten Kategorie auf „Sonstige Einnahmen“ zurück', async () => {
+    const bargeld = categoryId(db, 'Bargeld');
+    const [id] = insertTransactions(db, [
+      { date: '2026-10-01', amountCents: 5000, categoryId: bargeld, source: 'manual' },
+    ]);
+    await api().delete(`/api/categories/${bargeld}`).expect(204);
+    expect(
+      db.prepare('SELECT category_id, category_source FROM transactions WHERE id = ?').get(id!),
+    ).toEqual({
+      category_id: categoryId(db, DEFAULT_INCOME_CATEGORY_NAME),
       category_source: 'default',
     });
   });
@@ -306,6 +337,38 @@ describe('api/reports', () => {
       count: 2,
     });
     expect(report.categories.some((c) => c.kind === 'transfer')).toBe(false);
+  });
+
+  it('zählt Gutschriften ohne Regel nach „Regeln neu anwenden“ als Einnahme (#62)', async () => {
+    // Stand vor der Korrektur: Gutschrift ohne Regel liegt in „Sonstiges“ (Ausgabe)
+    const fallback = categoryId(db, DEFAULT_CATEGORY_NAME);
+    const drug = categoryId(db, 'Drogerie');
+    insertTransactions(
+      db,
+      [
+        { date: '2026-11-05', counterparty: 'Unbekannt', amountCents: -1000, categoryId: fallback },
+        { date: '2026-11-06', counterparty: 'Privat', amountCents: 5000, categoryId: fallback },
+        // Erstattung per Regel → mindert weiterhin die Ausgaben der Kategorie
+        { date: '2026-11-07', counterparty: 'ROSSMANN', amountCents: 300, categoryId: drug },
+      ],
+      'DE00NOV',
+    );
+
+    // Buchungen aus beforeEach sind ohne Empfänger zugeordnet → als manuell festhalten
+    db.prepare("UPDATE transactions SET category_source = 'manual' WHERE counterparty = ''").run();
+    await api().post('/api/rules/reapply').expect(200);
+    const report = (
+      await api().get('/api/reports/monthly').query({ year: 2026, month: 11 }).expect(200)
+    ).body as MonthlyReport;
+    expect(report).toMatchObject({ incomeCents: 305000, expenseCents: -4700 });
+    const byName = (name: string) => report.categories.find((c) => c.name === name);
+    expect(byName(DEFAULT_CATEGORY_NAME)).toMatchObject({ totalCents: -1000, count: 1 });
+    expect(byName(DEFAULT_INCOME_CATEGORY_NAME)).toMatchObject({
+      kind: 'income',
+      totalCents: 5000,
+      count: 1,
+    });
+    expect(byName('Drogerie')).toMatchObject({ kind: 'expense', totalCents: 300 });
   });
 
   it('berechnet den Trend über Jahresgrenzen', async () => {

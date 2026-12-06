@@ -220,6 +220,113 @@ describe('Stempeln', () => {
   });
 });
 
+describe('Arbeit über Mitternacht', () => {
+  beforeEach(() => setup());
+  const stamps = (day: DayDetail) => day.stamps.map((s) => `${s.start}-${s.end}`);
+
+  it('beendet den offenen Stempel des Vortags mit GEHEN nach Mitternacht', async () => {
+    // „Heute“ ist der 11.11., 10:00 – gestern 22:00 eingestempelt
+    await as('alice').post('/api/days/2026-11-10/stamp', { time: '22:00' }).expect(200);
+    let yesterday = (await as('alice').get('/api/days/2026-11-10')).body as DayDetail;
+    // läuft live bis jetzt (12 h, davon 45 min Pause abgezogen) und ist nicht „vergessen“
+    expect(yesterday).toMatchObject({ running: true, previousDayOpen: null });
+    expect(yesterday.calc).toMatchObject({ grossMinutes: 720, netMinutes: 675 });
+    expect(yesterday.calc.warnings).toEqual(['OVER_10H']);
+
+    let today = (await as('alice').get('/api/days/2026-11-11')).body as DayDetail;
+    expect(today.previousDayOpen).toEqual({ date: '2026-11-10', start: '22:00' });
+
+    // KOMMEN/GEHEN ab 22:00 heute läge mehr als 24 h nach dem Kommen
+    const old = await as('alice').post('/api/days/2026-11-11/stamp', { time: '23:00' }).expect(409);
+    expect(old.body).toMatchObject({ code: 'OPEN_STAMP' });
+    expect(old.body.error).toContain('24 Stunden');
+    const future = await as('alice')
+      .post('/api/days/2026-11-11/stamp', { time: '11:00' })
+      .expect(400);
+    expect(future.body.error).toContain('Zukunft');
+
+    // Überschneidung mit einem Stempel des Folgetags
+    const early = (
+      await as('alice')
+        .post('/api/days/2026-11-11/stamps', { start: '05:00', end: '06:00' })
+        .expect(201)
+    ).body as DayDetail;
+    const overlap = await as('alice')
+      .post('/api/days/2026-11-11/stamp', { time: '06:30' })
+      .expect(409);
+    expect(overlap.body).toMatchObject({
+      code: 'OVERLAP',
+      error: 'Überschneidung mit 05:00 – 06:00 am Folgetag',
+    });
+    await as('alice').delete(`/api/stamps/${early.stamps[0]!.id}`).expect(200);
+
+    today = (await as('alice').post('/api/days/2026-11-11/stamp', { time: '06:30' }).expect(200))
+      .body as DayDetail;
+    expect(today).toMatchObject({ running: false, previousDayOpen: null, stamps: [] });
+    yesterday = (await as('alice').get('/api/days/2026-11-10')).body as DayDetail;
+    expect(stamps(yesterday)).toEqual(['22:00-30:30']);
+    expect(yesterday).toMatchObject({ running: false, diffMinutes: 0 });
+    expect(yesterday.calc).toMatchObject({ netMinutes: 480, breakDeductedMinutes: 30 });
+    expect(yesterday.calc.warnings).toEqual([]);
+
+    // Neues Kommen darf nicht in die Nachtschicht fallen
+    const night = await as('alice')
+      .post('/api/days/2026-11-11/stamp', { time: '06:00' })
+      .expect(409);
+    expect(night.body.error).toBe('Überschneidung mit 22:00 – 06:30 (+1) am Vortag');
+    await as('alice').post('/api/days/2026-11-11/stamp', { time: '07:00' }).expect(200);
+  });
+
+  it('versteht GEHEN vor dem Kommen am selben Tag als nach Mitternacht', async () => {
+    await as('alice').post('/api/days/2026-11-10/stamp', { time: '20:00' });
+    const day = (
+      await as('alice').post('/api/days/2026-11-10/stamp', { time: '01:15' }).expect(200)
+    ).body as DayDetail;
+    expect(stamps(day)).toEqual(['20:00-25:15']);
+    expect(day.calc.netMinutes).toBe(315);
+    // gleiche Uhrzeit wie Kommen bleibt ungültig
+    await as('alice').post('/api/days/2026-11-09/stamp', { time: '21:00' }).expect(200);
+    await as('alice').post('/api/days/2026-11-09/stamp', { time: '21:00' }).expect(400);
+  });
+
+  it('lehnt GEHEN nach mehr als 24 Stunden ab und warnt vor vergessenem Ausstempeln', async () => {
+    await as('alice').post('/api/days/2026-11-10/stamp', { time: '09:00' });
+    const day = (await as('alice').get('/api/days/2026-11-10')).body as DayDetail;
+    expect(day.calc.warnings).toContain('MISSING_END');
+    const res = await as('alice').post('/api/days/2026-11-11/stamp', { time: '09:30' }).expect(409);
+    expect(res.body.error).toContain('mehr als 24 Stunden');
+  });
+
+  it('erfasst und bearbeitet Stempel mit Ende nach Mitternacht', async () => {
+    const day = (
+      await as('alice')
+        .post('/api/days/2026-11-09/stamps', { start: '22:00', end: '24:30' })
+        .expect(201)
+    ).body as DayDetail;
+    expect(stamps(day)).toEqual(['22:00-24:30']);
+    const id = day.stamps[0]!.id;
+    await as('alice')
+      .post('/api/days/2026-11-09/stamps', { start: '08:00', end: '32:00' })
+      .expect(400);
+    await as('alice')
+      .post('/api/days/2026-11-09/stamps', { start: '08:00', end: '48:00' })
+      .expect(400);
+    const overlap = await as('alice')
+      .post('/api/days/2026-11-10/stamps', { start: '00:00', end: '00:15' })
+      .expect(409);
+    expect(overlap.body.error).toBe('Überschneidung mit 22:00 – 00:30 (+1) am Vortag');
+    await as('alice')
+      .post('/api/days/2026-11-10/stamps', { start: '00:30', end: '01:00' })
+      .expect(201);
+    await as('alice').put(`/api/stamps/${id}`, { start: '22:00', end: '24:45' }).expect(409);
+    const edited = (
+      await as('alice').put(`/api/stamps/${id}`, { start: '21:00', end: '24:15' }).expect(200)
+    ).body as DayDetail;
+    expect(stamps(edited)).toEqual(['21:00-24:15']);
+    expect(edited.calc.netMinutes).toBe(195);
+  });
+});
+
 describe('Tage, Feiertage & Saldo', () => {
   beforeEach(() => setup());
 

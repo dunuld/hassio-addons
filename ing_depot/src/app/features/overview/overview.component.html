@@ -62,8 +62,10 @@
         <span class="tile-label">Kursgewinn seit Kauf</span>
         <span class="tile-value" [class]="sign(o.gainCents)">{{ signedEuro(o.gainCents) }}</span>
         <span class="tile-sub" [class]="sign(o.gainCents)">{{ percent(o.gainPct) }}</span>
-        @if (o.startDate) {
-          <span class="tile-sub">Einstand ab Startpunkt {{ date(o.startDate) }}</span>
+        @if (o.startDate && startCostOpen()) {
+          <span class="tile-sub"
+            >Einstand teils Kurswert am Startpunkt {{ date(o.startDate) }}</span
+          >
         }
       </div>
       <div class="tile">
@@ -178,6 +180,13 @@
               <td class="num">
                 {{ euro(p.valueCents) }}
                 <div class="muted">Einstand {{ euro(p.costCents) }}</div>
+                <div
+                  class="muted cost-source"
+                  [class.open]="p.costSource === 'start'"
+                  [title]="costSourceTitle(p)"
+                >
+                  {{ costSourceLabel(p) }}
+                </div>
               </td>
               <td class="num" [class]="sign(p.gainCents)">
                 {{ signedEuro(p.gainCents) }}
@@ -223,6 +232,22 @@
                         [disabled]="!onlineInput"
                       />
                     </label>
+                    @if (p.startDepotId !== null) {
+                      <label>
+                        Einstandskurs Startpunkt (€)
+                        <input
+                          name="cost"
+                          [(ngModel)]="costInput"
+                          inputmode="decimal"
+                          placeholder="leer = Kurswert Auszug"
+                          title="Einstandskurs je Stück, z. B. aus der ING-App. Ersetzt für die Stücke aus dem Startpunkt den Kurswert des Depotauszugs."
+                        />
+                      </label>
+                    } @else if (p.costSource !== 'transactions') {
+                      <span class="muted">
+                        Einstandskurs: bitte oben ein einzelnes Depot wählen.
+                      </span>
+                    }
                     <button type="submit" class="btn primary">Speichern</button>
                     <button type="button" class="btn" (click)="cancelEdit()">Abbrechen</button>
                     @if (editError()) {

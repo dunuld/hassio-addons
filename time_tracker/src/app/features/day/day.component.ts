@@ -18,11 +18,16 @@ import {
   DAY_TYPE_LABELS,
   LOCATION_LABELS,
   WARNING_LABELS,
+  formatDate,
   formatDateLong,
   formatDuration,
   formatQuarters,
+  formatStampEnd,
+  isNextDayEnd,
   localClockTime,
   localIsoDate,
+  stampEndClock,
+  stampEndFor,
 } from '../../core/format';
 
 /** Schnellwahl für Buchungen in Viertelstunden (0,25 / 0,5 / 1 / 2 h) */
@@ -46,6 +51,9 @@ export default class DayComponent {
   readonly quick = QUICK_QUARTERS;
   readonly fmtDuration = formatDuration;
   readonly fmtQuarters = formatQuarters;
+  readonly fmtDate = formatDate;
+  readonly endClock = stampEndClock;
+  readonly nextDay = isNextDayEnd;
 
   readonly date = signal(localIsoDate(new Date()));
   readonly day = signal<DayDetail | null>(null);
@@ -68,6 +76,11 @@ export default class DayComponent {
   bookingComment = '';
 
   readonly isToday = computed(() => this.date() === localIsoDate(new Date()));
+  /** Nächster Stempel-Knopf beendet einen Stempel (heute oder offen seit gestern) */
+  readonly clockingOut = computed(() => {
+    const d = this.day();
+    return !!d && (d.running || d.previousDayOpen !== null);
+  });
   readonly title = computed(() => formatDateLong(this.date()));
   readonly remainingQuarters = computed(() => {
     const d = this.day();
@@ -102,7 +115,9 @@ export default class DayComponent {
 
   tick(): void {
     if (!this.stampTimeEdited) this.stampTime = localClockTime(new Date());
-    if (this.day()?.running && this.isToday()) this.load();
+    // Laufende Zeit ändert sich heute und – über Mitternacht – auch gestern
+    const yesterday = addDays(localIsoDate(new Date()), -1);
+    if (this.clockingOut() && this.date() >= yesterday) this.load();
   }
 
   load(): void {
@@ -154,18 +169,27 @@ export default class DayComponent {
     });
   }
 
+  /** Gehen vor Kommen bedeutet „nach Mitternacht“ (Folgetag). */
+  private endFor(start: string, end: string): string | null {
+    return end ? stampEndFor(start, end) : null;
+  }
+
   saveStamp(stamp: TimeStamp, start: string, end: string): void {
-    this.run(this.api.updateStamp(stamp.id, { start, end: end || null }));
+    this.run(this.api.updateStamp(stamp.id, { start, end: this.endFor(start, end) }));
   }
 
   deleteStamp(stamp: TimeStamp): void {
-    if (!confirm(`Stempel ${stamp.start} – ${stamp.end ?? 'läuft'} löschen?`)) return;
+    const end = stamp.end ? formatStampEnd(stamp.end) : 'läuft';
+    if (!confirm(`Stempel ${stamp.start} – ${end} löschen?`)) return;
     this.run(this.api.deleteStamp(stamp.id));
   }
 
   addStamp(): void {
     this.run(
-      this.api.addStamp(this.date(), { start: this.newStart, end: this.newEnd || null }),
+      this.api.addStamp(this.date(), {
+        start: this.newStart,
+        end: this.endFor(this.newStart, this.newEnd),
+      }),
       () => {
         this.newStart = '';
         this.newEnd = '';

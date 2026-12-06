@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Ermittelt, welche Add-ons ein Workflow-Lauf prüfen muss, und gibt sie als JSON-Array aus,
 # z. B. ["budget_tracker"]. Ein Add-on ist jedes Verzeichnis im Repository-Root mit config.yaml.
+# Zusätzlich gelten Vorlagen unter templates/ mit config.yaml.template (das Add-on-Grundgerüst
+# templates/addon) als Add-on, damit CI und Code Quality sie weiter bauen und testen. Releases
+# betrachten nur Verzeichnisse mit config.yaml (siehe release.yml, monthly-release.sh).
 #
 # Regeln:
 #   - ADDONS gesetzt (workflow_call, z. B. aus dem Release-Workflow) → genau diese Add-ons
@@ -11,8 +14,8 @@
 set -euo pipefail
 
 all_addons() {
-  for config in */config.yaml; do
-    [ -f "$config" ] && dirname "$config"
+  for config in */config.yaml templates/*/config.yaml.template; do
+    if [ -f "$config" ]; then dirname "$config"; fi
   done
 }
 
