@@ -35,6 +35,7 @@ describe('App', () => {
       'Buchungen',
       'Depots',
       'Import',
+      'Einstellungen',
     ]);
   });
 

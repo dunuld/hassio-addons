@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { DividendCalendar, DividendEntry } from '../../../../shared/api-types';
-import { depotFixture, flushDepots } from '../../testing';
+import { depotFixture, flushDepots, flushSettings } from '../../testing';
 import DividendsComponent from './dividends.component';
 
 /** Vergleich ohne Leerraum – Zellen und Elemente grenzen im DOM ohne Abstand aneinander. */
@@ -97,6 +97,8 @@ describe('DividendsComponent', () => {
     const fixture = TestBed.createComponent(DividendsComponent);
     fixture.detectChanges();
     flushDepots(http, depots);
+    flushSettings(http);
+    fixture.detectChanges();
     http.expectOne('api/dividends').flush(data);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -170,10 +172,35 @@ describe('DividendsComponent', () => {
     http.expectOne('api/dividends?year=2025&depot=2').flush(calendar({ year: 2025 }));
   });
 
+  it('öffnet bei „Letzter Monat“ im Januar das Vorjahr, ohne erst das laufende Jahr zu laden', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 10));
+    try {
+      const fixture = TestBed.createComponent(DividendsComponent);
+      fixture.detectChanges();
+      flushDepots(http);
+      fixture.detectChanges();
+      expect(http.match((req) => req.url === 'api/dividends')).toHaveLength(0);
+      flushSettings(http, { initialMonth: 'previous' });
+      fixture.detectChanges();
+      http
+        .expectOne('api/dividends?year=2026')
+        .flush(calendar({ year: 2026, years: [2027], isCurrentYear: false }));
+      fixture.detectChanges();
+      const select = (fixture.nativeElement as HTMLElement).querySelector('select')!;
+      expect([...select.options].map((o) => o.value)).toEqual(['2027', '2026']);
+      expect(select.value).toBe('2026');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('zeigt Ladefehler an', () => {
     const fixture = TestBed.createComponent(DividendsComponent);
     fixture.detectChanges();
     flushDepots(http);
+    flushSettings(http);
+    fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     expect(el.textContent).toContain('Lade …');

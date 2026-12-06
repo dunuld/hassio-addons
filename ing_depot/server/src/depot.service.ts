@@ -4,6 +4,9 @@ import { basename, join } from 'node:path';
 import type {
   Depot,
   CostPriceInput,
+  InitialMonth,
+  Settings,
+  SettingsUpdate,
   DividendCalendar,
   DividendEntry,
   DividendMonth,
@@ -53,6 +56,19 @@ const DEPOT_NUMBER_RE = /^\d{4,20}$/;
 const SYMBOL_RE = /^[A-Za-z0-9^][A-Za-z0-9.\-=^]{0,19}$/;
 
 /** Anzeigename eines Depots: eigene Bezeichnung, sonst die Depotnummer. */
+export const DEFAULT_SETTINGS: Settings = { initialMonth: 'current' };
+const INITIAL_MONTHS: readonly InitialMonth[] = ['current', 'previous'];
+
+/** Liest einen als JSON gespeicherten Einstellungswert; ungültige Werte gelten als fehlend. */
+function parseStored(value: string | undefined): unknown {
+  if (value === undefined) return undefined;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 export function depotDisplayName(number: string, label: string | null): string {
   if (label) return label;
   return number ? `Depot ${number}` : 'Depot ohne Nummer';
@@ -760,6 +776,42 @@ export class DepotService {
       )
       .run(depotId, isin, price);
     this.changed();
+  }
+
+  // ---- Einstellungen ----
+
+  /** Einstellungen der App; nicht gespeicherte gelten mit ihrem Standardwert. */
+  getSettings(): Settings {
+    const stored = new Map(
+      this.db
+        .prepare('SELECT key, value FROM settings')
+        .all()
+        .map((row) => [String(row['key']), String(row['value'])]),
+    );
+    const initialMonth = parseStored(stored.get('initialMonth'));
+    return {
+      initialMonth: INITIAL_MONTHS.includes(initialMonth as InitialMonth)
+        ? (initialMonth as InitialMonth)
+        : DEFAULT_SETTINGS.initialMonth,
+    };
+  }
+
+  updateSettings(update: SettingsUpdate): Settings {
+    if (update.initialMonth !== undefined) {
+      if (!INITIAL_MONTHS.includes(update.initialMonth)) {
+        throw badRequest(
+          'Zeitraum beim Öffnen: erlaubt sind „current“ und „previous“.',
+          'INVALID_SETTING',
+        );
+      }
+      this.db
+        .prepare(
+          `INSERT INTO settings (key, value) VALUES ('initialMonth', ?)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+        )
+        .run(JSON.stringify(update.initialMonth));
+    }
+    return this.getSettings();
   }
 
   // ---- Kurse ----

@@ -11,6 +11,10 @@
   ausgewiesener Veräußerungsgewinn hat weiterhin Vorrang
 - Die Positionsliste zeigt die Herkunft des Einstandswerts: aus Abrechnungen, Kurswert des
   Startpunkts oder manuell
+- Neue Seite „Einstellungen“ mit „Zeitraum beim Öffnen“: Mit „Letzter Monat“ öffnen Übersicht
+  und Dividenden mit dem Jahr des abgeschlossenen Vormonats – im Januar also mit dem Vorjahr, da
+  Abrechnungen und Depotauszüge oft erst nach Monatsende vorliegen. Standard bleibt „Aktueller
+  Monat“ (bisheriges Verhalten). Der Monatsverlauf der Übersicht markiert den Bezugsmonat
 
 ### Behoben
 
@@ -28,6 +32,9 @@
 
 - Schema v6: Tabelle für eingetragene Einstandskurse je Depot und Wertpapier
 - Neuer Endpunkt `PUT /api/depots/:id/cost-prices/:isin`
+- Schema v7: Tabelle `settings` für Einstellungen der App (bestehende Datenbanken behalten ohne
+  Eintrag das bisherige Verhalten)
+- Neue Endpunkte `GET /api/settings` und `PUT /api/settings` (`initialMonth: 'current' | 'previous'`)
 
 ## 1.2.1 (2026-12-02)
 

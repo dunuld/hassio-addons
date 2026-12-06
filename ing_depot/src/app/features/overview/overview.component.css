@@ -83,6 +83,14 @@
   color: var(--app-text-secondary);
 }
 
+/* Bezugsmonat laut Einstellung „Zeitraum beim Öffnen“ */
+.bar-group.reference .bar-label {
+  font-weight: 600;
+  color: var(--app-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .legend {
   margin: 0.75rem 0 0;
   font-size: 0.8rem;

@@ -6,7 +6,7 @@
       <label class="year-select">
         Jahr
         <select #year (change)="selectYear(year.value)">
-          @for (y of c.years; track y) {
+          @for (y of years(); track y) {
             <option [value]="y" [selected]="y === c.year">{{ y }}</option>
           }
         </select>

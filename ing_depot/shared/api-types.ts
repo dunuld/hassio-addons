@@ -277,6 +277,19 @@ export interface CostPriceInput {
   price: number | null;
 }
 
+/**
+ * Zeitraum beim Öffnen von Übersicht und Dividenden: das Jahr des aktuellen oder des letzten
+ * (abgeschlossenen) Monats – bei `previous` im Januar also das Vorjahr.
+ */
+export type InitialMonth = 'current' | 'previous';
+
+/** Einstellungen der App, gespeichert in der Datenbank. */
+export interface Settings {
+  initialMonth: InitialMonth;
+}
+
+export type SettingsUpdate = Partial<Settings>;
+
 export interface PriceInput {
   /** Kurs in EUR je Stück */
   price: number;

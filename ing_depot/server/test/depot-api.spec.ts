@@ -725,7 +725,65 @@ describe('Migration', () => {
     expect(migrated.prepare('SELECT COUNT(*) AS n FROM cost_prices').get()?.['n']).toBe(0);
     service.storeOnlinePrice('IE00B4L5Y983', '2026-07-01', 13);
     expect(service.overview(2026).positions[0]).toMatchObject({ price: 13, priceSource: 'yahoo' });
+    // v7: Einstellungen mit Standardwerten
+    expect(service.getSettings()).toEqual({ initialMonth: 'current' });
     migrated.close();
+  });
+
+  it('ergänzt in Schema v6 die Einstellungen, ohne Daten zu verlieren', async () => {
+    const file = join(tmp, 'v6.db');
+    const v6 = openDatabase(file);
+    const before = new DepotService(v6, {
+      documentsDir: join(tmp, 'documents'),
+      today: () => '2026-07-01',
+      readPdf: textReader,
+    });
+    await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
+    v6.exec('DROP TABLE settings; PRAGMA user_version = 6;');
+    v6.close();
+
+    const migrated = openDatabase(file);
+    const service = new DepotService(migrated, { today: () => '2026-07-01' });
+    expect(migrated.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+    expect(service.listTransactions()).toHaveLength(1);
+    expect(service.listDocuments()).toHaveLength(1);
+    expect(service.getSettings()).toEqual({ initialMonth: 'current' });
+    expect(service.updateSettings({ initialMonth: 'previous' })).toEqual({
+      initialMonth: 'previous',
+    });
+    migrated.close();
+  });
+});
+
+describe('Einstellungen (API)', () => {
+  it('liefert Standardwerte und speichert den Zeitraum beim Öffnen', async () => {
+    expect((await request(app).get('/api/settings')).body).toEqual({ initialMonth: 'current' });
+
+    const saved = await request(app).put('/api/settings').send({ initialMonth: 'previous' });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ initialMonth: 'previous' });
+    expect((await request(app).get('/api/settings')).body).toEqual({ initialMonth: 'previous' });
+
+    // Leere Änderung lässt alles unverändert
+    expect((await request(app).put('/api/settings').send({})).body).toEqual({
+      initialMonth: 'previous',
+    });
+    await request(app).put('/api/settings').send({ initialMonth: 'current' });
+    expect(depot.getSettings()).toEqual({ initialMonth: 'current' });
+  });
+
+  it('lehnt ungültige Werte ab', async () => {
+    const res = await request(app).put('/api/settings').send({ initialMonth: 'last' });
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'INVALID_SETTING' });
+    expect(depot.getSettings()).toEqual({ initialMonth: 'current' });
+  });
+
+  it('nimmt für unlesbare gespeicherte Werte den Standard', () => {
+    db.prepare("INSERT INTO settings (key, value) VALUES ('initialMonth', ?)").run('kaputt');
+    expect(depot.getSettings()).toEqual({ initialMonth: 'current' });
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'initialMonth'").run('"irgendwas"');
+    expect(depot.getSettings()).toEqual({ initialMonth: 'current' });
   });
 });
 

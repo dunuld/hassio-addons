@@ -12,5 +12,9 @@ export const routes: Routes = [
   },
   { path: 'depots', loadComponent: () => import('./features/depots/depots.component') },
   { path: 'import', loadComponent: () => import('./features/import/import.component') },
+  {
+    path: 'einstellungen',
+    loadComponent: () => import('./features/settings/settings.component'),
+  },
   { path: '**', redirectTo: '' },
 ];

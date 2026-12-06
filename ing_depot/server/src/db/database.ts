@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 export type Database = DatabaseSync;
 export type Row = Record<string, unknown>;
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
@@ -143,6 +143,17 @@ const MIGRATION_6 = `
   );
 `;
 
+/**
+ * v7: Einstellungen der App als Schlüssel/Wert-Paare (Wert als JSON). Fehlende Schlüssel gelten
+ * als Standardwert – bestehende Datenbanken behalten so ihr bisheriges Verhalten.
+ */
+const MIGRATION_7 = `
+  CREATE TABLE settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`;
+
 /** Öffnet (oder erstellt) die Datenbank und wendet das Schema an. `:memory:` für Tests. */
 export function openDatabase(file: string): Database {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
@@ -179,7 +190,8 @@ function migrate(db: Database): void {
       if (version < 4) db.exec(MIGRATION_4);
       if (version < 5) db.exec(MIGRATION_5);
       if (version < 6) db.exec(MIGRATION_6);
-      // Künftige Migrationen: if (version < 7) { ... }
+      if (version < 7) db.exec(MIGRATION_7);
+      // Künftige Migrationen: if (version < 8) { ... }
       const broken = db.prepare('PRAGMA foreign_key_check').all();
       if (broken.length > 0) {
         throw new Error(`Migration fehlgeschlagen: ${broken.length} verwaiste Verweise.`);
