@@ -22,6 +22,14 @@ const depot = new DepotService(db, {
   exemptionCents: config.exemptionCents,
 });
 
+// ---- Ex-Tag älterer Ertragsgutschriften aus den gespeicherten PDFs ergänzen ----
+depot
+  .backfillDividendExDates()
+  .then((count) => {
+    if (count > 0) console.log(`Ex-Tag bei ${count} Ertragsgutschrift(en) ergänzt.`);
+  })
+  .catch((error: unknown) => console.error('Ex-Tage konnten nicht ergänzt werden:', error));
+
 // ---- Eingangsordner: neue PDFs automatisch importieren ----
 let scanning: Promise<unknown> | null = null;
 const runInboxScan = (): Promise<unknown> => {

@@ -10,6 +10,8 @@ const sq = (text: string): string => text.replace(/\s+/g, '');
 
 const entry = (patch: Partial<DividendEntry>): DividendEntry => ({
   date: '2026-06-12',
+  dateKind: 'payment',
+  exDate: '2026-05-20',
   isin: 'US5949181045',
   name: 'Microsoft Corp.',
   status: 'paid',
@@ -36,6 +38,8 @@ function calendar(patch: Partial<DividendCalendar> = {}): DividendCalendar {
     entries: [
       entry({
         date: '2026-06-10',
+        dateKind: 'ex',
+        exDate: '2026-06-10',
         status: 'pending',
         isin: 'IE00B4L5Y983',
         name: 'World',
@@ -55,6 +59,8 @@ function calendar(patch: Partial<DividendCalendar> = {}): DividendCalendar {
     entries: [
       entry({
         date: '2026-09-10',
+        dateKind: 'estimated_payment',
+        exDate: '2026-08-20',
         status: 'expected',
         name: 'World',
         perShare: 0.5,
@@ -123,10 +129,30 @@ describe('DividendsComponent', () => {
     const headings = [...el.querySelectorAll('h3')].map((h) => sq(h.textContent ?? ''));
     expect(headings).toEqual([sq('Juni 2026 10,35 €'), sq('September 2026 1,50 €')]);
     const rows = [...el.querySelectorAll('tbody tr')].map((r) => sq(r.textContent ?? ''));
-    expect(rows[0]).toBe(sq('10.06.2026 World IE00B4L5Y983 3 0,40 € 1,20 € – Ausstehend'));
+    expect(rows[0]).toBe(sq('10.06.2026 Ex-Tag World IE00B4L5Y983 3 0,40 € 1,20 € – Ausstehend'));
     expect(rows[1]).toBe(sq('12.06.2026 Microsoft Corp. US5949181045 20 – 9,15 € 7,78 € Gezahlt'));
+    expect(rows[2]).toContain(sq('10.09.2026 voraussichtl. Zahltag World'));
     expect(rows[2]).toContain(sq('Erwartet'));
     expect(el.querySelectorAll('tr.planned')).toHaveLength(2);
+  });
+
+  it('nennt Ex-Tag und (voraussichtlichen) Zahltag im Tooltip', () => {
+    const { el, component } = render();
+    const hints = [...el.querySelectorAll('tbody tr td:first-child')].map((td) =>
+      td.getAttribute('title'),
+    );
+    expect(hints[0]).toBe(
+      'Ex-Tag 10.06.2026 / Zahltag unbekannt – noch keine eigene Gutschrift zu diesem Wertpapier',
+    );
+    expect(hints[1]).toBe('Ex-Tag 20.05.2026 / Zahltag 12.06.2026');
+    expect(hints[2]).toBe(
+      'Ex-Tag 20.08.2026 / voraussichtlicher Zahltag 10.09.2026 (Abstand laut eigenen Gutschriften)',
+    );
+    // Gutschrift ohne Ex-Tag im Dokument
+    expect(component.dateHint(entry({ exDate: null }))).toBe('Zahltag 12.06.2026');
+    expect(el.querySelector('thead th')?.getAttribute('title')).toContain(
+      'voraussichtlicher Zahltag',
+    );
   });
 
   it('zeigt vergangene Jahre ohne Erwartung und meldet fehlende Historie', () => {

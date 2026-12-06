@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 export type Database = DatabaseSync;
 export type Row = Record<string, unknown>;
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
@@ -154,6 +154,15 @@ const MIGRATION_7 = `
   );
 `;
 
+/**
+ * v8: Ex-Tag laut Ertragsgutschrift. Daraus ergibt sich je Wertpapier der Abstand bis zum Zahltag
+ * für erwartete Dividenden. Bestehende Gutschriften erhalten ihn beim Start aus der gespeicherten
+ * PDF (siehe `DepotService.backfillDividendExDates`).
+ */
+const MIGRATION_8 = `
+  ALTER TABLE transactions ADD COLUMN ex_date TEXT;
+`;
+
 /** Öffnet (oder erstellt) die Datenbank und wendet das Schema an. `:memory:` für Tests. */
 export function openDatabase(file: string): Database {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
@@ -191,7 +200,8 @@ function migrate(db: Database): void {
       if (version < 5) db.exec(MIGRATION_5);
       if (version < 6) db.exec(MIGRATION_6);
       if (version < 7) db.exec(MIGRATION_7);
-      // Künftige Migrationen: if (version < 8) { ... }
+      if (version < 8) db.exec(MIGRATION_8);
+      // Künftige Migrationen: if (version < 9) { ... }
       const broken = db.prepare('PRAGMA foreign_key_check').all();
       if (broken.length > 0) {
         throw new Error(`Migration fehlgeschlagen: ${broken.length} verwaiste Verweise.`);

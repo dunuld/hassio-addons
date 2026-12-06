@@ -306,9 +306,21 @@ export type DividendStatus =
   /** hochgerechnet aus den Zahlungen der letzten 12 Monate */
   | 'expected';
 
+/** Bedeutung des Datums einer Dividende im Kalender */
+export type DividendDateKind =
+  /** Zahltag laut Ertragsgutschrift */
+  | 'payment'
+  /** voraussichtlicher Zahltag: Ex-Tag plus Abstand aus den eigenen Gutschriften */
+  | 'estimated_payment'
+  /** (voraussichtlicher) Ex-Tag – ohne eigene Gutschrift ist der Zahltag unbekannt */
+  | 'ex';
+
 export interface DividendEntry {
-  /** Zahltag (gezahlt) bzw. Ex-Tag (ausstehend/erwartet) */
+  /** Zahltag bzw. voraussichtlicher Zahltag; ohne eigene Gutschrift der Ex-Tag (siehe `dateKind`) */
   date: string;
+  dateKind: DividendDateKind;
+  /** (Voraussichtlicher) Ex-Tag; bei gezahlten nur, wenn er in der Gutschrift steht */
+  exDate: string | null;
   isin: string;
   name: string;
   status: DividendStatus;

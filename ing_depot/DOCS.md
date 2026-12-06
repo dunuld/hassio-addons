@@ -156,8 +156,17 @@ Der Reiter **Dividenden** zeigt für ein Jahr alle Dividenden je Monat, mit Depo
   aber noch nicht importiert.
 - **Erwartet** (nur laufendes Jahr, bis Dezember): eine Hochrechnung. Jede Ausschüttung der
   letzten 12 Monate laut Yahoo Finance wird ein Jahr später mit dem aktuellen Bestand erwartet –
-  brutto vor Steuern, Datum ist der voraussichtliche Ex-Tag, Fremdwährungen zum aktuellen
-  Devisenkurs. Angekündigte Erhöhungen oder Kürzungen sind darin nicht enthalten.
+  brutto vor Steuern, Fremdwährungen zum aktuellen Devisenkurs. Angekündigte Erhöhungen oder
+  Kürzungen sind darin nicht enthalten.
+
+Ausstehende und erwartete Dividenden stehen am **voraussichtlichen Zahltag**. Yahoo Finance kennt
+nur den Ex-Tag; den Abstand bis zur Zahlung lernt das Add-on je Wertpapier aus deinen eigenen
+Ertragsgutschriften (Ex-Tag und Zahltag stehen darin, maßgeblich ist der Median der letzten vier).
+Bei US-Aktien liegen oft drei bis vier Wochen dazwischen – die Dividende landet so im richtigen
+Monat. Ohne eigene Gutschrift zu einem Wertpapier bleibt es beim Ex-Tag, gekennzeichnet mit
+„Ex-Tag“. Der Tooltip am Datum nennt Ex-Tag und (voraussichtlichen) Zahltag. Bei Gutschriften, die
+vor Version 1.4.0 importiert wurden, liest das Add-on den Ex-Tag beim Start einmalig aus der
+gespeicherten PDF nach.
 
 Die Dividendenhistorie holt der Online-Kursabruf (siehe unten) höchstens einmal am Tag je
 Wertpapier, auch über „Kurse jetzt aktualisieren“. Für Wertpapiere ohne Yahoo-Kürzel oder mit

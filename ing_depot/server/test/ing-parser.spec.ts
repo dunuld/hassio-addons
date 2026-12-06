@@ -169,6 +169,7 @@ describe('Ertragsabrechnung', () => {
       wkn: '263530',
       name: 'iShares STOXX Europe 600 UCITS ETF',
       date: '2026-03-20',
+      exDate: '2026-03-20',
       reference: null,
       quantity: 10,
       grossCents: 400,
@@ -180,6 +181,7 @@ describe('Ertragsabrechnung', () => {
   it('liest EUR-Erträge mit deutscher Steuer', () => {
     expect(parseIngDocument(EUR_DIVIDEND_LINES)).toMatchObject({
       date: '2026-05-12',
+      exDate: '2026-05-08',
       grossCents: 7700,
       taxCents: 2030,
       totalCents: 5670,
@@ -189,11 +191,17 @@ describe('Ertragsabrechnung', () => {
   it('rechnet Fremdwährungsdividenden in EUR', () => {
     expect(parseIngDocument(DIVIDEND_LINES)).toMatchObject({
       date: '2026-06-12',
+      exDate: '2026-05-20',
       quantity: 20,
       grossCents: 915,
       taxCents: 137,
       totalCents: 778,
     });
+  });
+
+  it('liest Gutschriften ohne Ex-Tag', () => {
+    const lines = EUR_DIVIDEND_LINES.filter((l) => !l.startsWith('Ex-Tag'));
+    expect(parseIngDocument(lines)).toMatchObject({ date: '2026-05-12', exDate: null });
   });
 
   it('meldet einen fehlenden Gesamtbetrag', () => {

@@ -39,7 +39,10 @@ export interface ParsedTrade extends ParsedSecurity {
 
 export interface ParsedDividend extends ParsedSecurity {
   type: 'dividend';
+  /** Zahltag */
   date: string;
+  /** Ex-Tag laut Gutschrift; `null`, wenn er im Dokument fehlt */
+  exDate: string | null;
   reference: null;
   quantity: number;
   grossCents: number;
@@ -347,6 +350,7 @@ function parseDividend(doc: Lines): ParsedDividend {
     type: 'dividend',
     ...security,
     date,
+    exDate: doc.date(new RegExp(String.raw`^Ex-Tag\s+${DATE}`)),
     reference: null,
     quantity: parseQuantity(doc),
     grossCents,

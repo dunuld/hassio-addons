@@ -19,6 +19,8 @@ import {
   isValidDate,
   localToday,
   normalizeFileName,
+  daysBetween,
+  paymentOffset,
   shiftDate,
 } from '../src/depot.service.js';
 import { FAILED_DIR, IMPORTED_DIR, scanInbox } from '../src/inbox.js';
@@ -727,6 +729,10 @@ describe('Migration', () => {
     expect(service.overview(2026).positions[0]).toMatchObject({ price: 13, priceSource: 'yahoo' });
     // v7: Einstellungen mit Standardwerten
     expect(service.getSettings()).toEqual({ initialMonth: 'current' });
+    // v8: Ex-Tag der Gutschriften, bei bestehenden Buchungen leer
+    expect(migrated.prepare('SELECT ex_date FROM transactions WHERE type = ?').get('buy')).toEqual({
+      ex_date: null,
+    });
     migrated.close();
   });
 
@@ -739,7 +745,9 @@ describe('Migration', () => {
       readPdf: textReader,
     });
     await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
-    v6.exec('DROP TABLE settings; PRAGMA user_version = 6;');
+    v6.exec(
+      'ALTER TABLE transactions DROP COLUMN ex_date; DROP TABLE settings; PRAGMA user_version = 6;',
+    );
     v6.close();
 
     const migrated = openDatabase(file);
@@ -751,6 +759,33 @@ describe('Migration', () => {
     expect(service.updateSettings({ initialMonth: 'previous' })).toEqual({
       initialMonth: 'previous',
     });
+    migrated.close();
+  });
+
+  it('ergänzt in Schema v7 den Ex-Tag und liest ihn aus den gespeicherten PDFs nach', async () => {
+    const file = join(tmp, 'v7.db');
+    const options = {
+      documentsDir: join(tmp, 'documents'),
+      today: () => '2026-07-01',
+      readPdf: textReader,
+    };
+    const v7 = openDatabase(file);
+    const before = new DepotService(v7, options);
+    await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
+    await before.importPdf(fakePdf(DIVIDEND_LINES), 'dividende.pdf');
+    const transactions = before.listTransactions();
+    v7.exec('ALTER TABLE transactions DROP COLUMN ex_date; PRAGMA user_version = 7;');
+    v7.close();
+
+    const migrated = openDatabase(file);
+    const service = new DepotService(migrated, options);
+    expect(migrated.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+    expect(service.listTransactions()).toEqual(transactions);
+    expect(service.listDocuments()).toHaveLength(2);
+    const paid = () => service.dividendCalendar(2026).months[5]!.entries[0];
+    expect(paid()).toMatchObject({ date: '2026-06-12', exDate: null });
+    expect(await service.backfillDividendExDates()).toBe(1);
+    expect(paid()).toMatchObject({ date: '2026-06-12', dateKind: 'payment', exDate: '2026-05-20' });
     migrated.close();
   });
 });
@@ -951,7 +986,7 @@ describe('Umtausch und Vorabpauschale (Import)', () => {
 
 describe('Dividendenkalender', () => {
   const WORLD = 'IE00B4L5Y983';
-  const worldDividend = (zahltag: string) =>
+  const worldDividend = (zahltag: string, exTag = '08.05.2026') =>
     EUR_DIVIDEND_LINES.map((line) =>
       line
         .replace('ISIN (WKN) DE0008404005 (840400)', `ISIN (WKN) ${WORLD} (A0RPWH)`)
@@ -959,7 +994,8 @@ describe('Dividendenkalender', () => {
           'Wertpapierbezeichnung Allianz SE',
           'Wertpapierbezeichnung iShs Core MSCI World U.ETF',
         )
-        .replace('Zahltag 12.05.2026', `Zahltag ${zahltag}`),
+        .replace('Zahltag 12.05.2026', `Zahltag ${zahltag}`)
+        .replace('Ex-Tag 08.05.2026', `Ex-Tag ${exTag}`),
     );
 
   beforeEach(async () => {
@@ -996,9 +1032,15 @@ describe('Dividendenkalender', () => {
     });
     const month = (m: number) => body.months[m - 1];
     expect(month(5)).toMatchObject({ paidGrossCents: 7700, expectedGrossCents: 0 });
+    expect(month(5).entries).toEqual([
+      expect.objectContaining({ date: '2026-05-12', dateKind: 'payment', exDate: '2026-05-08' }),
+    ]);
     expect(month(6).entries).toEqual([
+      // Ohne eigene Gutschrift bleibt es beim Ex-Tag
       expect.objectContaining({
         date: '2026-06-10',
+        dateKind: 'ex',
+        exDate: '2026-06-10',
         status: 'pending',
         perShare: 0.4,
         grossCents: 120,
@@ -1015,6 +1057,8 @@ describe('Dividendenkalender', () => {
     expect(month(9).entries).toEqual([
       expect.objectContaining({
         date: '2026-09-10',
+        dateKind: 'ex',
+        exDate: '2026-09-10',
         status: 'expected',
         quantity: 3,
         grossCents: 150,
@@ -1031,6 +1075,90 @@ describe('Dividendenkalender', () => {
     await uploadFiles(['world.pdf', fakePdf(worldDividend('20.06.2026'))]).expect(200);
     const calendar = depot.dividendCalendar(2026);
     expect(calendar.months[5]!.entries.map((e) => e.status)).toEqual(['paid', 'paid']);
+  });
+
+  it('zeigt erwartete Dividenden am voraussichtlichen Zahltag laut eigener Gutschrift', async () => {
+    // Ex-Tag 06.03., Zahltag 31.03.: 25 Tage Abstand
+    await uploadFiles(['world.pdf', fakePdf(worldDividend('31.03.2026', '06.03.2026'))]).expect(
+      200,
+    );
+    const { body } = await request(app).get('/api/dividends').expect(200);
+    const month = (m: number) => body.months[m - 1];
+    expect(month(3).entries).toEqual([
+      expect.objectContaining({ date: '2026-03-31', dateKind: 'payment', exDate: '2026-03-06' }),
+    ]);
+    // Ausstehend: Ex-Tag 10.06., Zahltag voraussichtlich 05.07.
+    expect(month(6).entries.map((e: { status: string }) => e.status)).toEqual(['paid']);
+    expect(month(7).entries).toEqual([
+      expect.objectContaining({
+        date: '2026-07-05',
+        dateKind: 'estimated_payment',
+        exDate: '2026-06-10',
+        status: 'pending',
+        grossCents: 120,
+      }),
+    ]);
+    expect(month(10).entries).toEqual([
+      expect.objectContaining({
+        date: '2026-10-05',
+        dateKind: 'estimated_payment',
+        exDate: '2026-09-10',
+        status: 'expected',
+      }),
+    ]);
+    // Ex-Tag 10.12., Zahlung erst im Januar – nicht mehr in diesem Jahr
+    expect(month(12).entries).toEqual([]);
+    expect(body.expectedGrossCents).toBe(120 + 150);
+  });
+
+  it('lernt den Abstand Ex-Tag → Zahltag aus den jüngsten plausiblen Gutschriften', () => {
+    expect(daysBetween('2026-05-20', '2026-06-12')).toBe(23);
+    expect(paymentOffset([])).toBeNull();
+    const credit = (exDate: string, date: string) => ({ exDate, date });
+    expect(paymentOffset([credit('2026-05-20', '2026-06-12')])).toBe(23);
+    // Median; negative und zu lange Abstände zählen nicht
+    expect(
+      paymentOffset([
+        credit('2026-05-01', '2026-05-05'),
+        credit('2026-02-01', '2026-01-01'),
+        credit('2025-11-01', '2026-03-01'),
+        credit('2025-08-01', '2025-08-21'),
+        credit('2025-05-01', '2025-05-11'),
+      ]),
+    ).toBe(10);
+    // Gerade Anzahl: Mittel der beiden mittleren Werte; ältere als die vier jüngsten zählen nicht
+    expect(
+      paymentOffset([
+        credit('2026-04-01', '2026-04-03'),
+        credit('2026-01-01', '2026-01-05'),
+        credit('2025-10-01', '2025-10-11'),
+        credit('2025-07-01', '2025-07-21'),
+        credit('2025-04-01', '2025-05-01'),
+      ]),
+    ).toBe(7);
+  });
+
+  it('ergänzt den Ex-Tag älterer Gutschriften aus der gespeicherten PDF', async () => {
+    db.exec('UPDATE transactions SET ex_date = NULL');
+    // Ohne PDF bleibt die Gutschrift unverändert
+    const [usd] = depot.listTransactions().filter((t) => t.isin === 'US5949181045');
+    rmSync(join(tmp, 'documents', `${usd!.documentId}.pdf`));
+    expect(await depot.backfillDividendExDates()).toBe(1);
+    expect(await depot.backfillDividendExDates()).toBe(0);
+    const entries = depot.dividendCalendar(2026).months.flatMap((m) => m.entries);
+    expect(entries.filter((e) => e.status === 'paid')).toEqual([
+      expect.objectContaining({ isin: 'DE0008404005', exDate: '2026-05-08' }),
+      expect.objectContaining({ isin: 'US5949181045', exDate: null }),
+    ]);
+    // Unlesbare PDF wird übersprungen
+    db.exec('UPDATE transactions SET ex_date = NULL');
+    const [eur] = depot.listTransactions().filter((t) => t.isin === 'DE0008404005');
+    writeFileSync(join(tmp, 'documents', `${eur!.documentId}.pdf`), 'kaputt');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await depot.backfillDividendExDates()).toBe(0);
+    expect(warn).toHaveBeenCalled();
+    // Ohne Ablage der PDFs gibt es nichts zu ergänzen
+    expect(await new DepotService(db).backfillDividendExDates()).toBe(0);
   });
 
   it('nennt gehaltene Wertpapiere ohne Dividendenhistorie', () => {
