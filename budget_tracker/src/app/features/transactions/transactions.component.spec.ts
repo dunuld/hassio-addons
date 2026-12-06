@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import TransactionsComponent from './transactions.component';
+import { SettingsService } from '../../core/settings.service';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import TransactionsComponent, { parseLinkParams } from './transactions.component';
 import { AccountService } from '../../core/account.service';
 import type { Account, Transaction, Category } from '../../../../shared/api-types';
 
@@ -140,6 +142,84 @@ describe('TransactionsComponent', () => {
     component.nextMonth();
     expect(component.month()).toBe(1);
     expect(component.year()).toBe(2024);
+  });
+
+  describe('Monat beim Öffnen', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['current', new Date(2026, 2, 31), 'year=2026&month=3'],
+      ['previous', new Date(2026, 2, 31), 'year=2026&month=2'],
+      // Jahreswechsel: im Januar ist der letzte Monat der Dezember des Vorjahres
+      ['previous', new Date(2026, 0, 5), 'year=2025&month=12'],
+    ] as const)('lädt bei „%s“ am %s den passenden Monat', (initialMonth, now, params) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(now);
+      TestBed.inject(SettingsService).settings.set({ initialMonth });
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      fixture.detectChanges();
+      const req = httpMock.expectOne((r) => r.url === 'api/transactions');
+      expect(req.request.params.toString()).toBe(params);
+      req.flush([]);
+      httpMock.expectOne('api/categories').flush([]);
+    });
+  });
+
+  describe('Link aus der Übersicht', () => {
+    /** Baut das Testmodul mit einer Route neu auf, deren Query-Parameter gesetzt sind */
+    const withQuery = (query: Record<string, string>) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [TransactionsComponent],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          {
+            provide: ActivatedRoute,
+            useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
+          },
+        ],
+      });
+      httpMock = TestBed.inject(HttpTestingController);
+    };
+
+    it('öffnet mit Monat und Kategorie aus dem Link statt mit dem Startmonat', () => {
+      withQuery({ year: '2025', month: '11', categoryId: '2' });
+      TestBed.inject(SettingsService).settings.set({ initialMonth: 'previous' });
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      fixture.detectChanges();
+      const req = httpMock.expectOne((r) => r.url === 'api/transactions');
+      expect(req.request.params.toString()).toBe('year=2025&month=11&categoryId=2');
+      req.flush([]);
+      httpMock.expectOne('api/categories').flush(createMockCategories());
+      expect(fixture.componentInstance.categoryId()).toBe(2);
+    });
+
+    it('übernimmt nur die Kategorie, wenn der Monat fehlt', () => {
+      withQuery({ categoryId: '4' });
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      fixture.detectChanges();
+      const req = httpMock.expectOne((r) => r.url === 'api/transactions');
+      expect(req.request.params.get('categoryId')).toBe('4');
+      expect(req.request.params.get('month')).toBe(String(new Date().getMonth() + 1));
+      req.flush([]);
+      httpMock.expectOne('api/categories').flush([]);
+    });
+
+    it.each([
+      [{ year: '2025', month: '13' }, null, null],
+      [{ year: 'abc', month: '3' }, null, null],
+      [{ year: '2025' }, null, null],
+      [{ categoryId: '0' }, null, null],
+      [{ categoryId: '-1' }, null, null],
+      [{ year: '2025', month: '3', categoryId: '7' }, { year: 2025, month: 3 }, 7],
+    ])('parseLinkParams(%o)', (query, month, categoryId) => {
+      expect(parseLinkParams(convertToParamMap(query))).toEqual({ month, categoryId });
+    });
+
+    it('parseLinkParams ohne Route', () => {
+      expect(parseLinkParams(undefined)).toEqual({ month: null, categoryId: null });
+    });
   });
 
   it('should build query with categoryId', async () => {

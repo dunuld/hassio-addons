@@ -2,7 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AccountService } from '../../core/account.service.js';
+import { apiErrorMessage } from '../../core/api-error.js';
 import { ApiService } from '../../core/api.service.js';
+import { SettingsService } from '../../core/settings.service.js';
 import {
   formatDate as fmtDate,
   formatEuro as fmtEuro,
@@ -16,6 +18,7 @@ import type {
   BackupImportResult,
   Category,
   CategoryInput,
+  InitialMonth,
   Rule,
   RuleInput,
   Statement,
@@ -56,6 +59,9 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       </button>
       <button class="tab" [class.active]="activeTab() === 'backup'" (click)="openBackup()">
         Datensicherung
+      </button>
+      <button class="tab" [class.active]="activeTab() === 'general'" (click)="openGeneral()">
+        Allgemein
       </button>
     </div>
 
@@ -352,6 +358,31 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       </div>
     }
 
+    @if (activeTab() === 'general') {
+      <div class="tab-content">
+        <section class="bt-card section-card">
+          <h3>Monat beim Öffnen</h3>
+          <p class="hint">
+            Mit welchem Monat Übersicht und Transaktionen öffnen; im Verlauf endet der
+            voreingestellte Zeitraum mit diesem Monat. „Letzter Monat“ ist praktisch, weil die
+            Kontoauszüge erst nach Monatsende kommen. Gilt für alle Geräte.
+          </p>
+          <div class="form-row">
+            <select
+              class="input"
+              aria-label="Monat beim Öffnen"
+              [value]="settingsService.initialMonth()"
+              [disabled]="settingsBusy()"
+              (change)="setInitialMonth($event)"
+            >
+              <option value="current">Aktueller Monat</option>
+              <option value="previous">Letzter Monat</option>
+            </select>
+          </div>
+        </section>
+      </div>
+    }
+
     @if (errorMsg()) {
       <div class="error-msg">{{ errorMsg() }}</div>
     }
@@ -523,11 +554,13 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       font-size: 0.75rem;
     }
 
-    .backup-card {
+    .backup-card,
+    .section-card {
       padding: 1rem 1.25rem;
       margin-bottom: 1rem;
     }
-    .backup-card h3 {
+    .backup-card h3,
+    .section-card h3 {
       margin: 0 0 0.5rem;
       font-size: 1rem;
     }
@@ -590,10 +623,11 @@ export default class SettingsComponent {
   private readonly api = inject(ApiService);
 
   private readonly accountService = inject(AccountService);
+  readonly settingsService = inject(SettingsService);
 
-  readonly activeTab = signal<'categories' | 'rules' | 'accounts' | 'statements' | 'backup'>(
-    'categories',
-  );
+  readonly activeTab = signal<
+    'categories' | 'rules' | 'accounts' | 'statements' | 'backup' | 'general'
+  >('categories');
 
   // Accounts
   readonly accountList = this.accountService.accounts;
@@ -620,6 +654,9 @@ export default class SettingsComponent {
   readonly backupMsg = signal('');
   readonly backupWarnings = signal<string[]>([]);
   readonly pendingAssignments = signal(0);
+
+  // Allgemein
+  readonly settingsBusy = signal(false);
 
   // Feedback
   readonly errorMsg = signal('');
@@ -802,6 +839,25 @@ export default class SettingsComponent {
       error: (err: HttpErrorResponse) =>
         this.errorMsg.set(err.error?.error ?? 'Fehler beim Löschen'),
     });
+  }
+
+  openGeneral() {
+    this.activeTab.set('general');
+    void this.settingsService.load();
+  }
+
+  async setInitialMonth(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    this.settingsBusy.set(true);
+    this.errorMsg.set('');
+    try {
+      await this.settingsService.update({ initialMonth: select.value as InitialMonth });
+    } catch (err: unknown) {
+      select.value = this.settingsService.initialMonth();
+      this.errorMsg.set(apiErrorMessage(err, 'Einstellung konnte nicht gespeichert werden'));
+    } finally {
+      this.settingsBusy.set(false);
+    }
   }
 
   openBackup() {

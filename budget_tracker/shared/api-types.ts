@@ -300,6 +300,21 @@ export interface TrendReport {
   months: TrendMonth[];
 }
 
+/**
+ * Monat, mit dem Übersicht und Transaktionen öffnen (und auf dem der Standardzeitraum des Verlaufs
+ * endet): `current` = aktueller Monat, `previous` = letzter abgeschlossener Monat.
+ */
+export type InitialMonth = 'current' | 'previous';
+
+/** App-weite Einstellungen (serverseitig gespeichert, gelten für alle Geräte) */
+export interface AppSettings {
+  /** Standard: `current` */
+  initialMonth: InitialMonth;
+}
+
+/** `PUT api/settings`: nur die übergebenen Einstellungen werden geändert. */
+export type AppSettingsInput = Partial<AppSettings>;
+
 export interface HealthResponse {
   status: 'ok';
   version: string;

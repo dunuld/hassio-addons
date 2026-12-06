@@ -72,10 +72,14 @@ und bei **Regeln neu anwenden**.
 - Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie.
 - Ein Klick auf eine Kategorie öffnet die gefilterte Transaktionsliste.
 - Mit den Pfeilen navigierst du zwischen den Monaten.
+- Beim Öffnen zeigt die Übersicht den aktuellen oder den letzten Monat – je nach
+  [Monat beim Öffnen](#einstellungen).
 
 ### Transaktionen
 
 - Alle Buchungen sind filterbar nach Monat, Kategorie und Freitext.
+- Beim Öffnen ist wie in der Übersicht der aktuelle oder der letzte Monat gewählt
+  (**Monat beim Öffnen**).
 - Die Kategorie einer Buchung kann direkt geändert werden.
 - Optional kann dabei eine neue Regel für den Empfänger angelegt werden, damit künftige Buchungen
   automatisch zugeordnet werden.
@@ -84,6 +88,8 @@ und bei **Regeln neu anwenden**.
 
 - Mehrere Monate lassen sich in einem gestapelten Balkendiagramm vergleichen.
 - Der Zeitraum wird über die Monatsauswahl festgelegt (maximal 120 Monate).
+- Voreingestellt sind die letzten 6 Monate bis zum aktuellen bzw. – bei **Monat beim Öffnen**
+  „Letzter Monat“ – bis zum letzten Monat.
 
 ### Einstellungen
 
@@ -102,6 +108,12 @@ und bei **Regeln neu anwenden**.
 - **Auszüge**: Importierte Kontoauszüge mit Konto auflisten und löschen.
 - **Datensicherung**: Eigene Einstellungen und manuelle Zuordnungen exportieren und importieren
   (siehe unten).
+- **Allgemein → Monat beim Öffnen**: „Aktueller Monat“ (Standard) oder „Letzter Monat“. Da die
+  Kontoauszüge erst nach Monatsende kommen, ist der aktuelle Monat in den ersten Wochen leer oder
+  unvollständig; mit „Letzter Monat“ öffnen Übersicht und Transaktionen mit dem letzten
+  abgeschlossenen Monat (im Januar also mit dem Dezember des Vorjahres), und der voreingestellte
+  Zeitraum im Verlauf endet dort. Die Pfeile zum Blättern funktionieren unverändert. Die
+  Einstellung wird in der Datenbank gespeichert und gilt für alle Geräte und Browser.
 
 ### Datensicherung
 
@@ -112,7 +124,7 @@ JSON-Datei mit allem herunter, was sich nicht aus den Kontoauszügen ergibt:
 - Konten (Name, Farbe, Sortierung, „In Alle Konten“), zugeordnet über die IBAN
 - alle manuellen Zuordnungen von Buchungen zu Kategorien
 
-Die Kontoauszüge selbst sind nicht enthalten. Manuelle Zuordnungen werden nicht über interne IDs
+Die Kontoauszüge selbst und die Einstellungen unter **Allgemein** sind nicht enthalten. Manuelle Zuordnungen werden nicht über interne IDs
 gespeichert, sondern über einen stabilen Schlüssel aus IBAN, Buchungsdatum, Betrag, Empfänger und
 einem Hash des Verwendungszwecks (gleiche Buchungen am selben Tag werden durchnummeriert). Dadurch
 passen sie auch nach dem Löschen der Datenbank und einem Neuimport der Auszüge wieder.
@@ -149,10 +161,10 @@ Zuordnungen siehst du im Tab Datensicherung; dort lassen sie sich auch verwerfen
 Alle Daten werden lokal im persistenten Add-on-Verzeichnis `/data` gespeichert, das vom
 Supervisor verwaltet wird und bei Updates erhalten bleibt:
 
-| Pfad              | Beschreibung                                                            |
-| ----------------- | ----------------------------------------------------------------------- |
-| `/data/budget.db` | SQLite-Datenbank mit Konten, Kategorien, Regeln, Auszügen und Buchungen |
-| `/data/uploads/`  | Original-PDFs der hochgeladenen Kontoauszüge                            |
+| Pfad              | Beschreibung                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `/data/budget.db` | SQLite-Datenbank mit Konten, Kategorien, Regeln, Auszügen, Buchungen und Einstellungen |
+| `/data/uploads/`  | Original-PDFs der hochgeladenen Kontoauszüge                                           |
 
 Die Daten verlassen niemals dein Home-Assistant-System und sind in Home-Assistant-Backups des
 Add-ons enthalten.

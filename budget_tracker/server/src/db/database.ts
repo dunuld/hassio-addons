@@ -17,6 +17,9 @@ export const SCHEMA_VERSION = 3;
  * nicht importiert ist; werden beim Import des passenden Auszugs angewendet und dann gelöscht.
  * `key` = stabiler Schlüssel aus IBAN, Buchungsdatum, Betrag, Empfänger, Hash des
  * Verwendungszwecks und laufender Nummer (siehe `assignment-key.ts`).
+ *
+ * `settings`: App-Einstellungen als Schlüssel/Wert (JSON-kodiert, siehe `settings.ts`); fehlende
+ * Schlüssel gelten als Standardwert.
  */
 export const ADDITIVE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS pending_assignments (
@@ -31,6 +34,10 @@ CREATE TABLE IF NOT EXISTS pending_assignments (
 );
 CREATE INDEX IF NOT EXISTS pending_assignments_by_iban ON pending_assignments (iban);
 CREATE INDEX IF NOT EXISTS pending_assignments_by_category ON pending_assignments (category_id);
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');

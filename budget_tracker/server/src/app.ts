@@ -11,6 +11,7 @@ import { backupRouter, MAX_BACKUP_BYTES } from './routes/backup.js';
 import { categoriesRouter } from './routes/categories.js';
 import { reportsRouter } from './routes/reports.js';
 import { rulesRouter } from './routes/rules.js';
+import { settingsRouter } from './routes/settings.js';
 import { statementsRouter } from './routes/statements.js';
 import { transactionsRouter } from './routes/transactions.js';
 import { BackupService } from './services/backup.service.js';
@@ -87,6 +88,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   api.use('/transactions', transactionsRouter(db));
   api.use('/reports', reportsRouter(db));
   api.use('/backup', backupRouter(backup));
+  api.use('/settings', settingsRouter(db));
 
   api.use((_req, res) => {
     const body: ApiError = { error: 'Nicht gefunden', code: 'NOT_FOUND' };

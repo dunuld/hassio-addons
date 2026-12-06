@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { RouterTestingModule } from '@angular/router/testing';
 import OverviewComponent from './overview.component';
 import { AccountService } from '../../core/account.service';
+import { SettingsService } from '../../core/settings.service';
 import type { MonthlyReport } from '../../../../shared/api-types';
 
 describe('OverviewComponent', () => {
@@ -139,6 +140,27 @@ describe('OverviewComponent', () => {
 
     const req3 = httpMock.expectOne((req) => req.url.includes('api/reports/monthly'));
     req3.flush({} as MonthlyReport);
+  });
+
+  describe('Monat beim Öffnen', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['current', new Date(2026, 2, 31), 'year=2026&month=3'],
+      ['previous', new Date(2026, 2, 31), 'year=2026&month=2'],
+      // Jahreswechsel: im Januar ist der letzte Monat der Dezember des Vorjahres
+      ['previous', new Date(2026, 0, 5), 'year=2025&month=12'],
+    ] as const)('lädt bei „%s“ am %s nur den passenden Monat', (initialMonth, now, params) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(now);
+      TestBed.inject(SettingsService).settings.set({ initialMonth });
+      const fixture = TestBed.createComponent(OverviewComponent);
+      fixture.detectChanges();
+      // genau ein Request: kein erstes Laden des aktuellen Monats mit anschließendem Sprung
+      const req = httpMock.expectOne((r) => r.url.includes('api/reports/monthly'));
+      expect(req.request.params.toString()).toBe(params);
+      req.flush({} as MonthlyReport);
+    });
   });
 
   it('should handle prevMonth from January to December', () => {

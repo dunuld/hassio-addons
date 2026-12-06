@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AccountService } from '../../core/account.service.js';
 import { ApiService } from '../../core/api.service.js';
 import { formatEuro as fmtEuro, formatMonthYear as fmtMonthYear } from '../../core/format.js';
+import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
 import ChartComponent from '../../shared/chart.component.js';
 import type { MonthlyReport } from '../../../../shared/api-types';
@@ -345,9 +346,11 @@ import type { MonthlyReport } from '../../../../shared/api-types';
 export default class OverviewComponent {
   private readonly api = inject(ApiService);
   private readonly accounts = inject(AccountService);
+  /** Startmonat laut Einstellung (beim Öffnen per Route-Resolver bereits geladen) */
+  private readonly initial = inject(SettingsService).initialYearMonth();
 
-  readonly currentYear = signal(new Date().getFullYear());
-  readonly currentMonth = signal(new Date().getMonth() + 1);
+  readonly currentYear = signal(this.initial.year);
+  readonly currentMonth = signal(this.initial.month);
   readonly loading = signal(false);
   readonly report = signal<MonthlyReport | null>(null);
 

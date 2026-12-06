@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { SettingsService } from '../../core/settings.service';
 import SettingsComponent, { backupSummary } from './settings.component';
 import type {
   Account,
@@ -88,17 +89,18 @@ describe('SettingsComponent', () => {
     httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);
   });
 
-  it('should display all five tabs', () => {
+  it('should display all six tabs', () => {
     const fixture = TestBed.createComponent(SettingsComponent);
     fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     const tabs = compiled.querySelectorAll('.tab');
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(6);
     expect(tabs[0]?.textContent).toContain('Kategorien');
     expect(tabs[1]?.textContent).toContain('Regeln');
     expect(tabs[2]?.textContent).toContain('Konten');
     expect(tabs[3]?.textContent).toContain('Auszüge');
     expect(tabs[4]?.textContent).toContain('Datensicherung');
+    expect(tabs[5]?.textContent).toContain('Allgemein');
     httpMock.expectOne((req) => req.url.includes('api/categories')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/rules')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);
@@ -800,6 +802,62 @@ describe('SettingsComponent', () => {
       expect(
         fixture.componentInstance.balanceLabel(fixture.componentInstance.accountList()[0]!),
       ).toBe('');
+    });
+  });
+
+  describe('Allgemein', () => {
+    async function openGeneralTab(initialMonth: 'current' | 'previous' = 'current') {
+      const fixture = TestBed.createComponent(SettingsComponent);
+      fixture.detectChanges();
+      httpMock.expectOne('api/categories').flush([]);
+      httpMock.expectOne('api/rules').flush([]);
+      httpMock.expectOne('api/statements').flush([]);
+      const el = fixture.nativeElement as HTMLElement;
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.tab'))
+        .find((t) => t.textContent?.includes('Allgemein'))!
+        .click();
+      httpMock.expectOne('api/settings').flush({ initialMonth });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const select = el.querySelector<HTMLSelectElement>('select[aria-label="Monat beim Öffnen"]')!;
+      return { fixture, select };
+    }
+
+    it('zeigt den gespeicherten Monat beim Öffnen', async () => {
+      const { select } = await openGeneralTab('previous');
+      expect(select.value).toBe('previous');
+      expect(Array.from(select.options).map((o) => o.textContent?.trim())).toEqual([
+        'Aktueller Monat',
+        'Letzter Monat',
+      ]);
+    });
+
+    it('speichert die Auswahl serverseitig', async () => {
+      const { fixture, select } = await openGeneralTab();
+      select.value = 'previous';
+      select.dispatchEvent(new Event('change'));
+
+      const req = httpMock.expectOne('api/settings');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ initialMonth: 'previous' });
+      req.flush({ initialMonth: 'previous' });
+      await fixture.whenStable();
+      expect(TestBed.inject(SettingsService).initialMonth()).toBe('previous');
+      expect(fixture.componentInstance.settingsBusy()).toBe(false);
+    });
+
+    it('setzt die Auswahl bei Fehlern zurück und zeigt die Server-Meldung', async () => {
+      const { fixture, select } = await openGeneralTab();
+      select.value = 'previous';
+      select.dispatchEvent(new Event('change'));
+
+      httpMock
+        .expectOne('api/settings')
+        .flush({ error: 'Ungültig' }, { status: 400, statusText: 'Bad Request' });
+      await fixture.whenStable();
+      expect(select.value).toBe('current');
+      expect(fixture.componentInstance.errorMsg()).toBe('Ungültig');
+      expect(TestBed.inject(SettingsService).initialMonth()).toBe('current');
     });
   });
 
