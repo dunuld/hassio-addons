@@ -16,6 +16,7 @@ repository.yaml              # Metadaten des Add-on Repositorys
 README.md                    # Übersicht des Repositorys
 .github/workflows/           # CI, Code Quality und Releases (für alle Add-ons)
 .github/scripts/             # Hilfsskripte der Workflows
+scripts/                     # Repository-Skripte (neues Add-on anlegen, Test dazu)
 templates/addon/             # Grundgerüst für neue Add-ons (kein Add-on, gleicher Aufbau)
   config.yaml.template       # Vorlage der config.yaml – Endung verhindert die Store-Anzeige
 time_tracker/                # Add-on „Zeiterfassung“ (gleicher Aufbau)
@@ -175,34 +176,63 @@ Das Verzeichnis [`templates/addon/`](templates/addon) ist ein lauffähiges Grund
 Express, HA-Theme, Ingress-IP-Filter, Tests). Es ist selbst **kein** Add-on: Statt `config.yaml`
 enthält es `config.yaml.template`, damit der Supervisor es nicht im Add-on Store anzeigt.
 CI, Code Quality und Dependabot prüfen und aktualisieren es trotzdem wie ein Add-on; Releases
-gibt es dafür nicht. Ein neues Add-on entsteht so:
+gibt es dafür nicht. Ein neues Add-on legt das Skript [`scripts/new-addon.sh`](scripts/new-addon.sh)
+an (nur bash und Standardwerkzeuge, Linux und macOS):
 
-1. Grundgerüst in ein neues Verzeichnis im Repository-Root kopieren; der Verzeichnisname ist der
-   `slug` (nur `a-z`, `0-9`, `_`):
+```bash
+scripts/new-addon.sh mein_addon "Mein Add-on" mdi:calendar-clock "Kurzbeschreibung"
+cd mein_addon && npm ci && npm run check
+```
 
-   ```bash
-   cp -r templates/addon mein_addon
-   rm -rf mein_addon/node_modules mein_addon/dist mein_addon/coverage mein_addon/.angular
-   mv mein_addon/config.yaml.template mein_addon/config.yaml
-   ```
+Argumente: `slug` (Verzeichnisname, nur `a-z`, `0-9` und `_`, beginnt mit einem Buchstaben),
+Name, Panel-Icon (`mdi:…`, ohne Präfix wird `mdi:` ergänzt) und optional eine Kurzbeschreibung
+(sonst bleibt die des Grundgerüsts). Name und Beschreibung dürfen keine Anführungszeichen,
+Backticks, `$`, `\`, `<`, `>`, `&` oder `|` enthalten. Existiert das Verzeichnis schon oder ist
+eine Eingabe ungültig, bricht das Skript ab, ohne etwas zu ändern. Es automatisiert diese
+Schritte:
 
-2. In `config.yaml` den Kommentar am Anfang entfernen und `name`, `slug`, `description`,
-   `panel_icon` und `panel_title` anpassen; `stage: experimental` entfernen, sobald das Add-on
-   nutzbar ist (experimentelle Add-ons überspringt das monatliche Release).
-3. Platzhalter `Neues Add-on` bzw. `new_addon`/`new-addon` in `package.json` (`name`),
-   `Dockerfile` (Labels), `src/index.html` (`<title>`), `src/app/app.html` (`nav-brand`),
-   `src/app/features/home/home.component.ts` (Überschrift), `src/app/core/theme.service.ts`
-   (`STORAGE_KEY`), `server/src/main.ts` (Start-Log), `README.md`, `DOCS.md` und den Badge-URLs
-   ersetzen (`grep -rniE "neues add-on|new.?addon" mein_addon` findet alle Stellen). Wer das
-   Angular-Projekt `NewAddon` umbenennt, passt auch `angular.json` und `staticDir` in
-   `server/src/config.ts` an. `CHANGELOG.md` beginnt mit Version `0.1.0`.
-4. Das Verzeichnis in [`.github/dependabot.yml`](.github/dependabot.yml) unter `directories`
-   (npm und docker) eintragen, das Add-on in der [README](README.md) aufführen und es in den
-   [Issue-Vorlagen](.github/ISSUE_TEMPLATE) als Auswahl ergänzen.
+1. Grundgerüst nach `<slug>/` kopieren – ohne `node_modules`, `dist`, `coverage` und `.angular`.
+2. `config.yaml.template` in `config.yaml` umbenennen, den Kommentar am Anfang entfernen und
+   `name`, `slug`, `description`, `panel_icon` und `panel_title` setzen. `stage: experimental`
+   bleibt, bis das Add-on nutzbar ist (experimentelle Add-ons überspringt das monatliche
+   Release); `CHANGELOG.md` beginnt mit Version `0.1.0`.
+3. Platzhalter ersetzen: `Neues Add-on` → Name, `new_addon` → slug, `new-addon` → slug mit `-`
+   (`package.json`, `package-lock.json`, `STORAGE_KEY` in `src/app/core/theme.service.ts`),
+   `NewAddon` → slug in PascalCase (Angular-Projekt in `angular.json`, `staticDir` in
+   `server/src/config.ts`) und `mdi:puzzle` → Icon. Betroffen sind u. a. die Labels im
+   `Dockerfile`, `src/index.html`, `src/app/app.html`, die Startseite, das Start-Log in
+   `server/src/main.ts`, `README.md` (Badges), `DOCS.md` und die Tests. Danach findet
+   `grep -rniE "neues add-on|new.?addon" <slug>` nichts mehr.
+4. Das Add-on eintragen: in der [README](README.md) (Einleitung, Abschnitt unter „Add-ons“,
+   Badges), in den [Issue-Vorlagen](.github/ISSUE_TEMPLATE) (Dropdown „Add-on“, Link zur
+   Dokumentation), im Workflow [Issue-Labels](.github/workflows/issue-labels.yml) und in
+   [`.github/dependabot.yml`](.github/dependabot.yml) (`directories` bei npm und docker).
+
+[`scripts/test-new-addon.sh`](scripts/test-new-addon.sh) prüft das Skript in einer temporären
+Kopie des Repositorys (läuft in CI); mit `--full` baut und testet es zusätzlich das erzeugte
+Add-on (`npm ci`, `npm run check`, `npm run build:all`).
 
 CI, Code Quality und Releases erkennen das Add-on automatisch an seiner `config.yaml`.
 Verbesserungen am Grundgerüst selbst (z. B. Dependabot-Updates) werden direkt in
 `templates/addon/` gemacht; bestehende Add-ons übernehmen sie nicht automatisch.
+
+### Checkliste für das erste Release
+
+- [ ] Funktion umgesetzt, Tests ergänzt; `npm run check` und `npm run build:all` sind grün.
+- [ ] `README.md` (Info-Tab) und `DOCS.md` (Installation, Konfiguration, Nutzung) beschreiben das
+      Add-on statt des Grundgerüsts; die Beschreibung in `config.yaml`, `Dockerfile` und in der
+      README des Repositorys passt.
+- [ ] `icon.png` (128 × 128 px) und `logo.png` (z. B. 256 × 256 px) liegen im Add-on-Verzeichnis.
+- [ ] Optionen und `schema` in `config.yaml` festgelegt (falls nötig); Docker-Image lokal gebaut
+      und in Home Assistant ausprobiert.
+- [ ] `stage: experimental` aus `config.yaml` und das Stage-Badge aus `README.md` entfernt –
+      sonst überspringt das monatliche Release das Add-on.
+- [ ] `CHANGELOG.md`: `## 0.1.0 (unveröffentlicht)` durch `## 0.1.0 (<Datum>)` ersetzt; Version
+      in `config.yaml` und `package.json` ist `0.1.0`.
+- [ ] Backlog-Project: Option im Feld „Add-on“ und in
+      [`backlog-sync.yml`](.github/workflows/backlog-sync.yml) ergänzt; Lizenzen besonderer
+      Abhängigkeiten unten in diesem Dokument aufgeführt.
+- [ ] Tag `<slug>-v0.1.0` gepusht (siehe [Release](#release)).
 
 ## Lizenzen der Abhängigkeiten (Haushaltsbuch)
 

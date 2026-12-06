@@ -161,3 +161,18 @@ jobs:
           path: ${{ matrix.addon }}/${{ steps.report.outputs.dir }}
           retention-days: 14
           if-no-files-found: ignore
+
+  # Prüft scripts/new-addon.sh in einer temporären Kopie des Repositorys (ohne npm, wenige
+  # Sekunden). Nicht bei Aufrufen aus dem Release-Workflow (inputs.addons gesetzt).
+  new-addon-script:
+    name: Skript „Neues Add-on“
+    if: ${{ !inputs.addons }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Repository klonen
+        uses: actions/checkout@v7
+
+      - name: scripts/new-addon.sh testen
+        run: scripts/test-new-addon.sh

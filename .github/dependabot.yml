@@ -1,7 +1,7 @@
 # Dependabot: automatische Update-PRs für npm, GitHub Actions und das Docker-Basisimage.
 # Jeder PR durchläuft „Code Quality“ und „CI — Build & Tests“ für das betroffene Add-on
 # (auch für das Grundgerüst templates/addon).
-# Neue Add-ons unter `directories` bei npm und docker ergänzen.
+# Neue Add-ons unter `directories` bei npm und docker ergänzen (erledigt scripts/new-addon.sh).
 version: 2
 
 updates:
