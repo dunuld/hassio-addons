@@ -151,12 +151,31 @@ export interface PriceUpdateStatus {
   lastErrors: string[];
 }
 
+/**
+ * Herkunft des Einstandswerts einer Position: Abrechnungen (bzw. erfasster Startbestand),
+ * Kurswert des Depotauszugs, der als Startpunkt dient, oder manuell eingetragener Einstandskurs
+ * für die Stücke aus dem Startpunkt.
+ */
+export type CostSource = 'transactions' | 'start' | 'manual';
+
 export interface Position {
   isin: string;
   name: string;
   quantity: number;
   /** Einstandswert des aktuellen Bestands (FIFO, inkl. Kaufgebühren) */
   costCents: number;
+  /**
+   * Herkunft des Einstandswerts: `start`, solange noch Stücke aus dem Startpunkt mit dessen
+   * Kurswert im Bestand sind; `manual`, wenn deren Einstandskurs eingetragen ist.
+   */
+  costSource: CostSource;
+  /** Eingetragener Einstandskurs (EUR je Stück) der Stücke aus dem Startpunkt, sonst `null` */
+  costPrice: number | null;
+  /**
+   * Depot, dessen Startpunkt dieses Wertpapier enthält – dort lässt sich der Einstandskurs
+   * eintragen. `null`, wenn kein bzw. mehr als ein Depot infrage kommt.
+   */
+  startDepotId: number | null;
   /** Letzter bekannter Kurs in EUR; `null`, wenn kein Kurs bekannt ist */
   price: number | null;
   priceDate: string | null;
@@ -250,6 +269,12 @@ export interface SecurityUpdate {
   onlinePrices?: boolean;
   /** Yahoo-Kürzel festlegen; leer/`null` = automatisch ermitteln */
   priceSymbol?: string | null;
+}
+
+/** Einstandskurs der Stücke aus dem Startpunkt eines Depots. */
+export interface CostPriceInput {
+  /** EUR je Stück, z. B. aus der ING-App; `null` = wieder den Kurswert des Depotauszugs verwenden */
+  price: number | null;
 }
 
 export interface PriceInput {
