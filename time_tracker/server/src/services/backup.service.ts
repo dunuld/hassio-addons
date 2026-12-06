@@ -9,6 +9,8 @@ import {
   type ScheduleInput,
   type UserExport,
   type UserSettings,
+  type VacationCarryover,
+  type VacationEntitlementInput,
 } from '../../../shared/api-types.js';
 import { clockToMinutes, DAY_MINUTES } from '../../../shared/time-calc.js';
 import { SCHEMA_VERSION, transaction, type Database } from '../db/database.js';
@@ -17,6 +19,7 @@ import { badRequest, HttpError } from '../http-error.js';
 import type { HaUser } from '../user-context.js';
 import * as v from '../validate.js';
 import type { TimeService } from './time.service.js';
+import type { VacationService } from './vacation.service.js';
 
 const str = (value: unknown): string | null => (value === null ? null : String(value));
 const MAX_QUARTERS_PER_BOOKING = 24 * 4;
@@ -47,6 +50,8 @@ interface ImportData {
   stamps: ExportStamp[];
   projects: ExportProject[];
   bookings: ExportBooking[];
+  vacationEntitlements: VacationEntitlementInput[];
+  vacationCarryovers: VacationCarryover[];
 }
 
 /** JSON-Export und -Import aller Daten eines Benutzers. */
@@ -54,6 +59,7 @@ export class BackupService {
   constructor(
     private readonly db: Database,
     private readonly time: TimeService,
+    private readonly vacation: VacationService,
     private readonly holidays: HolidayCalendar,
     private readonly appVersion: string,
   ) {}
@@ -123,6 +129,10 @@ export class BackupService {
           comment: str(b['comment']),
         }),
       ),
+      vacationEntitlements: this.vacation
+        .entitlements(userId)
+        .map(({ validFrom, daysPerYear }) => ({ validFrom, daysPerYear })),
+      vacationCarryovers: this.vacation.carryovers(userId),
     };
   }
 
@@ -136,6 +146,7 @@ export class BackupService {
         'Die Datensicherung stammt aus einer neueren Version des Add-ons – bitte zuerst aktualisieren',
         'INVALID_IMPORT',
       );
+    const formatVersion = data.formatVersion;
 
     const settings = at(
       'Einstellungen',
@@ -213,7 +224,30 @@ export class BackupService {
       }),
     );
 
-    return { settings, schedules, days, stamps, projects, bookings };
+    // Format 1 kannte noch kein Urlaubskonto.
+    const optionalList = (value: unknown, name: string) =>
+      value === undefined && formatVersion < 2 ? [] : list(value, name);
+    const vacationEntitlements = optionalList(data.vacationEntitlements, 'Urlaubsansprüche').map(
+      (e, i) => at(`Urlaubsanspruch ${i + 1}`, () => v.vacationEntitlement(e)),
+    );
+    const vacationCarryovers = optionalList(data.vacationCarryovers, 'Urlaubsüberträge').map(
+      (c, i) =>
+        at(`Urlaubsübertrag ${i + 1}`, (): VacationCarryover => {
+          const year = v.year(c['year']);
+          return { year, ...v.vacationCarryover(c, year) };
+        }),
+    );
+
+    return {
+      settings,
+      schedules,
+      days,
+      stamps,
+      projects,
+      bookings,
+      vacationEntitlements,
+      vacationCarryovers,
+    };
   }
 
   /**
@@ -249,6 +283,8 @@ export class BackupService {
           'DELETE FROM work_package WHERE project_id IN (SELECT id FROM project WHERE user_id = ?)',
           'DELETE FROM project WHERE user_id = ?',
           'DELETE FROM work_schedule WHERE user_id = ?',
+          'DELETE FROM vacation_entitlement WHERE user_id = ?',
+          'DELETE FROM vacation_carryover WHERE user_id = ?',
         ])
           db.prepare(sql).run(ha.id);
 
@@ -301,6 +337,18 @@ export class BackupService {
         );
         for (const b of data.bookings)
           insertBooking.run(ha.id, b.date, packageIds.get(b.workPackageId)!, b.quarters, b.comment);
+
+        const insertEntitlement = db.prepare(
+          'INSERT INTO vacation_entitlement (user_id, valid_from, days_per_year) VALUES (?, ?, ?)',
+        );
+        for (const e of data.vacationEntitlements)
+          insertEntitlement.run(ha.id, e.validFrom, e.daysPerYear);
+
+        const insertCarryover = db.prepare(
+          'INSERT INTO vacation_carryover (user_id, year, days, expires_on) VALUES (?, ?, ?, ?)',
+        );
+        for (const c of data.vacationCarryovers)
+          insertCarryover.run(ha.id, c.year, c.days, c.expiresOn);
       });
     } catch (error) {
       if (error instanceof Error && /constraint failed/i.test(error.message))
@@ -320,6 +368,8 @@ export class BackupService {
         projects: data.projects.length,
         packages: data.projects.reduce((n, p) => n + p.packages.length, 0),
         bookings: data.bookings.length,
+        vacationEntitlements: data.vacationEntitlements.length,
+        vacationCarryovers: data.vacationCarryovers.length,
       },
     };
   }

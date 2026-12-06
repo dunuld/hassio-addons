@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { monthSummary, summary } from '../../../testing/fixtures';
+import { monthSummary, summary, vacationAccount } from '../../../testing/fixtures';
 import { endOfMonth, startOfMonth } from '../../../../shared/time-calc';
 import { localIsoDate } from '../../core/format';
 import CalendarComponent from './calendar.component';
@@ -21,6 +21,9 @@ describe('CalendarComponent', () => {
     fixture.detectChanges();
     http.expectOne(`api/summary?from=${month}&to=${endOfMonth(month)}`).flush(monthSummary());
     http.expectOne('api/me/balance').flush({ balanceMinutes: -45, asOf: '2026-11-10' });
+    http
+      .expectOne(`api/me/vacation?year=${month.slice(0, 4)}`)
+      .flush(vacationAccount({ year: Number(month.slice(0, 4)) }));
     fixture.detectChanges();
     return fixture;
   }
@@ -50,6 +53,7 @@ describe('CalendarComponent', () => {
   it('wechselt den Monat und öffnet Tage', () => {
     const fixture = create();
     const c = fixture.componentInstance;
+    c.vacation.set(vacationAccount());
     c.month.set('2026-11-01');
     c.shiftMonth(1);
     http
@@ -66,6 +70,24 @@ describe('CalendarComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['day', '2026-11-02']);
     c.open(summary(c.today));
     expect(navigate).toHaveBeenLastCalledWith(['']);
+  });
+
+  it('zeigt das Urlaubskonto und lädt es beim Jahreswechsel neu', () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    const t = ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(t).toContain(`Urlaub ${month.slice(0, 4)}`);
+    expect(t).toContain('8 Tage übrig');
+    expect(t).toContain('genommen 21 · geplant 3');
+
+    c.vacation.set(vacationAccount());
+    c.month.set('2027-01-01');
+    c.shiftMonth(-1);
+    http.expectOne('api/summary?from=2026-12-01&to=2026-12-31').flush(monthSummary());
+    c.shiftMonth(1);
+    http.expectOne('api/summary?from=2027-01-01&to=2027-01-31').flush(monthSummary());
+    http.expectOne('api/me/vacation?year=2027').flush(vacationAccount({ year: 2027 }));
+    expect(c.vacation()?.year).toBe(2027);
   });
 
   it('zeigt keine Quote ohne erfasste Tage', () => {
@@ -88,6 +110,7 @@ describe('CalendarComponent', () => {
     expect(navigate).toHaveBeenCalledTimes(2);
 
     const c = fixture.componentInstance;
+    c.vacation.set(vacationAccount());
     c.month.set('2026-11-01');
     el.querySelector<HTMLButtonElement>('[aria-label="Nächster Monat"]')!.click();
     http.expectOne('api/summary?from=2026-12-01&to=2026-12-31').flush(monthSummary());

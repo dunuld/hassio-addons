@@ -7,6 +7,8 @@ import {
   type Location,
   type ScheduleInput,
   type UserSettings,
+  type VacationCarryoverInput,
+  type VacationEntitlementInput,
   type Weekday,
 } from '../../shared/api-types.js';
 import { isClockTime, isIsoDate, isStampEnd } from '../../shared/time-calc.js';
@@ -98,6 +100,42 @@ export function settings(
   if (has('autoBreak')) out.autoBreak = bool(input.autoBreak, 'autoBreak');
   if (has('defaultLocation')) out.defaultLocation = location(input.defaultLocation);
   return out;
+}
+
+/** Kalenderjahr als Zahl oder Text (z. B. aus der URL). */
+export function year(value: unknown, name = 'Jahr'): number {
+  const n = typeof value === 'string' && /^\d{4}$/.test(value) ? Number(value) : value;
+  return int(n, name, 1900, 2999);
+}
+
+/** Urlaubstage in halben Tagen (z. B. 27,5) zwischen 0 und 366. */
+export function vacationDays(value: unknown, name: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value * 2) || value < 0 || value > 366)
+    throw badRequest(`${name} muss zwischen 0 und 366 liegen (in halben Tagen)`);
+  return value;
+}
+
+export function vacationEntitlement(
+  input: Partial<VacationEntitlementInput>,
+): VacationEntitlementInput {
+  return {
+    validFrom: date(input.validFrom, 'Gültig ab'),
+    daysPerYear: vacationDays(input.daysPerYear, 'Jahresurlaub'),
+  };
+}
+
+/** Übertrag für das Jahr `forYear`; das Verfallsdatum muss in diesem Jahr liegen. */
+export function vacationCarryover(
+  input: Partial<VacationCarryoverInput>,
+  forYear: number,
+): VacationCarryoverInput {
+  const expiresOn =
+    input.expiresOn === null || input.expiresOn === undefined || input.expiresOn === ''
+      ? null
+      : date(input.expiresOn, 'Verfällt am');
+  if (expiresOn !== null && Number(expiresOn.slice(0, 4)) !== forYear)
+    throw badRequest(`Verfällt am muss im Jahr ${forYear} liegen`);
+  return { days: vacationDays(input.days, 'Übertrag'), expiresOn };
 }
 
 export function schedule(input: Partial<ScheduleInput>): ScheduleInput {

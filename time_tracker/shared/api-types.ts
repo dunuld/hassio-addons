@@ -191,6 +191,50 @@ export interface SummaryResponse {
   };
 }
 
+// ---------- Urlaubskonto ----------
+
+/** Jahresurlaub, gültig ab einem Datum (wie das Arbeitszeitmodell) */
+export interface VacationEntitlement {
+  id: number;
+  validFrom: IsoDate;
+  /** Urlaubstage pro Kalenderjahr (in halben Tagen, z. B. 27,5) */
+  daysPerYear: number;
+}
+
+export type VacationEntitlementInput = Omit<VacationEntitlement, 'id'>;
+
+/** Resturlaub aus dem Vorjahr, nutzbar im Jahr `year` */
+export interface VacationCarryover {
+  year: number;
+  days: number;
+  /** Letzter Tag, an dem der Übertrag genommen werden kann; `null` = verfällt nicht */
+  expiresOn: IsoDate | null;
+}
+
+export type VacationCarryoverInput = Omit<VacationCarryover, 'year'>;
+
+/** Urlaubskonto eines Kalenderjahres (alle Angaben in Tagen) */
+export interface VacationAccount {
+  year: number;
+  /** Stichtag für genommen/geplant (heute) */
+  asOf: IsoDate;
+  /** Jahresanspruch (anteilig nach Monaten, falls er sich im Jahr ändert) */
+  entitlementDays: number;
+  /** Übertrag aus dem Vorjahr */
+  carryoverDays: number;
+  carryoverExpiresOn: IsoDate | null;
+  /** Verfallener, nicht genommener Übertrag (erst nach dem Verfallsdatum) */
+  carryoverExpiredDays: number;
+  /** Übertrag, der bis zum Verfallsdatum noch genommen werden kann (nicht genommen/geplant) */
+  carryoverOpenDays: number;
+  /** Urlaubstage bis einschließlich heute */
+  takenDays: number;
+  /** Zukünftige Urlaubstage im Jahr */
+  plannedDays: number;
+  /** Anspruch + Übertrag − verfallen − genommen − geplant */
+  remainingDays: number;
+}
+
 // ---------- Projekte & Arbeitspakete ----------
 
 export interface WorkPackage {
@@ -225,7 +269,8 @@ export interface WorkPackageInput extends ProjectInput {
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';
-export const EXPORT_FORMAT_VERSION = 1;
+/** 2 = mit Urlaubskonto (Dateien der Version 1 werden weiterhin gelesen) */
+export const EXPORT_FORMAT_VERSION = 2;
 
 /** Arbeitspaket im Export; `id` gilt nur innerhalb der Datei (Bezug für Buchungen). */
 export interface ExportWorkPackage {
@@ -279,6 +324,10 @@ export interface UserExport {
   stamps: ExportStamp[];
   projects: ExportProject[];
   bookings: ExportBooking[];
+  /** Ab Format 2; fehlt in älteren Dateien (= keine) */
+  vacationEntitlements: VacationEntitlementInput[];
+  /** Ab Format 2; fehlt in älteren Dateien (= keine) */
+  vacationCarryovers: VacationCarryover[];
 }
 
 export interface ImportResult {
@@ -290,5 +339,7 @@ export interface ImportResult {
     projects: number;
     packages: number;
     bookings: number;
+    vacationEntitlements: number;
+    vacationCarryovers: number;
   };
 }

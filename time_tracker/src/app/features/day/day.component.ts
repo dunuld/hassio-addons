@@ -10,6 +10,7 @@ import {
   type Location,
   type Project,
   type TimeStamp,
+  type VacationAccount,
 } from '../../../../shared/api-types';
 import { addDays } from '../../../../shared/time-calc';
 import { apiErrorMessage } from '../../core/api-error';
@@ -29,6 +30,7 @@ import {
   stampEndClock,
   stampEndFor,
 } from '../../core/format';
+import { VacationSummaryComponent } from '../../shared/vacation-summary.component';
 
 /** Schnellwahl für Buchungen in Viertelstunden (0,25 / 0,5 / 1 / 2 h) */
 const QUICK_QUARTERS = [1, 2, 4, 8];
@@ -36,7 +38,7 @@ const QUICK_QUARTERS = [1, 2, 4, 8];
 /** Tagesansicht: Stempeln, Ort, Tagesart und Buchungen auf Arbeitspakete. */
 @Component({
   selector: 'app-day',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, VacationSummaryComponent],
   templateUrl: './day.component.html',
   styleUrl: './day.component.css',
 })
@@ -59,6 +61,8 @@ export default class DayComponent {
   readonly day = signal<DayDetail | null>(null);
   readonly projects = signal<Project[]>([]);
   readonly balance = signal<Balance | null>(null);
+  /** Urlaubskonto des Jahres, in dem der angezeigte Tag liegt */
+  readonly vacation = signal<VacationAccount | null>(null);
   readonly error = signal<string | null>(null);
   readonly busy = signal(false);
 
@@ -105,6 +109,7 @@ export default class DayComponent {
     route.paramMap.subscribe((params) => {
       this.date.set(params.get('date') ?? localIsoDate(new Date()));
       this.load();
+      if (this.vacation()?.year !== this.year()) this.loadVacation();
     });
     this.api.projects().subscribe((p) => this.projects.set(p));
 
@@ -127,6 +132,15 @@ export default class DayComponent {
         this.error.set(apiErrorMessage(err, 'Tag konnte nicht geladen werden')),
     });
     this.api.balance().subscribe((b) => this.balance.set(b));
+  }
+
+  private year(): number {
+    return Number(this.date().slice(0, 4));
+  }
+
+  /** Urlaubskonto neu laden (beim Jahreswechsel und nach Änderung der Tagesart) */
+  private loadVacation(): void {
+    this.api.vacation(this.year()).subscribe((v) => this.vacation.set(v));
   }
 
   go(offset: number): void {
@@ -204,7 +218,9 @@ export default class DayComponent {
   }
 
   setDayType(value: string): void {
-    this.run(this.api.updateDay(this.date(), { dayType: value ? (value as DayType) : null }));
+    this.run(this.api.updateDay(this.date(), { dayType: value ? (value as DayType) : null }), () =>
+      this.loadVacation(),
+    );
   }
 
   saveNote(note: string): void {

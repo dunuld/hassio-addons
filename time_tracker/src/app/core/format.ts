@@ -1,6 +1,7 @@
 import type { DayType, DayWarning, Location, Weekday } from '../../../shared/api-types';
 
 export {
+  formatDays,
   formatDuration,
   formatQuarters,
   formatStampEnd,
@@ -71,4 +72,11 @@ export function parseHours(value: string | number): number | null {
   const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.').trim());
   if (!Number.isFinite(n) || String(value).trim() === '') return null;
   return Math.round(n * 60);
+}
+
+/** Urlaubstage in halben Tagen (Komma oder Punkt), z. B. `27,5` → 27.5; ungültig → `null` */
+export function parseDays(value: string | number): number | null {
+  const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.').trim());
+  if (!Number.isFinite(n) || String(value).trim() === '' || !Number.isInteger(n * 2)) return null;
+  return n;
 }

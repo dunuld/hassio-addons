@@ -8,6 +8,8 @@ import {
   type Schedule,
   type User,
   type UserExport,
+  type VacationCarryover,
+  type VacationEntitlement,
   type Weekday,
 } from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
@@ -15,13 +17,18 @@ import { ApiService } from '../../core/api.service';
 import {
   WEEKDAY_LABELS,
   formatDate,
+  formatDays,
   formatDuration,
   localIsoDate,
+  parseDays,
   parseHours,
 } from '../../core/format';
 import { SessionService } from '../../core/session.service';
 
-/** Persönliche Einstellungen und Arbeitszeitmodelle (Wochenstunden mit Gültigkeit ab Datum). */
+/**
+ * Persönliche Einstellungen, Arbeitszeitmodelle und Urlaubsanspruch (jeweils mit Gültigkeit ab
+ * Datum), Übertrag aus dem Vorjahr und Datensicherung.
+ */
 @Component({
   selector: 'app-settings',
   imports: [FormsModule],
@@ -74,9 +81,12 @@ export default class SettingsComponent {
   readonly weekdayLabels = WEEKDAY_LABELS;
   readonly fmtDate = formatDate;
   readonly fmtDuration = formatDuration;
+  readonly fmtDays = formatDays;
 
   readonly regions = signal<Region[]>([]);
   readonly schedules = signal<Schedule[]>([]);
+  readonly entitlements = signal<VacationEntitlement[]>([]);
+  readonly carryovers = signal<VacationCarryover[]>([]);
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
   /** Ergebnis des letzten Imports (Erfolgsmeldung) */
@@ -95,11 +105,22 @@ export default class SettingsComponent {
   weeklyHours = '40';
   readonly workdays = signal<Weekday[]>(['mon', 'tue', 'wed', 'thu', 'fri']);
 
+  // Neuer Urlaubsanspruch
+  private readonly currentYear = Number(localIsoDate(new Date()).slice(0, 4));
+  entitlementFrom = `${this.currentYear}-01-01`;
+  entitlementDays = '30';
+
+  // Übertrag aus dem Vorjahr
+  carryoverYear = this.currentYear;
+  carryoverDays = '';
+  carryoverExpires = `${this.currentYear}-03-31`;
+
   constructor() {
     const user = this.session.user();
     if (user) this.applyUser(user);
     this.api.regions().subscribe((r) => this.regions.set(r));
     this.loadSchedules();
+    this.loadVacation();
   }
 
   private applyUser(user: User): void {
@@ -119,6 +140,15 @@ export default class SettingsComponent {
         this.workdays.set([...latest.workdays]);
       }
     });
+  }
+
+  private loadVacation(): void {
+    this.api.vacationEntitlements().subscribe((e) => {
+      this.entitlements.set(e);
+      const latest = e.at(-1);
+      if (latest) this.entitlementDays = formatDays(latest.daysPerYear);
+    });
+    this.api.vacationCarryovers().subscribe((c) => this.carryovers.set(c));
   }
 
   private fail(err: unknown): void {
@@ -176,6 +206,55 @@ export default class SettingsComponent {
     });
   }
 
+  addEntitlement(): void {
+    const daysPerYear = parseDays(this.entitlementDays);
+    if (daysPerYear === null) {
+      this.error.set('Bitte gültige Urlaubstage eingeben (ganze oder halbe Tage)');
+      return;
+    }
+    this.error.set(null);
+    this.api.saveVacationEntitlement({ validFrom: this.entitlementFrom, daysPerYear }).subscribe({
+      next: (e) => this.entitlements.set(e),
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  deleteEntitlement(e: VacationEntitlement): void {
+    if (!confirm(`Urlaubsanspruch ab ${formatDate(e.validFrom)} löschen?`)) return;
+    this.api.deleteVacationEntitlement(e.id).subscribe({
+      next: () => this.entitlements.update((list) => list.filter((x) => x.id !== e.id)),
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  /** Verfallsdatum passend zum gewählten Jahr vorbelegen (31.03.). */
+  onCarryoverYearChange(): void {
+    if (this.carryoverExpires) this.carryoverExpires = `${this.carryoverYear}-03-31`;
+  }
+
+  saveCarryover(): void {
+    const days = parseDays(this.carryoverDays);
+    if (days === null) {
+      this.error.set('Bitte gültige Übertragstage eingeben (ganze oder halbe Tage)');
+      return;
+    }
+    this.error.set(null);
+    this.api
+      .saveVacationCarryover(Number(this.carryoverYear), {
+        days,
+        expiresOn: this.carryoverExpires || null,
+      })
+      .subscribe({ next: (c) => this.carryovers.set(c), error: (err: unknown) => this.fail(err) });
+  }
+
+  deleteCarryover(c: VacationCarryover): void {
+    if (!confirm(`Übertrag für ${c.year} löschen?`)) return;
+    this.api.deleteVacationCarryover(c.year).subscribe({
+      next: () => this.carryovers.update((list) => list.filter((x) => x.year !== c.year)),
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
   /** Lädt alle eigenen Daten als JSON-Datei herunter. */
   exportData(): void {
     this.error.set(null);
@@ -223,6 +302,7 @@ export default class SettingsComponent {
         this.session.user.set(result.user);
         this.applyUser(result.user);
         this.loadSchedules();
+        this.loadVacation();
         this.restored.set(restoredMessage(result));
       },
       error: (err: unknown) => {
@@ -245,6 +325,7 @@ function restoredMessage({ counts }: ImportResult): string {
   return (
     `Wiederhergestellt: ${counts.stamps} Stempel, ${counts.bookings} Buchungen, ` +
     `${counts.days} Tage, ${counts.projects} Projekte mit ${counts.packages} Arbeitspaketen, ` +
-    `${counts.schedules} Arbeitszeitmodelle.`
+    `${counts.schedules} Arbeitszeitmodelle, ${counts.vacationEntitlements} Urlaubsansprüche, ` +
+    `${counts.vacationCarryovers} Urlaubsüberträge.`
   );
 }

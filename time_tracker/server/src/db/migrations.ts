@@ -23,4 +23,5 @@ export function sqlFile(name: string): (db: DatabaseSync) => void {
  */
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, description: 'Grundschema', up: sqlFile('001_grundschema.sql') },
+  { version: 2, description: 'Urlaubskonto', up: sqlFile('002_urlaubskonto.sql') },
 ];

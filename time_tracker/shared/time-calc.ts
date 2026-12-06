@@ -8,6 +8,7 @@ import type {
   DayType,
   DayWarning,
   IsoDate,
+  VacationAccount,
   Weekday,
 } from './api-types.js';
 import { WEEKDAYS } from './api-types.js';
@@ -299,8 +300,11 @@ export interface ScheduleLike {
   workdays: readonly Weekday[];
 }
 
-/** Gültiges Arbeitszeitmodell für ein Datum (jüngstes mit `validFrom <= date`). */
-export function scheduleFor<T extends ScheduleLike>(
+/**
+ * Gültiger Eintrag für ein Datum (jüngster mit `validFrom <= date`), z. B. Arbeitszeitmodell oder
+ * Urlaubsanspruch.
+ */
+export function scheduleFor<T extends { validFrom: IsoDate }>(
   schedules: readonly T[],
   date: IsoDate,
 ): T | null {
@@ -323,4 +327,90 @@ export function baseTargetMinutes(schedule: ScheduleLike, weekday: Weekday): num
  */
 export function targetMinutes(dayType: DayType, baseTarget: number): number {
   return dayType === 'work' || dayType === 'flex' ? baseTarget : 0;
+}
+
+// ---------- Urlaub ----------
+
+/** Rundet kaufmännisch auf halbe Tage (27,4 → 27,5; 24,67 → 24,5). */
+export function roundHalfDays(days: number): number {
+  return Math.round(days * 2) / 2;
+}
+
+/** Tage mit Komma und höchstens einer Nachkommastelle, z. B. 27,5 → `'27,5'`, 3 → `'3'`. */
+export function formatDays(days: number): string {
+  return days.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+}
+
+/**
+ * Wie viele Tage ein Tag vom Urlaubskonto abzieht: Urlaub an einem Arbeitstag laut Modell zählt
+ * 1, Urlaub an arbeitsfreien Tagen und Feiertagen 0. Halbe Urlaubstage (#81) liefern später hier
+ * 0,5 – alle Summen rechnen bereits mit Bruchteilen.
+ */
+export function vacationDayValue(dayType: DayType, isWorkday: boolean, isHoliday: boolean): number {
+  return dayType === 'vacation' && isWorkday && !isHoliday ? 1 : 0;
+}
+
+export interface EntitlementLike {
+  validFrom: IsoDate;
+  daysPerYear: number;
+}
+
+/**
+ * Urlaubsanspruch eines Kalenderjahres: Jeder Monat zählt 1/12 des Jahresurlaubs, der am
+ * Monatsletzten gilt (Monate ohne gültigen Anspruch zählen 0). Gilt das ganze Jahr derselbe
+ * Anspruch, ergibt das genau den Jahresurlaub; sonst wird auf halbe Tage gerundet.
+ */
+export function yearlyEntitlement(entitlements: readonly EntitlementLike[], year: number): number {
+  let sum = 0;
+  for (let month = 1; month <= 12; month++) {
+    const monthEnd = endOfMonth(`${year}-${String(month).padStart(2, '0')}-01`);
+    sum += (scheduleFor(entitlements, monthEnd)?.daysPerYear ?? 0) / 12;
+  }
+  return roundHalfDays(sum);
+}
+
+/** Urlaubstag mit seinem Wert laut {@link vacationDayValue} */
+export interface VacationUse {
+  date: IsoDate;
+  days: number;
+}
+
+export interface VacationAccountInput {
+  year: number;
+  /** Stichtag: Urlaub bis einschließlich `asOf` gilt als genommen, danach als geplant */
+  asOf: IsoDate;
+  entitlementDays: number;
+  carryover: { days: number; expiresOn: IsoDate | null } | null;
+  uses: readonly VacationUse[];
+}
+
+/**
+ * Urlaubskonto eines Jahres. Urlaub verbraucht in zeitlicher Reihenfolge zuerst den Übertrag,
+ * solange er nicht verfallen ist (Tage bis einschließlich Verfallsdatum), danach den
+ * Jahresanspruch. Was vom Übertrag nach dem Verfallsdatum übrig ist, verfällt.
+ */
+export function vacationAccount(input: VacationAccountInput): VacationAccount {
+  const carryover = input.carryover?.days ?? 0;
+  const expiresOn = input.carryover?.expiresOn ?? null;
+  let carryLeft = carryover;
+  let taken = 0;
+  let planned = 0;
+  for (const use of [...input.uses].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (expiresOn === null || use.date <= expiresOn) carryLeft -= Math.min(carryLeft, use.days);
+    if (use.date <= input.asOf) taken += use.days;
+    else planned += use.days;
+  }
+  const expired = expiresOn !== null && input.asOf > expiresOn ? carryLeft : 0;
+  return {
+    year: input.year,
+    asOf: input.asOf,
+    entitlementDays: input.entitlementDays,
+    carryoverDays: carryover,
+    carryoverExpiresOn: expiresOn,
+    carryoverExpiredDays: expired,
+    carryoverOpenDays: carryLeft - expired,
+    takenDays: taken,
+    plannedDays: planned,
+    remainingDays: input.entitlementDays + carryover - expired - taken - planned,
+  };
 }

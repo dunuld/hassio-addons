@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 (2026-12-06)
+
+### Hinzugefügt
+
+- Urlaubskonto (#77): Anspruch, genommene und geplante (zukünftige) Urlaubstage sowie der Rest
+  des Jahres auf **Heute** und im **Kalender**
+- Einstellungen → **Urlaubskonto**: Jahresurlaub in (halben) Tagen mit „Gültig ab“ wie beim
+  Arbeitszeitmodell; ändert er sich unterjährig, zählt jeder Monat mit 1/12 des am Monatsende
+  gültigen Anspruchs (gerundet auf halbe Tage)
+- Optionaler Übertrag aus dem Vorjahr je Jahr mit Verfallsdatum (z. B. 31.03.): Urlaub
+  verbraucht zuerst den Übertrag, Urlaub nach dem Verfallsdatum zählt gegen den Jahresanspruch,
+  nicht genommener Übertrag verfällt
+- Urlaub an arbeitsfreien Tagen (laut Arbeitszeitmodell) und an gesetzlichen Feiertagen zählt
+  nicht
+
+### Technik
+
+- Datenbank-Schema v2: neue Tabellen `vacation_entitlement` und `vacation_carryover` (Migration
+  `002_urlaubskonto.sql`, bestehende Daten bleiben unverändert)
+- Datensicherung im Format 2 enthält Urlaubsansprüche und Überträge; Dateien im Format 1 lassen
+  sich weiterhin importieren
+- Die Berechnung rechnet bereits mit Bruchteilen von Tagen (Vorbereitung für halbe Urlaubstage,
+  #81)
+
 ## 0.2.0 (2026-12-06)
 
 ### Hinzugefügt

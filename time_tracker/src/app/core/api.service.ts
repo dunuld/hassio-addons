@@ -19,6 +19,11 @@ import type {
   User,
   UserExport,
   UserSettings,
+  VacationAccount,
+  VacationCarryover,
+  VacationCarryoverInput,
+  VacationEntitlement,
+  VacationEntitlementInput,
   WorkPackage,
   WorkPackageInput,
 } from '../../../shared/api-types';
@@ -57,6 +62,29 @@ export class ApiService {
   }
   deleteSchedule(id: number) {
     return this.http.delete<void>(`api/me/schedules/${id}`);
+  }
+
+  // --- Urlaubskonto ---
+  vacation(year: number) {
+    return this.http.get<VacationAccount>('api/me/vacation', { params: { year } });
+  }
+  vacationEntitlements() {
+    return this.http.get<VacationEntitlement[]>('api/me/vacation/entitlements');
+  }
+  saveVacationEntitlement(input: VacationEntitlementInput) {
+    return this.http.post<VacationEntitlement[]>('api/me/vacation/entitlements', input);
+  }
+  deleteVacationEntitlement(id: number) {
+    return this.http.delete<void>(`api/me/vacation/entitlements/${id}`);
+  }
+  vacationCarryovers() {
+    return this.http.get<VacationCarryover[]>('api/me/vacation/carryovers');
+  }
+  saveVacationCarryover(year: number, input: VacationCarryoverInput) {
+    return this.http.put<VacationCarryover[]>(`api/me/vacation/carryovers/${year}`, input);
+  }
+  deleteVacationCarryover(year: number) {
+    return this.http.delete<void>(`api/me/vacation/carryovers/${year}`);
   }
 
   // --- Datensicherung ---

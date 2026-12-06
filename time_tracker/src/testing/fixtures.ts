@@ -1,5 +1,12 @@
 /** Testdaten für die Frontend-Specs. */
-import type { DayDetail, DaySummary, Project, SummaryResponse, User } from '../../shared/api-types';
+import type {
+  DayDetail,
+  DaySummary,
+  Project,
+  SummaryResponse,
+  User,
+  VacationAccount,
+} from '../../shared/api-types';
 
 export const USER: User = {
   id: 'alice',
@@ -122,6 +129,22 @@ export function monthSummary(): SummaryResponse {
       summary('2026-11-03', { running: true, bookedQuarters: 34 }),
     ],
     totals: { targetMinutes: 960, netMinutes: 1020, diffMinutes: -30, homeDays: 1, officeDays: 3 },
+  };
+}
+
+export function vacationAccount(overrides: Partial<VacationAccount> = {}): VacationAccount {
+  return {
+    year: 2026,
+    asOf: '2026-11-10',
+    entitlementDays: 30,
+    carryoverDays: 2.5,
+    carryoverExpiresOn: '2026-03-31',
+    carryoverExpiredDays: 0.5,
+    carryoverOpenDays: 0,
+    takenDays: 21,
+    plannedDays: 3,
+    remainingDays: 8,
+    ...overrides,
   };
 }
 

@@ -307,3 +307,7 @@
     }
   </section>
 }
+
+@if (vacation(); as v) {
+  <app-vacation-summary class="app-card vacation" [account]="v" />
+}

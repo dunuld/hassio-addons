@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
-import { PROJECTS, clickButton, day, enter } from '../../../testing/fixtures';
+import { PROJECTS, clickButton, day, enter, vacationAccount } from '../../../testing/fixtures';
 import { localIsoDate } from '../../core/format';
 import DayComponent from './day.component';
 
@@ -36,8 +36,12 @@ describe('DayComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(DayComponent);
     fixture.detectChanges();
-    http.expectOne(`api/days/${date ?? localIsoDate(new Date())}`).flush(detail);
+    const shown = date ?? localIsoDate(new Date());
+    http.expectOne(`api/days/${shown}`).flush(detail);
     http.expectOne('api/me/balance').flush({ balanceMinutes: 120, asOf: '2026-11-09' });
+    http
+      .expectOne(`api/me/vacation?year=${shown.slice(0, 4)}`)
+      .flush(vacationAccount({ year: Number(shown.slice(0, 4)) }));
     http.expectOne('api/projects').flush(PROJECTS);
     fixture.detectChanges();
     return fixture.componentInstance;
@@ -179,6 +183,37 @@ describe('DayComponent', () => {
     c.tick(); // nichts mehr offen → kein Neuladen
   });
 
+  it('zeigt das Urlaubskonto des Jahres', () => {
+    const c = create();
+    const t = text().replace(/\s+/g, ' ');
+    expect(t).toContain('Urlaub 2026');
+    expect(t).toContain('8 Tage übrig');
+    expect(t).toContain('Anspruch 30 + 2,5 Übertrag · genommen 21 · geplant 3');
+    expect(t).toContain('0,5 Tage Übertrag nach dem 31.03.2026 verfallen');
+
+    c.vacation.set(
+      vacationAccount({ carryoverExpiredDays: 0, carryoverOpenDays: 1, remainingDays: -1 }),
+    );
+    const open = text().replace(/\s+/g, ' ');
+    expect(open).toContain('1 Tag Übertrag nur bis 31.03.2026 nutzbar');
+    expect(el().querySelector('.rest')?.classList).toContain('negative');
+    expect(open).toContain('-1 Tag übrig');
+
+    c.vacation.set(
+      vacationAccount({
+        entitlementDays: 0,
+        carryoverDays: 0,
+        carryoverExpiresOn: null,
+        carryoverExpiredDays: 0,
+        takenDays: 0,
+        plannedDays: 0,
+        remainingDays: 0,
+      }),
+    );
+    expect(text()).toContain('Kein Urlaubsanspruch hinterlegt');
+    expect(el().querySelector('app-vacation-summary a')?.getAttribute('href')).toBe('/settings');
+  });
+
   it('setzt Ort, Tagesart und Notiz', () => {
     const c = create();
     button('Home Office').click();
@@ -188,8 +223,12 @@ describe('DayComponent', () => {
     select.value = 'vacation';
     select.dispatchEvent(new Event('change'));
     expectChange('PATCH', `api/days/${DATE}`, { dayType: 'vacation' });
+    // Tagesart ändert das Urlaubskonto → neu laden
+    http.expectOne('api/me/vacation?year=2026').flush(vacationAccount({ plannedDays: 4 }));
+    expect(c.vacation()?.plannedDays).toBe(4);
     c.setDayType('');
     expectChange('PATCH', `api/days/${DATE}`, { dayType: null });
+    http.expectOne('api/me/vacation?year=2026').flush(vacationAccount());
 
     c.saveNote(''); // unverändert → keine Anfrage
     c.saveNote('Arzt');
@@ -258,6 +297,12 @@ describe('DayComponent', () => {
     http.expectOne('api/days/2026-11-09').flush(day('2026-11-09'));
     http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-08' });
     expect(c.date()).toBe('2026-11-09');
+    // Anderes Jahr → Urlaubskonto dieses Jahres laden; im selben Jahr nicht erneut
+    params.next(convertToParamMap({ date: '2025-12-31' }));
+    http.expectOne('api/days/2025-12-31').flush(day('2025-12-31'));
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-08' });
+    http.expectOne('api/me/vacation?year=2025').flush(vacationAccount({ year: 2025 }));
+    expect(c.vacation()?.year).toBe(2025);
     expect(c.signClass(0)).toBe('');
     expect(c.signClass(-1)).toBe('negative');
   });
