@@ -118,7 +118,10 @@ insert_before() { # <Datei> <Regex> <Kennung bereits vorhanden> <erwartete Anzah
     echo "  $file: Eintrag für $slug ist schon vorhanden – übersprungen."
     return
   fi
-  LC_ALL=C awk -v pattern="$pattern" -v insert="$work/insert" '
+  # Muster über ENVIRON statt -v übergeben: -v wertet Escape-Sequenzen aus, gawk macht dabei aus
+  # \( ein ( und das Muster passt nicht mehr (mawk lässt es stehen).
+  pattern="$pattern" LC_ALL=C awk -v insert="$work/insert" '
+    BEGIN { pattern = ENVIRON["pattern"] }
     $0 ~ pattern && !done { while ((getline line < insert) > 0) print line; close(insert); done = 1; n++ }
     { print }
     END { print n + 0 > "/dev/stderr" }
