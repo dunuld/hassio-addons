@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (2026-12-01)
+## 1.3.0 (2026-12-06)
 
 ### Hinzugefügt
 
@@ -21,6 +21,15 @@
 
 - Schema v6: Tabelle für eingetragene Einstandskurse je Depot und Wertpapier
 - Neuer Endpunkt `PUT /api/depots/:id/cost-prices/:isin`
+
+## 1.2.1 (2026-12-02)
+
+### Technik
+
+- deps(dev): bump angular-eslint
+- deps(dev): bump prettier
+- deps: bump the minor-and-patch group across 4 directories with 12 updates
+- deps: bump minimatch, eslint, typescript-eslint and @typescript-eslint/utils
 
 ## 1.2.0 (2026-11-28)
 

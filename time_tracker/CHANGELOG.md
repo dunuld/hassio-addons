@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 (2026-12-02)
+
+### Technik
+
+- deps: bump the minor-and-patch group across 4 directories with 12 updates
+- deps: bump the minor-and-patch group across 3 directories with 5 updates
+- deps: bump the minor-and-patch group across 3 directories with 11 updates
+- deps(dev): bump the vitest group across 3 directories with 1 update
+
 ## 0.1.0 (2026-11-16)
 
 ### Hinzugefügt

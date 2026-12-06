@@ -2,10 +2,18 @@ name: Automated Release
 
 # Tags haben die Form <add-on-verzeichnis>-v<version>, z. B. budget_tracker-v1.2.0.
 # Ablauf: Tag prüfen → CI und Code Quality für dieses Add-on → GitHub-Release erstellen.
+# Wird auch vom Workflow „Monatliches Release“ aufgerufen; dann existiert der Tag noch nicht und
+# wird beim Erstellen des Releases auf dem aktuellen Commit angelegt.
 on:
   push:
     tags:
       - '*-v*'
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Zu veröffentlichender Tag, z. B. budget_tracker-v1.2.0'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -16,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      tag: ${{ steps.tag.outputs.tag }}
       addon: ${{ steps.tag.outputs.addon }}
       addons: ${{ steps.tag.outputs.addons }}
       version: ${{ steps.tag.outputs.version }}
@@ -28,7 +37,7 @@ jobs:
       - name: Tag zerlegen und gegen config.yaml prüfen
         id: tag
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
         run: |
           # Alles vor dem letzten "-v" ist das Add-on, der Rest die Version.
           addon="${TAG_NAME%-v*}"
@@ -58,6 +67,7 @@ jobs:
           fi
 
           {
+            echo "tag=$TAG_NAME"
             echo "addon=$addon"
             echo "addons=$(jq --null-input --compact-output --arg a "$addon" '[$a]')"
             echo "version=$version"
@@ -114,6 +124,8 @@ jobs:
       - name: GitHub Release erstellen
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: ${{ needs.prepare.outputs.name }} ${{ needs.prepare.outputs.version }}
           files: LICENSE
           body_path: release_notes.md
