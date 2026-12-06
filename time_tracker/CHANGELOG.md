@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (2026-12-04)
+## 0.2.0 (2026-12-06)
 
 ### Hinzugefügt
 
@@ -17,6 +17,25 @@
   einer klaren Fehlermeldung abgelehnt
 - Das Schema selbst bleibt bei v1; das Grundschema liegt jetzt als erste Migration unter
   `server/src/db/migrations/001_grundschema.sql`
+
+## 0.1.2 (2026-12-06)
+
+### Behoben
+
+- Arbeit über Mitternacht lässt sich erfassen (#75): **GEHEN** nach 0 Uhr beendet den offenen
+  Stempel des Vortags, die Zeit zählt vollständig zum Tag des Kommens. Auch in der Ansicht des
+  Vortags wird ein Gehen vor dem Kommen (z. B. 00:30 nach 22:00) als Folgetag verstanden.
+- Pausenregeln, 10-Stunden-Warnung und laufende Zeit gelten über die Tagesgrenze hinweg; ein
+  offener Stempel von gestern läuft nach Mitternacht live weiter, statt als „Ausstempeln
+  vergessen“ zu gelten
+- Überschneidungsprüfung berücksichtigt Stempel des Vor- und Folgetags
+
+### Geändert
+
+- Stempel-Enden nach Mitternacht werden als `24:00`–`47:59` gespeichert (ohne Schemaänderung),
+  höchstens 24 Stunden nach dem Kommen; in der Tagesansicht erscheinen sie als Uhrzeit mit
+  Hinweis „+1 Tag“. Beim Bearbeiten und Nachtragen gilt: Gehen vor Kommen = Folgetag.
+- Die Tagesansicht zeigt einen offenen Stempel des Vortags an und bietet dafür **GEHEN** an
 
 ## 0.1.1 (2026-12-02)
 

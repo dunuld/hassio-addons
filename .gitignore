@@ -4,7 +4,7 @@
 .idea/
 .junie/
 
-# Compiled output (in den Add-on-Verzeichnissen)
+# Compiled output (in den Add-on-Verzeichnissen; Grundgerüst siehe unten)
 /*/dist
 /*/tmp
 /*/out-tsc
@@ -48,3 +48,12 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Add-on-Grundgerüst (templates/addon): Build-Ausgaben, Testdaten und Caches wie bei den Add-ons
+/templates/*/dist
+/templates/*/tmp
+/templates/*/out-tsc
+/templates/*/.data
+/templates/*/.angular/cache
+/templates/*/coverage
+/templates/*/*.log

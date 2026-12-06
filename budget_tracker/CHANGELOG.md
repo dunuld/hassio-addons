@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.0 (2026-12-01)
+
+### Behoben
+
+- **Gutschriften ohne passende Regel zählen als Einnahme** (#62): Sie landen jetzt in der neuen
+  Standardkategorie „Sonstige Einnahmen“ (Typ Einnahme) statt in „Sonstiges“. Bisher wurden sie
+  mit den Ausgaben verrechnet: Ausgaben zu niedrig, Einnahmen fehlten, und „Sonstiges“ konnte im
+  Donut ins Plus gehen. Abbuchungen ohne Treffer bleiben in „Sonstiges“.
+- Erstattungen, die per Regel einer Ausgabenkategorie zugeordnet sind (z. B. eine Rückgabe bei
+  REWE), mindern weiterhin bewusst die Ausgaben dieser Kategorie.
+- Beim Löschen einer Kategorie fallen ihre Buchungen je nach Vorzeichen auf „Sonstiges“ oder
+  „Sonstige Einnahmen“ zurück.
+
+### Hinweis zum Update
+
+- Die Datenbank muss **nicht** neu angelegt werden: „Sonstige Einnahmen“ wird beim Start
+  automatisch ergänzt. Bereits importierte Gutschriften in „Sonstiges“ korrigiert
+  **Einstellungen → Regeln → Regeln neu anwenden** (manuelle Zuordnungen bleiben unverändert).
+
+### Technik
+
+- Je Typ (`expense`, `income`) genau eine Standardkategorie (`isDefault`); Eindeutigkeits-Index
+  und Lösch-Trigger werden beim Start ersetzt, das Tabellenschema (v3) bleibt unverändert
+- Der Typ einer Standardkategorie kann per API nicht mehr geändert werden (409
+  `DEFAULT_CATEGORY`)
+
 ## 1.4.0 (2026-11-09)
 
 ### Neu

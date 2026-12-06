@@ -9,7 +9,7 @@ import {
   type UserSettings,
   type Weekday,
 } from '../../shared/api-types.js';
-import { isClockTime, isIsoDate } from '../../shared/time-calc.js';
+import { isClockTime, isIsoDate, isStampEnd } from '../../shared/time-calc.js';
 import type { HolidayCalendar } from './holidays.js';
 import { badRequest } from './http-error.js';
 
@@ -20,6 +20,13 @@ export function date(value: unknown, name = 'Datum'): IsoDate {
 
 export function clock(value: unknown, name = 'Uhrzeit'): string {
   if (!isClockTime(value)) throw badRequest(`${name} ungültig (erwartet HH:MM)`);
+  return value;
+}
+
+/** Ende eines Stempels: `HH:MM`, nach Mitternacht `24:00`–`47:59` (Folgetag). */
+export function stampEnd(value: unknown, name = 'Gehen'): string {
+  if (!isStampEnd(value))
+    throw badRequest(`${name} ungültig (erwartet HH:MM, nach Mitternacht 24:00–47:59)`);
   return value;
 }
 

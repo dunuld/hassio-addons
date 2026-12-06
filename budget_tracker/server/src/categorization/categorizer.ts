@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { CategorySource, RuleField, RuleMatchType } from '../../../shared/api-types.js';
 import { transaction } from '../db/database.js';
+import { defaultKindFor } from '../db/seed.js';
 import type { ParsedTransaction } from '../parsing/bank-parser.js';
 
 export interface CategoryAssignment {
@@ -9,7 +10,8 @@ export interface CategoryAssignment {
   ruleId: number | null;
 }
 
-type MatchInput = Pick<ParsedTransaction, 'counterparty' | 'purpose'>;
+type MatchInput = Pick<ParsedTransaction, 'counterparty' | 'purpose' | 'amountCents'>;
+type RuleInput = Pick<MatchInput, 'counterparty' | 'purpose'>;
 
 interface CompiledRule {
   id: number;
@@ -49,7 +51,7 @@ function compileRule(row: {
   return { id: Number(row.id), categoryId: Number(row.category_id), field: row.field, test };
 }
 
-function fieldText(field: RuleField, tx: MatchInput): string {
+function fieldText(field: RuleField, tx: RuleInput): string {
   switch (field) {
     case 'counterparty':
       return tx.counterparty;
@@ -63,7 +65,9 @@ function fieldText(field: RuleField, tx: MatchInput): string {
 /**
  * Wendet die konfigurierten Regeln auf eine Buchung an.
  * Regeln werden nach Priorität (aufsteigend) geprüft; erste passende Regel gewinnt.
- * Ohne Treffer wird die Fallback-Kategorie verwendet.
+ * Ohne Treffer wird die Fallback-Kategorie passend zum Vorzeichen verwendet: Gutschriften landen
+ * in „Sonstige Einnahmen“, Abbuchungen in „Sonstiges“. Erstattungen, die per Regel einer
+ * Ausgabenkategorie zugeordnet sind, mindern dagegen bewusst deren Ausgaben.
  */
 export class Categorizer {
   constructor(private readonly db: DatabaseSync) {}
@@ -90,12 +94,14 @@ export class Categorizer {
         pattern: string;
       }[]
     ).map(compileRule);
-    const defaultRow = this.db.prepare('SELECT id FROM categories WHERE is_default = 1').get();
-    const fallback: CategoryAssignment = {
-      categoryId: defaultRow ? Number(defaultRow['id']) : null,
-      source: 'default',
-      ruleId: null,
-    };
+    const defaults = new Map(
+      this.db
+        .prepare('SELECT kind, id FROM categories WHERE is_default = 1')
+        .all()
+        .map((row) => [String(row['kind']), Number(row['id'])]),
+    );
+    const expenseDefault = defaults.get('expense') ?? null;
+    const incomeDefault = defaults.get('income') ?? expenseDefault;
 
     return (tx) => {
       for (const rule of rules) {
@@ -103,7 +109,9 @@ export class Categorizer {
         if (text && rule.test(text))
           return { categoryId: rule.categoryId, source: 'rule', ruleId: rule.id };
       }
-      return { ...fallback };
+      const categoryId =
+        defaultKindFor(tx.amountCents) === 'income' ? incomeDefault : expenseDefault;
+      return { categoryId, source: 'default', ruleId: null };
     };
   }
 
@@ -117,13 +125,14 @@ export class Categorizer {
       const match = this.matcher();
       const rows = this.db
         .prepare(
-          `SELECT id, counterparty, purpose, category_id, category_source, rule_id
+          `SELECT id, counterparty, purpose, amount_cents, category_id, category_source, rule_id
            FROM transactions WHERE category_source NOT IN ('manual', 'transfer')`,
         )
         .all() as {
         id: number;
         counterparty: string;
         purpose: string;
+        amount_cents: number;
         category_id: number | null;
         category_source: CategorySource;
         rule_id: number | null;
@@ -135,7 +144,7 @@ export class Categorizer {
 
       let count = 0;
       for (const row of rows) {
-        const a = match(row);
+        const a = match({ ...row, amountCents: Number(row.amount_cents) });
         if (
           a.categoryId === row.category_id &&
           a.source === row.category_source &&
@@ -153,7 +162,7 @@ export class Categorizer {
    * Erstellt eine neue Regel aus einer Buchung und einer Zielkategorie.
    * Die Regel passt auf den Empfänger (counterparty) mit contains-Match.
    */
-  createRuleFromTransaction(tx: MatchInput, categoryId: number): number {
+  createRuleFromTransaction(tx: RuleInput, categoryId: number): number {
     const { lastInsertRowid } = this.db
       .prepare(
         `INSERT INTO rules (category_id, field, match_type, pattern, priority) VALUES (?, 'counterparty', 'contains', ?, 100)`,

@@ -74,11 +74,11 @@
       <button
         class="btn primary stamp-btn"
         type="button"
-        [class.running]="d.running"
+        [class.running]="clockingOut()"
         (click)="stamp()"
         [disabled]="busy()"
       >
-        ⏱ {{ d.running ? 'GEHEN' : 'KOMMEN' }}
+        ⏱ {{ clockingOut() ? 'GEHEN' : 'KOMMEN' }}
       </button>
       <label class="field">
         Uhrzeit
@@ -90,6 +90,13 @@
         />
       </label>
     </div>
+    @if (d.previousDayOpen; as open) {
+      <p class="alert warn previous-open">
+        Eingestempelt seit {{ fmtDate(open.date) }} {{ open.start }} –
+        <strong>GEHEN</strong> beendet den Stempel nach Mitternacht; die Zeit zählt zum
+        <a [routerLink]="['/day', open.date]">Vortag</a>.
+      </p>
+    }
 
     @if (d.stamps.length) {
       <ul class="stamps">
@@ -97,9 +104,17 @@
           <li>
             <input class="input" type="time" aria-label="Kommen" [value]="s.start" #st />
             –
-            <input class="input" type="time" aria-label="Gehen" [value]="s.end ?? ''" #en />
+            <input
+              class="input"
+              type="time"
+              aria-label="Gehen"
+              [value]="s.end ? endClock(s.end) : ''"
+              #en
+            />
             @if (!s.end) {
               <span class="badge ok">läuft</span>
+            } @else if (nextDay(s.end)) {
+              <span class="badge" title="Ende nach Mitternacht (Folgetag)">+1 Tag</span>
             }
             <button class="btn small" type="button" (click)="saveStamp(s, st.value, en.value)">
               Speichern
@@ -132,6 +147,7 @@
           Hinzufügen
         </button>
       </div>
+      <p class="muted small">Liegt Gehen vor Kommen, endet der Stempel nach Mitternacht.</p>
     </details>
 
     <dl class="totals num">

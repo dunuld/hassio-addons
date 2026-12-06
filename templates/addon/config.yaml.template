@@ -1,3 +1,7 @@
+# Vorlage für die config.yaml eines neuen Add-ons (siehe CONTRIBUTING.md → „Neues Add-on anlegen“).
+# Die Endung .template ist Absicht: Der Supervisor sucht im ganzen Repository nach config.yaml/.yml/.json
+# und würde das Grundgerüst sonst als Add-on im Add-on Store anzeigen. Beim Kopieren in ein eigenes
+# Verzeichnis im Repository-Root in config.yaml umbenennen.
 name: Neues Add-on
 version: '0.1.0'
 slug: new_addon

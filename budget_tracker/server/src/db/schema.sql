@@ -7,10 +7,11 @@ CREATE TABLE categories (
                      CHECK (color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'),
   kind       TEXT    NOT NULL CHECK (kind IN ('expense', 'income', 'transfer')),
   sort       INTEGER NOT NULL DEFAULT 0,
-  -- Fallback-Kategorie "Sonstiges": genau eine, nicht löschbar
+  -- Fallback-Kategorie je Typ ("Sonstiges" für Ausgaben, "Sonstige Einnahmen" für Einnahmen),
+  -- nicht löschbar. Eindeutigkeit je Typ, Lösch-Schutz und Rückfall-Trigger legt
+  -- ensureDefaultCategories() (seed.ts) bei jedem Start an.
   is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1))
 );
-CREATE UNIQUE INDEX categories_single_default ON categories (is_default) WHERE is_default = 1;
 
 CREATE TABLE rules (
   id          INTEGER PRIMARY KEY,
@@ -68,23 +69,3 @@ CREATE TABLE transactions (
 CREATE INDEX transactions_by_statement ON transactions (statement_id);
 CREATE INDEX transactions_by_date ON transactions (booking_date);
 CREATE INDEX transactions_by_category ON transactions (category_id);
-
--- Die Fallback-Kategorie darf nicht gelöscht werden.
-CREATE TRIGGER categories_protect_default
-BEFORE DELETE ON categories
-WHEN OLD.is_default = 1
-BEGIN
-  SELECT RAISE(ABORT, 'Die Standardkategorie kann nicht gelöscht werden');
-END;
-
--- Buchungen einer gelöschten Kategorie fallen auf die Standardkategorie zurück.
-CREATE TRIGGER categories_reassign_on_delete
-BEFORE DELETE ON categories
-WHEN OLD.is_default = 0
-BEGIN
-  UPDATE transactions
-     SET category_id     = (SELECT id FROM categories WHERE is_default = 1),
-         category_source = 'default',
-         rule_id         = NULL
-   WHERE category_id = OLD.id;
-END;

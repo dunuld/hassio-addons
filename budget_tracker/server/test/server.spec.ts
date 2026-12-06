@@ -7,7 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, ipFilter, normalizeIp } from '../src/app.js';
 import { INGRESS_PROXY_IP, loadConfig } from '../src/config.js';
 import { openDatabase, SCHEMA_VERSION, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME, SEED_CATEGORIES } from '../src/db/seed.js';
+import {
+  DEFAULT_CATEGORY_NAME,
+  DEFAULT_INCOME_CATEGORY_NAME,
+  SEED_CATEGORIES,
+} from '../src/db/seed.js';
 import { accountId, insertTransactions } from './helpers.js';
 
 const tempDirs: string[] = [];
@@ -50,8 +54,13 @@ describe('Datenbank', () => {
       .get();
     expect(netflix?.['name']).toBe('Streaming & Abos');
 
-    const defaults = db.prepare('SELECT name FROM categories WHERE is_default = 1').all();
-    expect(defaults).toEqual([{ name: DEFAULT_CATEGORY_NAME }]);
+    const defaults = db
+      .prepare('SELECT name, kind FROM categories WHERE is_default = 1 ORDER BY kind')
+      .all();
+    expect(defaults).toEqual([
+      { name: DEFAULT_CATEGORY_NAME, kind: 'expense' },
+      { name: DEFAULT_INCOME_CATEGORY_NAME, kind: 'income' },
+    ]);
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
     expect(db.prepare('PRAGMA foreign_keys').get()?.['foreign_keys']).toBe(1);
   });
@@ -95,14 +104,18 @@ describe('Datenbank', () => {
 
   it('schützt die Standardkategorie und ordnet Buchungen gelöschter Kategorien ihr zu', () => {
     const db = memoryDb();
-    expect(() => db.prepare('DELETE FROM categories WHERE is_default = 1').run()).toThrow(
-      /Standardkategorie/,
-    );
+    for (const kind of ['expense', 'income']) {
+      expect(() =>
+        db.prepare('DELETE FROM categories WHERE is_default = 1 AND kind = ?').run(kind),
+      ).toThrow(/Standardkategorie/);
+    }
 
     const streamingId = db
       .prepare(`SELECT id FROM categories WHERE name = 'Streaming & Abos'`)
       .get()?.['id'];
-    const defaultId = db.prepare('SELECT id FROM categories WHERE is_default = 1').get()?.['id'];
+    const defaultId = db
+      .prepare("SELECT id FROM categories WHERE is_default = 1 AND kind = 'expense'")
+      .get()?.['id'];
     const ruleId = db
       .prepare('SELECT id FROM rules WHERE category_id = ? LIMIT 1')
       .get(streamingId!)?.['id'];
@@ -132,6 +145,120 @@ describe('Datenbank', () => {
 
     db.prepare('DELETE FROM statements').run();
     expect(Number(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.['n'])).toBe(0);
+  });
+
+  it('erlaubt je Typ nur eine Standardkategorie', () => {
+    const db = memoryDb();
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO categories (name, color, kind, is_default) VALUES ('X', '#000000', 'income', 1)",
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+  });
+
+  it('ordnet Buchungen gelöschter Kategorien nach Vorzeichen der passenden Standardkategorie zu', () => {
+    const db = memoryDb();
+    const bargeld = Number(
+      db.prepare(`SELECT id FROM categories WHERE name = 'Bargeld'`).get()?.['id'],
+    );
+    const [out, inc] = insertTransactions(db, [
+      { date: '2026-10-01', amountCents: -500, categoryId: bargeld, source: 'manual' },
+      { date: '2026-10-02', amountCents: 500, categoryId: bargeld, source: 'manual' },
+    ]);
+    db.prepare('DELETE FROM categories WHERE id = ?').run(bargeld);
+    const nameOf = (id: number) =>
+      db
+        .prepare(
+          'SELECT c.name, t.category_source FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.id = ?',
+        )
+        .get(id);
+    expect(nameOf(out!)).toEqual({ name: DEFAULT_CATEGORY_NAME, category_source: 'default' });
+    expect(nameOf(inc!)).toEqual({
+      name: DEFAULT_INCOME_CATEGORY_NAME,
+      category_source: 'default',
+    });
+  });
+
+  it('ergänzt in einer bestehenden Datenbank (v3, eine Standardkategorie) „Sonstige Einnahmen“', () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    // Stand vor Version 1.5.0 nachbilden: nur „Sonstiges“ als Standard, alter Index und Trigger
+    db.exec(`
+      UPDATE categories SET is_default = 0 WHERE kind = 'income';
+      DELETE FROM categories WHERE name = '${DEFAULT_INCOME_CATEGORY_NAME}';
+      DROP INDEX categories_default_per_kind;
+      CREATE UNIQUE INDEX categories_single_default ON categories (is_default) WHERE is_default = 1;
+      DROP TRIGGER categories_reassign_on_delete;
+      CREATE TRIGGER categories_reassign_on_delete
+      BEFORE DELETE ON categories
+      WHEN OLD.is_default = 0
+      BEGIN
+        UPDATE transactions
+           SET category_id = (SELECT id FROM categories WHERE is_default = 1),
+               category_source = 'default', rule_id = NULL
+         WHERE category_id = OLD.id;
+      END;
+    `);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare('SELECT name, kind FROM categories WHERE is_default = 1 ORDER BY kind').all(),
+    ).toEqual([
+      { name: DEFAULT_CATEGORY_NAME, kind: 'expense' },
+      { name: DEFAULT_INCOME_CATEGORY_NAME, kind: 'income' },
+    ]);
+    const indexes = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'categories'")
+      .all()
+      .map((r) => r['name']);
+    expect(indexes).toContain('categories_default_per_kind');
+    expect(indexes).not.toContain('categories_single_default');
+
+    // Erneutes Öffnen ist idempotent
+    db.close();
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      Number(db.prepare('SELECT COUNT(*) AS n FROM categories WHERE is_default = 1').get()?.['n']),
+    ).toBe(2);
+  });
+
+  it('übernimmt eine vorhandene Einnahmen-Kategorie „Sonstige Einnahmen“ als Standard', () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    const id = db
+      .prepare('SELECT id FROM categories WHERE name = ?')
+      .get(DEFAULT_INCOME_CATEGORY_NAME)?.['id'];
+    db.prepare('UPDATE categories SET is_default = 0 WHERE id = ?').run(id!);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare("SELECT id FROM categories WHERE is_default = 1 AND kind = 'income'").get()?.[
+        'id'
+      ],
+    ).toBe(id);
+  });
+
+  it('legt „Sonstige Einnahmen“ unter freiem Namen an, wenn der Name anderweitig belegt ist', () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    db.exec(`
+      UPDATE categories SET is_default = 0 WHERE kind = 'income';
+      UPDATE categories SET kind = 'expense' WHERE name = '${DEFAULT_INCOME_CATEGORY_NAME}';
+    `);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare("SELECT name FROM categories WHERE is_default = 1 AND kind = 'income'").get(),
+    ).toEqual({ name: `${DEFAULT_INCOME_CATEGORY_NAME} (2)` });
   });
 
   it('verhindert doppelte Auszüge (Konto + Monat, Datei-Hash)', () => {

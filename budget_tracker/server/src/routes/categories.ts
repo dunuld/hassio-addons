@@ -81,6 +81,17 @@ export function categoriesRouter(db: DatabaseSync): Router {
 
     const existing = byId(id);
     if (!existing) throw notFound('Kategorie nicht gefunden');
+    // Je Typ gibt es genau eine Standardkategorie; ihr Typ ist daher fest.
+    if (
+      Number(existing['is_default']) === 1 &&
+      input.kind !== undefined &&
+      input.kind !== existing['kind']
+    ) {
+      throw conflict(
+        'Der Typ einer Standardkategorie kann nicht geändert werden',
+        'DEFAULT_CATEGORY',
+      );
+    }
 
     writeCategory(() =>
       db
@@ -103,7 +114,8 @@ export function categoriesRouter(db: DatabaseSync): Router {
     if (Number(row['is_default']) === 1) {
       throw conflict('Die Standardkategorie kann nicht gelöscht werden', 'DEFAULT_CATEGORY');
     }
-    // Der DB-Trigger setzt die Buchungen auf die Standardkategorie zurück.
+    // Der DB-Trigger setzt die Buchungen je nach Vorzeichen auf „Sonstiges“ bzw.
+    // „Sonstige Einnahmen“ zurück.
     db.prepare('DELETE FROM categories WHERE id = ?').run(id);
     res.status(204).end();
   });

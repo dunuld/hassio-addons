@@ -87,7 +87,12 @@ und bei **Regeln neu anwenden**.
 
 ### Einstellungen
 
-- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ) oder bestehende löschen.
+- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ) oder bestehende löschen. Buchungen
+  ohne passende Regel landen in einer der beiden Standardkategorien: Abbuchungen in „Sonstiges“,
+  Gutschriften in „Sonstige Einnahmen“. Beide sind mit „Standard“ markiert und können nicht
+  gelöscht werden; Buchungen einer gelöschten Kategorie fallen ebenso je nach Vorzeichen auf eine
+  der beiden zurück. Erstattungen, die per Regel einer Ausgabenkategorie zugeordnet sind, mindern
+  deren Ausgaben.
 - **Regeln**: Kategorisierungsregeln verwalten (Feld, Match-Typ, Muster, Priorität).
   **Regeln neu anwenden** aktualisiert alle nicht manuell zugeordneten Buchungen.
 - **Konten**: Name und Farbe ändern, Saldo des jüngsten Auszugs sehen und festlegen, ob ein Konto

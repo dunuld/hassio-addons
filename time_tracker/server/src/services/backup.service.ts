@@ -10,7 +10,7 @@ import {
   type UserExport,
   type UserSettings,
 } from '../../../shared/api-types.js';
-import { clockToMinutes } from '../../../shared/time-calc.js';
+import { clockToMinutes, DAY_MINUTES } from '../../../shared/time-calc.js';
 import { SCHEMA_VERSION, transaction, type Database } from '../db/database.js';
 import type { HolidayCalendar } from '../holidays.js';
 import { badRequest, HttpError } from '../http-error.js';
@@ -161,10 +161,15 @@ export class BackupService {
         const stamp = {
           date: v.date(s['date']),
           start: v.clock(s['start'], 'Kommen'),
-          end: s['end'] === null ? null : v.clock(s['end'], 'Gehen'),
+          // Enden nach Mitternacht als 24:00–47:59 (wie beim Erfassen, siehe routes/days.ts)
+          end: s['end'] === null ? null : v.stampEnd(s['end'], 'Gehen'),
         };
-        if (stamp.end !== null && clockToMinutes(stamp.end) <= clockToMinutes(stamp.start))
-          throw badRequest('Gehen muss nach Kommen liegen');
+        if (stamp.end !== null) {
+          const minutes = clockToMinutes(stamp.end) - clockToMinutes(stamp.start);
+          if (minutes <= 0) throw badRequest('Gehen muss nach Kommen liegen');
+          if (minutes >= DAY_MINUTES)
+            throw badRequest('Gehen muss weniger als 24 Stunden nach Kommen liegen');
+        }
         return stamp;
       }),
     );

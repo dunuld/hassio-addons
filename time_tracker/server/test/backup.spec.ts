@@ -153,6 +153,18 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     expect(bob.body.code).toBe('SETUP_REQUIRED');
   });
 
+  it('sichert Stempel über Mitternacht und stellt sie wieder her', async () => {
+    await seedAlice();
+    await as('alice')
+      .post('/api/days/2026-11-09/stamps', { start: '22:00', end: '25:30' })
+      .expect(201);
+    const data = await exportOf('alice');
+    expect(data.stamps).toContainEqual({ date: '2026-11-09', start: '22:00', end: '25:30' });
+
+    await as('bob').post('/api/me/import', data).expect(200);
+    expect(comparable(await exportOf('bob'))).toEqual(comparable(data));
+  });
+
   it('stellt eine Sicherung bei einem neuen Benutzer vollständig wieder her', async () => {
     await seedAlice();
     const data = await exportOf('alice');
@@ -217,6 +229,14 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     await fail(
       { ...data, stamps: [{ date: '2026-11-10', start: '10:00', end: '09:00' }] },
       'Stempel 1: Gehen muss nach Kommen liegen',
+    );
+    await fail(
+      { ...data, stamps: [{ date: '2026-11-10', start: '08:00', end: '32:00' }] },
+      'Stempel 1: Gehen muss weniger als 24 Stunden nach Kommen liegen',
+    );
+    await fail(
+      { ...data, stamps: [{ date: '2026-11-10', start: '08:00', end: '48:00' }] },
+      /^Stempel 1: Gehen ungültig/,
     );
     await fail({ ...data, projects: [{ name: '', active: true, packages: [] }] }, /^Projekt 1: /);
     const pkg = data.projects[0]!.packages[0]!;

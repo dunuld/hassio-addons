@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 export type Database = DatabaseSync;
 export type Row = Record<string, unknown>;
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
@@ -130,6 +130,19 @@ const MIGRATION_5 = `
   ALTER TABLE securities ADD COLUMN dividends_fetched_at TEXT;
 `;
 
+/**
+ * v6: manuell eingetragener Einstandskurs (EUR je Stück) für die Bestände des Startpunkts eines
+ * Depots, z. B. aus der ING-App – Depotauszüge enthalten keine Einstandskurse.
+ */
+const MIGRATION_6 = `
+  CREATE TABLE cost_prices (
+    depot_id INTEGER NOT NULL REFERENCES depots (id) ON DELETE CASCADE,
+    isin     TEXT NOT NULL REFERENCES securities (isin),
+    price    REAL NOT NULL,
+    PRIMARY KEY (depot_id, isin)
+  );
+`;
+
 /** Öffnet (oder erstellt) die Datenbank und wendet das Schema an. `:memory:` für Tests. */
 export function openDatabase(file: string): Database {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
@@ -165,7 +178,8 @@ function migrate(db: Database): void {
       if (version < 3) db.exec(MIGRATION_3);
       if (version < 4) db.exec(MIGRATION_4);
       if (version < 5) db.exec(MIGRATION_5);
-      // Künftige Migrationen: if (version < 5) { ... }
+      if (version < 6) db.exec(MIGRATION_6);
+      // Künftige Migrationen: if (version < 7) { ... }
       const broken = db.prepare('PRAGMA foreign_key_check').all();
       if (broken.length > 0) {
         throw new Error(`Migration fehlgeschlagen: ${broken.length} verwaiste Verweise.`);
