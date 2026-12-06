@@ -6,6 +6,7 @@ import type {
   DayType,
   IsoDate,
   Location,
+  OpenStamp,
   Schedule,
   SummaryResponse,
   TimeStamp,
@@ -21,6 +22,7 @@ import {
   localIsoDate,
   minutesToQuarters,
   scheduleFor,
+  stampEndFor,
   targetMinutes,
   weekdayOf,
 } from '../../../shared/time-calc.js';
@@ -92,6 +94,33 @@ export class TimeService {
     return localIsoDate(this.now());
   }
 
+  /** Aktuelle Uhrzeit `HH:MM` */
+  nowClock(): string {
+    return localClockTime(this.now());
+  }
+
+  /**
+   * Ende für die Live-Berechnung eines offenen Stempels: heute die aktuelle Uhrzeit, gestern die
+   * aktuelle Uhrzeit nach Mitternacht (z. B. `25:15`), solange keine 24 h vergangen sind.
+   */
+  private openEnd(date: IsoDate, stamps: readonly TimeStamp[]): string | null {
+    const today = this.today();
+    const nowClock = this.nowClock();
+    if (date === today) return nowClock;
+    const open = stamps.find((s) => s.end === null);
+    if (date === addDays(today, -1) && open && nowClock < open.start)
+      return stampEndFor(open.start, nowClock);
+    return null;
+  }
+
+  /** Offener Stempel des Benutzers an einem bestimmten Tag */
+  openStampOn(userId: string, date: IsoDate): OpenStamp | null {
+    const row = this.db
+      .prepare('SELECT * FROM time_stamp WHERE user_id = ? AND date = ? AND end_time IS NULL')
+      .get(userId, date);
+    return row ? { date, start: String(row['start_time']) } : null;
+  }
+
   findUser(id: string): User | null {
     const row = this.db.prepare('SELECT * FROM app_user WHERE id = ?').get(id);
     return row ? toUser(row) : null;
@@ -130,7 +159,6 @@ export class TimeService {
     );
 
     const today = this.today();
-    const nowClock = localClockTime(this.now());
 
     return dateRange(from, to).map((date): DaySummary => {
       const day = days.get(date);
@@ -143,7 +171,7 @@ export class TimeService {
       const untracked = schedule === null;
       const calc = calculateDay(dayStamps, {
         autoBreak: user.autoBreak,
-        openEnd: date === today ? nowClock : null,
+        openEnd: this.openEnd(date, dayStamps),
       });
       const target = schedule ? targetMinutes(dayType, baseTargetMinutes(schedule, weekday)) : 0;
       const counted = !untracked && date <= today;
@@ -176,7 +204,12 @@ export class TimeService {
       .prepare(`${BOOKING_SELECT} WHERE b.user_id = ? AND b.date = ? ORDER BY p.name, wp.name`)
       .all(user.id, date)
       .map(toBooking);
-    return { ...summary, stamps, bookings };
+    return {
+      ...summary,
+      stamps,
+      bookings,
+      previousDayOpen: this.openStampOn(user.id, addDays(date, -1)),
+    };
   }
 
   summary(user: User, from: IsoDate, to: IsoDate): SummaryResponse {

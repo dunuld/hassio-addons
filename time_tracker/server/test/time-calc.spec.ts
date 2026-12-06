@@ -8,8 +8,11 @@ import {
   endOfMonth,
   formatDuration,
   formatQuarters,
+  formatStampEnd,
   isClockTime,
   isIsoDate,
+  isNextDayEnd,
+  isStampEnd,
   localClockTime,
   localIsoDate,
   minutesToClock,
@@ -18,6 +21,8 @@ import {
   scheduleFor,
   startOfMonth,
   startOfWeek,
+  stampEndClock,
+  stampEndFor,
   targetMinutes,
   weekdayOf,
 } from '../../shared/time-calc.js';
@@ -33,6 +38,22 @@ describe('Formatierung und Parsing', () => {
     expect(isIsoDate('2026-02-30')).toBe(false);
     expect(isIsoDate('2026-13-01')).toBe(false);
     expect(isIsoDate(20260101)).toBe(false);
+  });
+
+  it('versteht Stempel-Enden nach Mitternacht', () => {
+    expect(['00:00', '23:59', '24:00', '47:59'].map(isStampEnd)).toEqual([true, true, true, true]);
+    expect(['48:00', '8:00', '24:60', 2400].map(isStampEnd)).toEqual([false, false, false, false]);
+    expect(clockToMinutes('24:30')).toBe(1470);
+    expect(isNextDayEnd('23:59')).toBe(false);
+    expect(isNextDayEnd('24:00')).toBe(true);
+    expect(stampEndFor('22:00', '00:30')).toBe('24:30');
+    expect(stampEndFor('08:00', '07:59')).toBe('31:59');
+    expect(stampEndFor('08:00', '08:00')).toBe('08:00');
+    expect(stampEndFor('08:00', '16:00')).toBe('16:00');
+    expect(stampEndClock('24:30')).toBe('00:30');
+    expect(stampEndClock('16:00')).toBe('16:00');
+    expect(formatStampEnd('25:05')).toBe('01:05 (+1)');
+    expect(formatStampEnd('16:00')).toBe('16:00');
   });
 
   it('rechnet Uhrzeiten und Dauern um', () => {
@@ -130,6 +151,35 @@ describe('calculateDay – Pausen nach ArbZG', () => {
     const past = calculateDay(stamps, auto);
     expect(past.netMinutes).toBe(0);
     expect(past.warnings).toEqual(['MISSING_END']);
+  });
+
+  it('rechnet über Mitternacht zum Tag des Kommens', () => {
+    expect(calculateDay([{ start: '22:00', end: '30:30' }], auto)).toMatchObject({
+      grossMinutes: 510,
+      breakDeductedMinutes: 30,
+      netMinutes: 480,
+      warnings: [],
+    });
+    // Pause über die Tagesgrenze hinweg
+    const split = calculateDay(
+      [
+        { start: '24:00', end: '27:30' },
+        { start: '20:00', end: '23:30' },
+      ],
+      auto,
+    );
+    expect(split).toMatchObject({
+      breakTakenMinutes: 30,
+      breakDeductedMinutes: 0,
+      netMinutes: 420,
+    });
+    // 10-Stunden-Grenze über Mitternacht
+    const long = calculateDay([{ start: '16:00', end: '28:30' }], auto);
+    expect(long).toMatchObject({ netMinutes: 705, warnings: ['OVER_10H'] });
+    // laufender Stempel von gestern, „jetzt“ 01:30
+    expect(
+      calculateDay([{ start: '22:00', end: null }], { ...auto, openEnd: '25:30' }),
+    ).toMatchObject({ netMinutes: 210, warnings: [] });
   });
 
   it('liefert die Pausenstufen', () => {
