@@ -74,7 +74,8 @@ select:focus,
   font-size: 0.9rem;
   cursor: pointer;
 }
-.btn-export:hover:not(:disabled) {
+.btn-export:hover:not(:disabled),
+.btn-rule:hover {
   background: var(--bt-hover-btn);
 }
 .btn-export:disabled {
@@ -82,12 +83,45 @@ select:focus,
   cursor: default;
 }
 
-.error {
+.error,
+.notice {
   background: var(--bt-error-bg);
   color: var(--bt-error-text);
   padding: 0.8rem;
   border-radius: 8px;
   margin-bottom: 1rem;
+}
+
+.notice {
+  background: var(--bt-success-bg);
+  color: var(--bt-success-text);
+}
+
+.btn-rule {
+  height: 32px;
+  margin-left: 0.35rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--bt-border);
+  border-radius: 6px;
+  background: var(--bt-surface);
+  color: var(--bt-text-secondary);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.rule-tx {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  color: var(--bt-text-secondary);
+}
+.apply-now {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--bt-text-secondary);
 }
 
 .loading,
@@ -155,7 +189,8 @@ tbody tr:hover {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.amount.positive {
+.amount.positive,
+.rule-tx .positive {
   color: var(--bt-success-text);
 }
 
@@ -284,6 +319,6 @@ td select {
   }
 
   .tx-table td select {
-    max-width: 160px;
+    max-width: 140px;
   }
 }

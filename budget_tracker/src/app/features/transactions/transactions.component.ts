@@ -8,12 +8,24 @@ import { ApiService } from '../../core/api.service';
 import { downloadBlob } from '../../core/download';
 import { formatEuro, formatMonthYear } from '../../core/format';
 import { SettingsService } from '../../core/settings.service';
+import { suggestPurposePattern } from '../../core/rule-format';
 import AccountSelectComponent from '../../shared/account-select.component';
-import type { Category, Transaction, TransactionQuery } from '../../../../shared/api-types';
+import RuleEditorComponent, {
+  EMPTY_RULE_DRAFT,
+  type RuleDraft,
+  type RuleSuggestion,
+} from '../../shared/rule-editor.component';
+import type {
+  Category,
+  Rule,
+  RuleInput,
+  Transaction,
+  TransactionQuery,
+} from '../../../../shared/api-types';
 
 @Component({
   selector: 'app-transactions',
-  imports: [DatePipe, AccountSelectComponent],
+  imports: [DatePipe, AccountSelectComponent, RuleEditorComponent],
   templateUrl: './transactions.component.html',
   styleUrl: './transactions.component.css',
 })
@@ -32,6 +44,17 @@ export default class TransactionsComponent {
   loading = signal(false);
   exporting = signal(false);
   error = signal<string | null>(null);
+  /** Rückmeldung nach „Regel aus Buchung anlegen“ */
+  notice = signal<string | null>(null);
+
+  // Regel aus Buchung anlegen
+  /** Buchung, aus der gerade eine Regel angelegt wird; `null` = Dialog geschlossen */
+  ruleTx = signal<Transaction | null>(null);
+  ruleDraft = signal<RuleDraft>({ ...EMPTY_RULE_DRAFT });
+  ruleSuggestions = signal<RuleSuggestion[]>([]);
+  rules = signal<Rule[]>([]);
+  ruleBusy = signal(false);
+  applyRuleNow = signal(true);
 
   year = signal(this.linked.month ? this.linked.month.year : this.initial.year);
   month = signal(this.linked.month ? this.linked.month.month : this.initial.month);
@@ -110,6 +133,57 @@ export default class TransactionsComponent {
     }
   }
 
+  /** Öffnet den Dialog „Regel aus Buchung anlegen“ mit Vorschlägen aus Empfänger und Zweck. */
+  openRuleEditor(tx: Transaction) {
+    const suggestions = ruleSuggestionsFor(tx);
+    const first = suggestions[0];
+    this.notice.set(null);
+    this.ruleSuggestions.set(suggestions);
+    this.ruleDraft.set({
+      ...EMPTY_RULE_DRAFT,
+      categoryId: tx.categoryId,
+      field: first?.field ?? 'counterparty',
+      pattern: first?.pattern ?? '',
+    });
+    this.ruleTx.set(tx);
+    // Regelliste für die Namen verdeckender Regeln in der Vorschau
+    this.api.listRules().subscribe({
+      next: (rules) => this.rules.set(rules),
+      error: () => this.rules.set([]),
+    });
+  }
+
+  closeRuleEditor() {
+    this.ruleTx.set(null);
+  }
+
+  /**
+   * Ordnet die Buchung der Kategorie der Regel zu, legt die Regel an und wendet die Regeln auf
+   * Wunsch gleich auf alle Buchungen an.
+   */
+  async createRuleFromTransaction(tx: Transaction, input: RuleInput) {
+    const { categoryId, ...rule } = input;
+    this.ruleBusy.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(
+        this.api.patchTransaction(tx.id, { categoryId, createRule: true, rule }),
+      );
+      let message = 'Regel angelegt.';
+      if (this.applyRuleNow()) {
+        const { updated } = await firstValueFrom(this.api.reapplyRules());
+        message += ` ${updated} ${updated === 1 ? 'Buchung' : 'Buchungen'} neu zugeordnet.`;
+      }
+      this.ruleTx.set(null);
+      this.notice.set(message);
+      await this.load();
+    } catch (err: unknown) {
+      this.error.set(apiErrorMessage(err, 'Regel konnte nicht angelegt werden'));
+    } finally {
+      this.ruleBusy.set(false);
+    }
+  }
+
   onFilterCategoryChange(event: Event) {
     const val = (event.target as HTMLSelectElement).value;
     this.categoryId.set(val ? Number(val) : null);
@@ -142,6 +216,22 @@ export default class TransactionsComponent {
   }
 
   formatEuro = formatEuro;
+}
+
+/** Muster-Vorschläge für eine Regel aus einer Buchung: Empfänger und Verwendungszweck. */
+export function ruleSuggestionsFor(tx: Pick<Transaction, 'counterparty' | 'purpose'>) {
+  const suggestions: RuleSuggestion[] = [];
+  const counterparty = tx.counterparty.trim();
+  if (counterparty) {
+    suggestions.push({
+      label: 'Empfänger',
+      field: 'counterparty',
+      pattern: counterparty.toUpperCase(),
+    });
+  }
+  const purpose = suggestPurposePattern(tx.purpose);
+  if (purpose) suggestions.push({ label: 'Verwendungszweck', field: 'purpose', pattern: purpose });
+  return suggestions;
 }
 
 /** Liest Monat und Kategorie aus den Query-Parametern; ungültige Werte werden ignoriert. */

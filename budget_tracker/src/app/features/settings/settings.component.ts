@@ -5,7 +5,13 @@ import { AccountService } from '../../core/account.service.js';
 import { apiErrorMessage } from '../../core/api-error.js';
 import { ApiService } from '../../core/api.service.js';
 import { downloadBlob } from '../../core/download.js';
+import { conditionsLabel, fieldLabel } from '../../core/rule-format.js';
 import { SettingsService } from '../../core/settings.service.js';
+import RuleEditorComponent, {
+  EMPTY_RULE_DRAFT,
+  ruleLabel,
+  type RuleDraft,
+} from '../../shared/rule-editor.component.js';
 import {
   formatDate as fmtDate,
   formatEuro as fmtEuro,
@@ -22,14 +28,15 @@ import type {
   InitialMonth,
   Rule,
   RuleInput,
+  RuleStats,
   Statement,
 } from '../../../../shared/api-types';
-import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/api-types';
+import type { CategoryKind, RuleField } from '../../../../shared/api-types';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RuleEditorComponent],
   template: `
     <h2>Einstellungen</h2>
 
@@ -41,7 +48,7 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       >
         Kategorien
       </button>
-      <button class="tab" [class.active]="activeTab() === 'rules'" (click)="activeTab.set('rules')">
+      <button class="tab" [class.active]="activeTab() === 'rules'" (click)="openRules()">
         Regeln
       </button>
       <button
@@ -127,27 +134,21 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
           <span class="success-msg">{{ reapplyMsg() }}</span>
         }
 
-        <div class="form-row">
-          <select #ruleCat [(ngModel)]="newRuleCat" class="input">
-            <option disabled value="">Kategorie wählen</option>
-            @for (cat of categories(); track cat.id) {
-              <option [value]="cat.id">{{ cat.name }}</option>
-            }
-          </select>
-          <select #ruleField [(ngModel)]="newRuleField" class="input">
-            <option value="counterparty">Empfänger</option>
-            <option value="purpose">Verwendungszweck</option>
-            <option value="any">Beides</option>
-          </select>
-          <select #ruleMatch [(ngModel)]="newRuleMatch" class="input">
-            <option value="contains">Enthält</option>
-            <option value="regex">Regex</option>
-          </select>
-          <input #rulePattern placeholder="Muster" [(ngModel)]="newRulePattern" class="input" />
-          <button class="btn-primary" (click)="addRule(ruleCat, ruleField, ruleMatch, rulePattern)">
-            Hinzufügen
-          </button>
-        </div>
+        <section class="bt-card section-card">
+          <h3>{{ editingRule() ? 'Regel bearbeiten' : 'Neue Regel' }}</h3>
+          <app-rule-editor
+            [categories]="categories()"
+            [rules]="rules()"
+            [draft]="ruleDraft()"
+            [ruleId]="editingRule()?.id ?? null"
+            [submitLabel]="editingRule() ? 'Speichern' : 'Hinzufügen'"
+            [cancelable]="editingRule() !== null"
+            [autoPreview]="editingRule() !== null"
+            [busy]="ruleBusy()"
+            (save)="saveRule($event)"
+            (cancelled)="cancelEditRule()"
+          />
+        </section>
 
         @if (rules().length > 0) {
           <div class="bt-card table-scroll">
@@ -158,21 +159,39 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
                   <th>Feld</th>
                   <th>Typ</th>
                   <th>Muster</th>
+                  <th>Bedingungen</th>
                   <th>Priorität</th>
+                  @if (ruleStats()) {
+                    <th class="text-right" title="Buchungen, bei denen die Regel greift">
+                      Buchungen
+                    </th>
+                  }
                   <th>Aktionen</th>
                 </tr>
               </thead>
               <tbody>
                 @for (rule of rules(); track rule.id) {
-                  <tr>
+                  <tr [class.editing]="editingRule()?.id === rule.id">
                     <td>{{ categoryName(rule.categoryId) }}</td>
                     <td>{{ fieldLabel(rule.field) }}</td>
                     <td>{{ rule.matchType }}</td>
                     <td>
                       <code>{{ rule.pattern }}</code>
+                      @if (ruleHint(rule); as hint) {
+                        <span class="badge badge-warning" [title]="hint.title">{{
+                          hint.label
+                        }}</span>
+                      }
                     </td>
+                    <td>{{ conditionsLabel(rule) || '—' }}</td>
                     <td>{{ rule.priority }}</td>
-                    <td>
+                    @if (ruleStats(); as stats) {
+                      <td class="text-right" [title]="statsTitle(stats.get(rule.id))">
+                        {{ stats.get(rule.id)?.effectiveCount ?? '—' }}
+                      </td>
+                    }
+                    <td class="actions">
+                      <button class="btn-small" (click)="editRule(rule)">Bearbeiten</button>
                       <button class="btn-danger" (click)="deleteRule(rule.id)">Löschen</button>
                     </td>
                   </tr>
@@ -475,6 +494,29 @@ import type { CategoryKind, RuleField, RuleMatchType } from '../../../../shared/
       opacity: 0.5;
       cursor: default;
     }
+    .btn-small {
+      background: var(--bt-bg-tertiary);
+      color: var(--bt-text);
+      border: none;
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .actions {
+      white-space: nowrap;
+    }
+    .actions button + button {
+      margin-left: 0.35rem;
+    }
+    tr.editing td {
+      background: var(--bt-active);
+    }
+    .badge-warning {
+      background: var(--bt-warning-bg);
+      color: var(--bt-warning-text);
+      cursor: help;
+    }
     .btn-danger {
       background: #f44336;
       color: white;
@@ -641,10 +683,12 @@ export default class SettingsComponent {
 
   // Rules
   readonly rules = signal<Rule[]>([]);
-  newRuleCat = '';
-  newRuleField: RuleField = 'any';
-  newRuleMatch: RuleMatchType = 'contains';
-  newRulePattern = '';
+  /** Ausgangswerte des Regelformulars; ein neues Objekt setzt das Formular zurück */
+  readonly ruleDraft = signal<RuleDraft>({ ...EMPTY_RULE_DRAFT });
+  readonly editingRule = signal<Rule | null>(null);
+  readonly ruleBusy = signal(false);
+  /** Wirkung je Regel; `null`, solange der Tab „Regeln“ nicht geöffnet wurde */
+  readonly ruleStats = signal<Map<number, RuleStats> | null>(null);
 
   // Statements
   readonly statements = signal<Statement[]>([]);
@@ -722,7 +766,10 @@ export default class SettingsComponent {
 
   loadRules() {
     this.api.listRules().subscribe({
-      next: (data) => this.rules.set(data),
+      next: (data) => {
+        this.rules.set(data);
+        this.refreshRuleStats();
+      },
       error: () => this.errorMsg.set('Regeln konnten nicht geladen werden'),
     });
   }
@@ -780,39 +827,93 @@ export default class SettingsComponent {
     });
   }
 
-  addRule(
-    catSelect: HTMLSelectElement,
-    fieldSelect: HTMLSelectElement,
-    matchSelect: HTMLSelectElement,
-    patternInput: HTMLInputElement,
-  ) {
-    const categoryId = Number(catSelect.value);
-    const pattern = patternInput.value.trim();
-    if (!categoryId || !pattern) return;
-    const input: RuleInput = {
-      categoryId,
-      field: fieldSelect.value as RuleField,
-      matchType: matchSelect.value as RuleMatchType,
-      pattern,
-    };
-    this.api.createRule(input).subscribe({
-      next: (rule) => {
-        this.rules.update((rules) => [...rules, rule]);
-        patternInput.value = '';
-      },
-      error: (err: HttpErrorResponse) =>
-        this.errorMsg.set(err.error?.error ?? 'Fehler beim Erstellen'),
+  openRules() {
+    this.activeTab.set('rules');
+    this.loadRuleStats();
+  }
+
+  loadRuleStats() {
+    this.api.ruleAnalysis().subscribe({
+      next: (stats) => this.ruleStats.set(new Map(stats.map((s) => [s.ruleId, s]))),
+      error: () => this.errorMsg.set('Auswertung der Regeln konnte nicht geladen werden'),
     });
+  }
+
+  /** Auswertung nach Änderungen aktualisieren – nur, wenn sie schon angezeigt wird. */
+  private refreshRuleStats() {
+    if (this.ruleStats()) this.loadRuleStats();
+  }
+
+  saveRule(input: RuleInput) {
+    const editing = this.editingRule();
+    const request = editing ? this.api.updateRule(editing.id, input) : this.api.createRule(input);
+    this.ruleBusy.set(true);
+    this.errorMsg.set('');
+    request.subscribe({
+      next: (saved) => {
+        this.rules.update((rules) => sortRules([...rules.filter((r) => r.id !== saved.id), saved]));
+        this.editingRule.set(null);
+        // Kategorie für die nächste Regel beibehalten
+        this.ruleDraft.set({ ...EMPTY_RULE_DRAFT, categoryId: input.categoryId });
+        this.ruleBusy.set(false);
+        this.refreshRuleStats();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.errorMsg.set(err.error?.error ?? 'Fehler beim Speichern');
+        this.ruleBusy.set(false);
+      },
+    });
+  }
+
+  editRule(rule: Rule) {
+    this.editingRule.set(rule);
+    this.ruleDraft.set({ ...rule });
+  }
+
+  cancelEditRule() {
+    this.editingRule.set(null);
+    this.ruleDraft.set({ ...EMPTY_RULE_DRAFT });
   }
 
   deleteRule(id: number) {
     this.api.deleteRule(id).subscribe({
       next: () => {
         this.rules.update((rules) => rules.filter((r) => r.id !== id));
+        if (this.editingRule()?.id === id) this.cancelEditRule();
+        this.refreshRuleStats();
       },
       error: (err: HttpErrorResponse) =>
         this.errorMsg.set(err.error?.error ?? 'Fehler beim Löschen'),
     });
+  }
+
+  /** Hinweis auf Regeln, die nie greifen (verdeckt durch Regeln mit höherer Priorität). */
+  ruleHint(rule: Rule): { label: string; title: string } | null {
+    const stats = this.ruleStats()?.get(rule.id);
+    if (!stats) return null;
+    const label = (id: number) => ruleLabel(id, this.rules(), this.categories());
+    if (stats.coveredBy !== null) {
+      return {
+        label: 'Greift nie',
+        title:
+          `Verdeckt durch ${label(stats.coveredBy)}: Sie wird vorher geprüft und trifft jede ` +
+          'Buchung dieser Regel. Kleinere Priorität wählen oder die andere Regel einschränken.',
+      };
+    }
+    if (stats.matchCount > 0 && stats.effectiveCount === 0) {
+      return {
+        label: 'Greift nicht',
+        title:
+          `Alle ${stats.matchCount} passenden Buchungen ordnen Regeln mit höherer Priorität zu: ` +
+          `${stats.shadowedBy.map(label).join(', ')}.`,
+      };
+    }
+    return null;
+  }
+
+  statsTitle(stats: RuleStats | undefined): string {
+    if (!stats) return '';
+    return `Trifft ${stats.matchCount} Buchungen, greift bei ${stats.effectiveCount}`;
   }
 
   reapplyRules() {
@@ -822,6 +923,7 @@ export default class SettingsComponent {
       next: (result) => {
         this.reapplyMsg.set(`${result.updated} Buchungen aktualisiert`);
         this.reapplying.set(false);
+        this.refreshRuleStats();
       },
       error: () => {
         this.errorMsg.set('Regeln konnten nicht angewendet werden');
@@ -969,15 +1071,10 @@ export default class SettingsComponent {
   }
 
   fieldLabel(field: RuleField): string {
-    switch (field) {
-      case 'counterparty':
-        return 'Empfänger';
-      case 'purpose':
-        return 'Verwendungszweck';
-      case 'any':
-        return 'Beides';
-    }
+    return fieldLabel(field);
   }
+
+  conditionsLabel = conditionsLabel;
 
   monthYearLabel(year: number, month: number): string {
     const months = [
@@ -1010,6 +1107,11 @@ export default class SettingsComponent {
   formatDate(iso: string): string {
     return fmtDate(iso);
   }
+}
+
+/** Regeln in Prüfreihenfolge (Priorität, dann ID) wie vom Server geliefert. */
+function sortRules(rules: Rule[]): Rule[] {
+  return rules.sort((a, b) => a.priority - b.priority || a.id - b.id);
 }
 
 /** Heutiges Datum (lokal) als `yyyy-mm-dd` für Dateinamen. */

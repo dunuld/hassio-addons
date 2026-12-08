@@ -66,6 +66,29 @@ describe('ApiService', () => {
       { priority: 5 },
     ],
     ['deleteRule', () => api.deleteRule(7), 'DELETE', 'api/rules/7'],
+    [
+      'previewRule',
+      () =>
+        api.previewRule({
+          ruleId: 7,
+          categoryId: 1,
+          field: 'any',
+          matchType: 'contains',
+          pattern: 'X',
+          direction: 'out',
+        }),
+      'POST',
+      'api/rules/preview',
+      {
+        ruleId: 7,
+        categoryId: 1,
+        field: 'any',
+        matchType: 'contains',
+        pattern: 'X',
+        direction: 'out',
+      },
+    ],
+    ['ruleAnalysis', () => api.ruleAnalysis(), 'GET', 'api/rules/analysis'],
     ['reapplyRules', () => api.reapplyRules(), 'POST', 'api/rules/reapply', {}],
     ['exportBackup', () => api.exportBackup(), 'GET', 'api/backup'],
     [

@@ -32,8 +32,21 @@ export interface CategoryInput {
 /** `any` = Empfänger oder Verwendungszweck */
 export type RuleField = 'counterparty' | 'purpose' | 'any';
 export type RuleMatchType = 'contains' | 'regex';
+/** `in` = nur Gutschriften (Betrag > 0), `out` = nur Abbuchungen (Betrag < 0), `any` = beide */
+export type RuleDirection = 'any' | 'in' | 'out';
 
-export interface Rule {
+/**
+ * Bedingungen einer Regel zusätzlich zum Textmuster. Der Betragsbereich bezieht sich auf den
+ * Betrag **ohne Vorzeichen** (Integer-Cent, Grenzen einschließlich); ob Gutschrift oder Abbuchung,
+ * legt `direction` fest. `null` = keine Grenze.
+ */
+export interface RuleConditions {
+  direction: RuleDirection;
+  minCents: number | null;
+  maxCents: number | null;
+}
+
+export interface Rule extends RuleConditions {
   id: number;
   categoryId: number;
   field: RuleField;
@@ -44,12 +57,50 @@ export interface Rule {
   priority: number;
 }
 
-export interface RuleInput {
+export interface RuleInput extends Partial<RuleConditions> {
   categoryId: number;
   field: RuleField;
   matchType: RuleMatchType;
   pattern: string;
   priority?: number;
+}
+
+/**
+ * `POST api/rules/preview`: Regel probeweise auf alle importierten Buchungen anwenden.
+ * Mit `ruleId` wird die bestehende Regel durch den Entwurf ersetzt gedacht (Bearbeiten).
+ */
+export interface RulePreviewRequest extends RuleInput {
+  ruleId?: number;
+}
+
+export interface RulePreview {
+  /** Buchungen, auf die Muster und Bedingungen passen (unabhängig von anderen Regeln) */
+  matchCount: number;
+  /** davon mit einer anderen Kategorie als der Zielkategorie */
+  otherCategoryCount: number;
+  /** davon manuell zugeordnet oder als Umbuchung erkannt – ändern sich durch Regeln nie */
+  fixedCount: number;
+  /** davon von einer Regel mit höherer Priorität abgefangen – hier greift die Regel nicht */
+  shadowedCount: number;
+  /** Regeln mit höherer Priorität, die Treffer abfangen (IDs, nach Priorität) */
+  shadowedBy: number[];
+  /** Regel mit höherer Priorität, die diese Regel immer verdeckt (unabhängig von den Buchungen) */
+  coveredBy: number | null;
+  /** Treffer, neueste zuerst; höchstens 100 (Anzahl aller Treffer: `matchCount`) */
+  transactions: Transaction[];
+}
+
+/** `GET api/rules/analysis`: Wirkung jeder Regel auf die vorhandenen Buchungen. */
+export interface RuleStats {
+  ruleId: number;
+  /** Buchungen, auf die Muster und Bedingungen passen */
+  matchCount: number;
+  /** davon Buchungen, bei denen die Regel als erste passende Regel greift */
+  effectiveCount: number;
+  /** Regeln mit höherer Priorität, die Treffer dieser Regel abfangen (IDs, nach Priorität) */
+  shadowedBy: number[];
+  /** Regel mit höherer Priorität, die diese Regel immer verdeckt – sie kann nie greifen */
+  coveredBy: number | null;
 }
 
 export interface Account {
@@ -124,8 +175,13 @@ export interface TransactionQuery {
 
 export interface TransactionPatch {
   categoryId: number;
-  /** Legt zusätzlich eine Regel für den Empfänger dieser Buchung an */
+  /** Legt zusätzlich eine Regel an (ohne `rule`: Empfänger dieser Buchung, „enthält“) */
   createRule?: boolean;
+  /**
+   * Einstellungen der neuen Regel, z. B. Muster aus dem Verwendungszweck (`field: 'purpose'`)
+   * oder Bedingungen. Ohne `pattern` wird der Text des Feldes der Buchung verwendet.
+   */
+  rule?: Partial<Omit<RuleInput, 'categoryId'>>;
 }
 
 export interface TransactionPatchResult {
@@ -167,13 +223,15 @@ export interface BackupCategory {
   isDefault: boolean;
 }
 
-export interface BackupRule {
+export interface BackupRule extends Partial<RuleConditions> {
   /** Name der Kategorie */
   category: string;
   field: RuleField;
   matchType: RuleMatchType;
   pattern: string;
   priority: number;
+  // Bedingungen (seit 1.6.0) sind optional: ältere Sicherungen ohne diese Felder gelten für
+  // beide Richtungen und jeden Betrag.
 }
 
 export interface BackupAccount {

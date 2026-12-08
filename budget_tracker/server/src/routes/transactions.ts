@@ -1,36 +1,16 @@
 import { Router, type Request } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import type {
-  Transaction,
-  TransactionPatch,
-  TransactionPatchResult,
-} from '../../../shared/api-types.js';
-import { Categorizer } from '../categorization/categorizer.js';
+import type { Rule, TransactionPatch, TransactionPatchResult } from '../../../shared/api-types.js';
+import { Categorizer, defaultRulePattern } from '../categorization/categorizer.js';
 import { accountScope } from '../accounts.js';
 import { amount, attachment, csvDate, toCsv, type CsvCell } from '../csv.js';
 import { accountIdParam, badRequest, intParam, notFound, parseId } from '../http-error.js';
 import { monthStart, nextMonthStart } from '../month.js';
-import { toRule } from './rules.js';
+import { toTransaction } from '../transaction-dto.js';
+import { ruleFromInput, RULE_DEFAULTS, toRule, trimmed } from './rules.js';
 
 const TX_SELECT = `SELECT t.*, s.account_id FROM transactions t
                      JOIN statements s ON s.id = t.statement_id`;
-
-function toTransaction(row: Record<string, unknown>): Transaction {
-  return {
-    id: Number(row['id']),
-    statementId: Number(row['statement_id']),
-    accountId: Number(row['account_id']),
-    bookingDate: String(row['booking_date']),
-    valueDate: String(row['value_date']),
-    type: String(row['type']),
-    counterparty: String(row['counterparty']),
-    purpose: String(row['purpose']),
-    amountCents: Number(row['amount_cents']),
-    categoryId: row['category_id'] !== null ? Number(row['category_id']) : null,
-    categorySource: String(row['category_source']) as Transaction['categorySource'],
-    ruleId: row['rule_id'] !== null ? Number(row['rule_id']) : null,
-  };
-}
 
 const KIND_LABELS: Record<string, string> = {
   expense: 'Ausgabe',
@@ -155,8 +135,21 @@ export function transactionsRouter(db: DatabaseSync): Router {
       throw notFound('Kategorie nicht gefunden');
     }
     const tx = toTransaction(txRow);
-    if (input.createRule && !tx.counterparty.trim()) {
-      throw badRequest('Für Buchungen ohne Empfänger kann keine Regel angelegt werden');
+    // Regel vor der Änderung prüfen, damit ein ungültiger Entwurf nichts zuordnet.
+    let rule: Omit<Rule, 'id'> | undefined;
+    if (input.createRule) {
+      const options = input.rule ?? {};
+      const field = options.field ?? 'counterparty';
+      // Ohne eigenes Muster: Text des gewählten Feldes der Buchung
+      const pattern = trimmed(options.pattern) || defaultRulePattern(tx, field);
+      if (!pattern) {
+        throw badRequest(
+          field === 'purpose'
+            ? 'Für Buchungen ohne Verwendungszweck kann keine Regel angelegt werden'
+            : 'Für Buchungen ohne Empfänger kann keine Regel angelegt werden',
+        );
+      }
+      rule = ruleFromInput(db, { ...options, categoryId, field, pattern }, RULE_DEFAULTS);
     }
 
     db.prepare(
@@ -166,8 +159,8 @@ export function transactionsRouter(db: DatabaseSync): Router {
     const result: TransactionPatchResult = {
       transaction: toTransaction(db.prepare(`${TX_SELECT} WHERE t.id = ?`).get(id)!),
     };
-    if (input.createRule) {
-      const ruleId = categorizer.createRuleFromTransaction(tx, categoryId);
+    if (rule) {
+      const ruleId = categorizer.createRuleFromTransaction(tx, categoryId, rule);
       result.rule = toRule(db.prepare('SELECT * FROM rules WHERE id = ?').get(ruleId)!);
     }
     res.json(result);

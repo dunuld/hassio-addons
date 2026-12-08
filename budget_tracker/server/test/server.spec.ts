@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Rule } from '../../shared/api-types.js';
 import { createApp, ipFilter, normalizeIp } from '../src/app.js';
 import { INGRESS_PROXY_IP, loadConfig } from '../src/config.js';
 import { openDatabase, SCHEMA_VERSION, type Database } from '../src/db/database.js';
@@ -109,6 +110,35 @@ describe('Datenbank', () => {
       0,
     );
     expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+  });
+
+  it('ergänzt die Bedingungen der Regeln in einer Datenbank bis 1.5.0 ohne Datenverlust', async () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    insertTransactions(db, [{ date: '2026-10-01', counterparty: 'REWE', amountCents: -100 }]);
+    const ruleCount = Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n']);
+    // Stand bis 1.5.0: Tabelle rules ohne Richtung und Betragsbereich
+    for (const column of ['direction', 'min_cents', 'max_cents'])
+      db.exec(`ALTER TABLE rules DROP COLUMN ${column}`);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n'])).toBe(ruleCount);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.['n'])).toBe(1);
+    const rules = (await request(createApp(db)).get('/api/rules').expect(200)).body as Rule[];
+    expect(rules).toHaveLength(ruleCount);
+    expect(rules.every((r) => r.direction === 'any' && r.minCents === null)).toBe(true);
+    // Neue Spalten prüfen ihre Werte wie bei einer neuen Datenbank
+    expect(() => db.exec("UPDATE rules SET direction = 'x'")).toThrow(/CHECK/);
+    expect(() => db.exec('UPDATE rules SET min_cents = -1')).toThrow(/CHECK/);
+    await request(createApp(db)).post('/api/rules/reapply').expect(200, { updated: 1 });
+    db.close();
+
+    // Beim nächsten Start bleibt alles, wie es ist (idempotent).
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n'])).toBe(ruleCount);
   });
 
   it('ergänzt die Tabelle settings in einer Datenbank aus 1.4.0/1.5.0 ohne Datenverlust', async () => {

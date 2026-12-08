@@ -3,7 +3,10 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { SettingsService } from '../../core/settings.service';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import TransactionsComponent, { parseLinkParams } from './transactions.component';
+import TransactionsComponent, {
+  parseLinkParams,
+  ruleSuggestionsFor,
+} from './transactions.component';
 import { AccountService } from '../../core/account.service';
 import type { Account, Transaction, Category } from '../../../../shared/api-types';
 
@@ -431,6 +434,156 @@ describe('TransactionsComponent', () => {
         .flush({ error: 'Kategorie nicht gefunden' }, { status: 404, statusText: 'Not Found' });
       await done;
       expect(component.error()).toBe('Kategorie nicht gefunden');
+    });
+  });
+
+  describe('Regel aus Buchung anlegen', () => {
+    async function setup() {
+      const fixture = TestBed.createComponent(TransactionsComponent);
+      fixture.detectChanges();
+      httpMock.expectOne((req) => req.url === 'api/transactions').flush(createMockTransactions());
+      httpMock.expectOne('api/categories').flush(createMockCategories());
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { fixture, component: fixture.componentInstance };
+    }
+
+    const emptyPreview = {
+      matchCount: 0,
+      otherCategoryCount: 0,
+      fixedCount: 0,
+      shadowedCount: 0,
+      shadowedBy: [],
+      coveredBy: null,
+      transactions: [],
+    };
+
+    /** Dialog über den Button der ersten Buchung öffnen und die Requests beantworten. */
+    function open(fixture: ReturnType<typeof TestBed.createComponent<TransactionsComponent>>) {
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('.btn-rule')!.click();
+      fixture.detectChanges();
+      httpMock.expectOne('api/rules').flush([]);
+      const preview = httpMock.expectOne('api/rules/preview');
+      preview.flush(emptyPreview);
+      fixture.detectChanges();
+      return { el, preview };
+    }
+
+    it('schlägt Muster aus Empfänger und Verwendungszweck vor', () => {
+      expect(ruleSuggestionsFor({ counterparty: ' Rewe ', purpose: 'Einkauf 12.11.' })).toEqual([
+        { label: 'Empfänger', field: 'counterparty', pattern: 'REWE' },
+        { label: 'Verwendungszweck', field: 'purpose', pattern: 'EINKAUF' },
+      ]);
+      expect(ruleSuggestionsFor({ counterparty: '', purpose: 'Kantine Nov' })).toEqual([
+        { label: 'Verwendungszweck', field: 'purpose', pattern: 'KANTINE NOV' },
+      ]);
+    });
+
+    it('öffnet den Dialog mit Vorschlägen und sofortiger Vorschau', async () => {
+      const { fixture, component } = await setup();
+      const { el, preview } = open(fixture);
+
+      expect(component.ruleTx()?.id).toBe(1);
+      expect(preview.request.body).toMatchObject({
+        categoryId: 1,
+        field: 'counterparty',
+        pattern: 'REWE',
+        direction: 'any',
+      });
+      expect(el.querySelector('[role="dialog"]')?.textContent).toContain(
+        'Regel aus Buchung anlegen',
+      );
+      expect(Array.from(el.querySelectorAll('.chip')).map((c) => c.textContent?.trim())).toEqual([
+        'Empfänger',
+        'Verwendungszweck',
+      ]);
+
+      // Escape schließt den Dialog
+      el.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape' }),
+      );
+      fixture.detectChanges();
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('legt die Regel an, wendet die Regeln an und lädt neu', async () => {
+      const { fixture, component } = await setup();
+      open(fixture);
+      const done = component.createRuleFromTransaction(createMockTransactions()[0]!, {
+        categoryId: 2,
+        field: 'purpose',
+        matchType: 'contains',
+        pattern: 'EINKAUF',
+        priority: 100,
+        direction: 'out',
+        minCents: null,
+        maxCents: 5000,
+      });
+      const patch = httpMock.expectOne('api/transactions/1');
+      expect(patch.request.body).toEqual({
+        categoryId: 2,
+        createRule: true,
+        rule: {
+          field: 'purpose',
+          matchType: 'contains',
+          pattern: 'EINKAUF',
+          priority: 100,
+          direction: 'out',
+          minCents: null,
+          maxCents: 5000,
+        },
+      });
+      patch.flush({ transaction: createMockTransactions()[0] });
+      (await vi.waitFor(() => httpMock.expectOne('api/rules/reapply'))).flush({ updated: 4 });
+      (await vi.waitFor(() => httpMock.expectOne((req) => req.url === 'api/transactions'))).flush(
+        createMockTransactions(),
+      );
+      httpMock.expectOne('api/categories').flush(createMockCategories());
+      await done;
+
+      expect(component.ruleTx()).toBeNull();
+      expect(component.notice()).toBe('Regel angelegt. 4 Buchungen neu zugeordnet.');
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.notice')?.textContent,
+      ).toContain('Regel angelegt');
+    });
+
+    it('wendet die Regeln auf Wunsch nicht an und zeigt Fehler im Dialog', async () => {
+      const { fixture, component } = await setup();
+      open(fixture);
+      component.applyRuleNow.set(false);
+      const input = {
+        categoryId: 2,
+        field: 'counterparty' as const,
+        matchType: 'contains' as const,
+        pattern: 'REWE',
+      };
+
+      const failing = component.createRuleFromTransaction(createMockTransactions()[0]!, input);
+      httpMock
+        .expectOne('api/transactions/1')
+        .flush(
+          { error: 'Betrag „von“ darf nicht größer als „bis“ sein' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await failing;
+      expect(component.error()).toContain('„von“');
+      expect(component.ruleTx()?.id).toBe(1);
+      expect(component.ruleBusy()).toBe(false);
+
+      const done = component.createRuleFromTransaction(createMockTransactions()[0]!, input);
+      httpMock.expectOne('api/transactions/1').flush({ transaction: createMockTransactions()[0] });
+      (await vi.waitFor(() => httpMock.expectOne((req) => req.url === 'api/transactions'))).flush(
+        createMockTransactions(),
+      );
+      httpMock.expectOne('api/categories').flush(createMockCategories());
+      await done;
+      httpMock.expectNone('api/rules/reapply');
+      expect(component.notice()).toBe('Regel angelegt.');
     });
   });
 

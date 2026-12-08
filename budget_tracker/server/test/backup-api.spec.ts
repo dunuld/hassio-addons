@@ -146,6 +146,9 @@ describe('GET api/backup', () => {
       matchType: 'regex',
       pattern: '^MODELLBAU',
       priority: 100,
+      direction: 'any',
+      minCents: null,
+      maxCents: null,
     });
     expect(backup.accounts).toEqual([
       {
@@ -468,6 +471,80 @@ describe('POST api/backup/import – Kategorien und Regeln', () => {
   });
 });
 
+describe('Datensicherung – Bedingungen von Regeln (#68)', () => {
+  const ruleBase = {
+    category: 'Lebensmittel & Einkäufe',
+    field: 'counterparty' as const,
+    matchType: 'contains' as const,
+    pattern: 'ARBEITGEBER',
+    priority: 20,
+  };
+
+  it('exportiert Richtung und Betragsbereich und stellt sie wieder her', async () => {
+    const cat = categoryId(db, 'Lebensmittel & Einkäufe');
+    await request(app)
+      .post('/api/rules')
+      .send({
+        categoryId: cat,
+        field: 'counterparty',
+        pattern: 'ARBEITGEBER',
+        priority: 20,
+        direction: 'out',
+        minCents: 100,
+        maxCents: 1500,
+      })
+      .expect(201);
+    const backup = (await request(app).get('/api/backup').expect(200)).body as Backup;
+    expect(backup.rules).toContainEqual({
+      ...ruleBase,
+      direction: 'out',
+      minCents: 100,
+      maxCents: 1500,
+    });
+
+    const fresh = freshApp();
+    await importBackup(backup, 'replace', fresh.app).expect(200);
+    const rules = (await request(fresh.app).get('/api/rules')).body as Rule[];
+    expect(rules.find((r) => r.pattern === 'ARBEITGEBER')).toMatchObject({
+      direction: 'out',
+      minCents: 100,
+      maxCents: 1500,
+    });
+  });
+
+  it('importiert ältere Sicherungen ohne Bedingungen (gelten immer)', async () => {
+    const result = (
+      await importBackup(emptyBackup({ appVersion: '1.5.0', rules: [ruleBase] })).expect(200)
+    ).body as BackupImportResult;
+    expect(result.rulesCreated).toBe(1);
+    const rules = (await request(app).get('/api/rules')).body as Rule[];
+    expect(rules.find((r) => r.pattern === 'ARBEITGEBER')).toMatchObject({
+      direction: 'any',
+      minCents: null,
+      maxCents: null,
+    });
+    // Erneuter Import derselben alten Sicherung legt die Regel nicht doppelt an.
+    const again = (await importBackup(emptyBackup({ rules: [ruleBase] })).expect(200))
+      .body as BackupImportResult;
+    expect(again.rulesCreated).toBe(0);
+  });
+
+  it('unterscheidet beim Zusammenführen Regeln mit unterschiedlichen Bedingungen', async () => {
+    const result = (
+      await importBackup(
+        emptyBackup({
+          rules: [
+            { ...ruleBase, direction: 'in' },
+            { ...ruleBase, direction: 'out', maxCents: 1000 },
+            { ...ruleBase, direction: 'out', maxCents: 1000 },
+          ],
+        }),
+      ).expect(200)
+    ).body as BackupImportResult;
+    expect(result.rulesCreated).toBe(2);
+  });
+});
+
 describe('POST api/backup/import – Validierung', () => {
   it.each([
     ['keine Sicherung', { foo: 1 }, 'keine Datensicherung'],
@@ -513,6 +590,55 @@ describe('POST api/backup/import – Validierung', () => {
       'assignments[0].bookingDate',
     ],
     ['Eintrag ist kein Objekt', emptyBackup({ accounts: [42 as never] }), 'accounts[0]'],
+    [
+      'ungültige Richtung',
+      emptyBackup({
+        rules: [
+          {
+            category: 'A',
+            field: 'any',
+            matchType: 'contains',
+            pattern: 'X',
+            priority: 1,
+            direction: 'rein' as never,
+          },
+        ],
+      }),
+      'rules[0].direction',
+    ],
+    [
+      'negative Betragsgrenze',
+      emptyBackup({
+        rules: [
+          {
+            category: 'A',
+            field: 'any',
+            matchType: 'contains',
+            pattern: 'X',
+            priority: 1,
+            minCents: -1,
+          },
+        ],
+      }),
+      'rules[0].minCents',
+    ],
+    [
+      'vertauschte Betragsgrenzen',
+      emptyBackup({
+        rules: [
+          {
+            category: 'A',
+            field: 'any',
+            matchType: 'contains',
+            pattern: 'X',
+            priority: 1,
+            minCents: 500,
+            maxCents: 100,
+          },
+        ],
+      }),
+      'größer als maxCents',
+    ],
   ])('lehnt %s mit 400 ab', async (_label, backup, message) => {
     const res = await importBackup(backup).expect(400);
     expect(res.body.error).toContain(message);

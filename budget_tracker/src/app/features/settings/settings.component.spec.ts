@@ -8,6 +8,8 @@ import type {
   BackupImportResult,
   Category,
   Rule,
+  RuleInput,
+  RuleStats,
   Statement,
 } from '../../../../shared/api-types';
 
@@ -28,6 +30,9 @@ describe('SettingsComponent', () => {
       matchType: 'contains',
       pattern: 'REWE',
       priority: 1,
+      direction: 'any',
+      minCents: null,
+      maxCents: null,
     },
     {
       id: 2,
@@ -36,6 +41,9 @@ describe('SettingsComponent', () => {
       matchType: 'contains',
       pattern: 'Miete',
       priority: 2,
+      direction: 'out',
+      minCents: 50000,
+      maxCents: null,
     },
   ];
 
@@ -487,48 +495,127 @@ describe('SettingsComponent', () => {
     });
 
     describe('Regeln', () => {
-      it('legt eine Regel an', async () => {
-        const { component } = await setup();
-        const pattern = input(' NETFLIX ');
+      const ruleInput: RuleInput = {
+        categoryId: 2,
+        field: 'purpose',
+        matchType: 'regex',
+        pattern: 'NETFLIX',
+        priority: 100,
+        direction: 'out',
+        minCents: null,
+        maxCents: 2000,
+      };
 
-        component.addRule(select('2'), select('purpose'), select('regex'), pattern);
+      it('legt eine Regel mit Bedingungen an und behält die Kategorie für die nächste', async () => {
+        const { component } = await setup();
+        component.saveRule(ruleInput);
+        expect(component.ruleBusy()).toBe(true);
         const req = httpMock.expectOne('api/rules');
         expect(req.request.method).toBe('POST');
-        expect(req.request.body).toEqual({
-          categoryId: 2,
-          field: 'purpose',
-          matchType: 'regex',
-          pattern: 'NETFLIX',
-        });
-        req.flush({
-          id: 3,
-          categoryId: 2,
-          field: 'purpose',
-          matchType: 'regex',
-          pattern: 'NETFLIX',
-          priority: 100,
-        });
+        expect(req.request.body).toEqual(ruleInput);
+        req.flush({ id: 3, ...ruleInput, priority: 0 });
 
-        expect(component.rules()).toHaveLength(3);
-        expect(pattern.value).toBe('');
-      });
-
-      it.each([
-        ['ohne Kategorie', '', 'X'],
-        ['ohne Muster', '1', '  '],
-      ])('sendet keinen Request %s', async (_label, cat, pat) => {
-        const { component } = await setup();
-        component.addRule(select(cat), select('any'), select('contains'), input(pat));
-        httpMock.expectNone('api/rules');
+        // nach Priorität sortiert wie vom Server
+        expect(component.rules().map((r) => r.id)).toEqual([3, 1, 2]);
+        expect(component.ruleBusy()).toBe(false);
+        expect(component.ruleDraft()).toMatchObject({ categoryId: 2, pattern: '' });
       });
 
       it('zeigt Validierungsfehler des Servers an', async () => {
         const { component } = await setup();
-        component.addRule(select('1'), select('any'), select('regex'), input('('));
+        component.saveRule({ ...ruleInput, pattern: '(' });
         httpMock
           .expectOne('api/rules')
           .flush({ error: 'Ungültiges Regex-Muster' }, serverError(400));
         expect(component.errorMsg()).toBe('Ungültiges Regex-Muster');
+        expect(component.ruleBusy()).toBe(false);
+        expect(component.rules()).toHaveLength(2);
+      });
+
+      it('zeigt Bedingungen in der Tabelle und bearbeitet eine Regel mit Vorschau', async () => {
+        const { fixture, component } = await setup();
+        component.activeTab.set('rules');
+        fixture.detectChanges();
+        const el = fixture.nativeElement as HTMLElement;
+        const rows = el.querySelectorAll('tbody tr');
+        expect(rows[0]!.textContent).toContain('—');
+        expect(rows[1]!.textContent).toContain('Ausgang · ab 500,00');
+
+        rows[1]!.querySelector<HTMLButtonElement>('.btn-small')!.click();
+        fixture.detectChanges();
+        expect(component.editingRule()?.id).toBe(2);
+        expect(el.querySelector('h3')?.textContent).toContain('Regel bearbeiten');
+        // Beim Bearbeiten lädt die Vorschau sofort – mit der ID der Regel
+        const preview = httpMock.expectOne('api/rules/preview');
+        expect(preview.request.body).toMatchObject({
+          ruleId: 2,
+          pattern: 'Miete',
+          minCents: 50000,
+        });
+        preview.flush({
+          matchCount: 0,
+          otherCategoryCount: 0,
+          fixedCount: 0,
+          shadowedCount: 0,
+          shadowedBy: [],
+          coveredBy: null,
+          transactions: [],
+        });
+
+        component.saveRule({ ...ruleInput, categoryId: 2, priority: 0 });
+        const req = httpMock.expectOne('api/rules/2');
+        expect(req.request.method).toBe('PATCH');
+        req.flush({ ...createMockRules()[1], priority: 0, maxCents: 2000 });
+        expect(component.rules().map((r) => r.id)).toEqual([2, 1]);
+        expect(component.editingRule()).toBeNull();
+      });
+
+      it('bricht das Bearbeiten ab und beendet es beim Löschen der Regel', async () => {
+        const { component } = await setup();
+        component.editRule(createMockRules()[0]!);
+        component.cancelEditRule();
+        expect(component.editingRule()).toBeNull();
+        expect(component.ruleDraft().pattern).toBe('');
+
+        component.editRule(createMockRules()[0]!);
+        component.deleteRule(1);
+        httpMock.expectOne('api/rules/1').flush(null);
+        expect(component.editingRule()).toBeNull();
+      });
+
+      it('lädt beim Öffnen des Tabs die Auswertung und weist auf Regeln hin, die nie greifen', async () => {
+        const { fixture, component } = await setup();
+        const el = fixture.nativeElement as HTMLElement;
+        el.querySelectorAll<HTMLButtonElement>('.tab')[1]!.click();
+        fixture.detectChanges();
+        const stats: RuleStats[] = [
+          { ruleId: 1, matchCount: 4, effectiveCount: 4, shadowedBy: [], coveredBy: null },
+          { ruleId: 2, matchCount: 2, effectiveCount: 0, shadowedBy: [1], coveredBy: null },
+        ];
+        httpMock.expectOne('api/rules/analysis').flush(stats);
+        fixture.detectChanges();
+
+        const badge = el.querySelector('.badge-warning');
+        expect(badge?.textContent).toContain('Greift nicht');
+        expect(badge?.getAttribute('title')).toContain('„REWE“ → Lebensmittel (Priorität 1)');
+        expect(el.querySelector('thead')?.textContent).toContain('Buchungen');
+        expect(component.ruleHint(createMockRules()[0]!)).toBeNull();
+
+        component.ruleStats.set(new Map([[2, { ...stats[1]!, coveredBy: 1 }]]));
+        expect(component.ruleHint(createMockRules()[1]!)?.label).toBe('Greift nie');
+        expect(component.statsTitle(stats[1])).toBe('Trifft 2 Buchungen, greift bei 0');
+
+        // Nach Änderungen wird die Auswertung aktualisiert.
+        component.deleteRule(1);
+        httpMock.expectOne('api/rules/1').flush(null);
+        httpMock.expectOne('api/rules/analysis').flush([]);
+      });
+
+      it('meldet Fehler beim Laden der Auswertung', async () => {
+        const { component } = await setup();
+        component.openRules();
+        httpMock.expectOne('api/rules/analysis').error(new ProgressEvent('error'));
+        expect(component.errorMsg()).toContain('Auswertung');
       });
 
       it('löscht eine Regel über den Button im Regel-Tab', async () => {
