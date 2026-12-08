@@ -82,6 +82,17 @@ describe('ApiService', () => {
       [api.createPackage(1, { name: 'B' }), 'POST', 'api/projects/1/packages'],
       [api.updatePackage(2, { name: 'C' }), 'PATCH', 'api/packages/2'],
       [api.deletePackage(2), 'DELETE', 'api/packages/2'],
+      [api.report('2026-11-01', '2026-11-30'), 'GET', 'api/report?from=2026-11-01&to=2026-11-30'],
+      [
+        api.reportBookings('2026-11-01', '2026-11-30'),
+        'GET',
+        'api/report/bookings?from=2026-11-01&to=2026-11-30',
+      ],
+      [
+        api.reportBookings('2026-11-01', '2026-11-30', { packageId: 7 }),
+        'GET',
+        'api/report/bookings?from=2026-11-01&to=2026-11-30&packageId=7',
+      ],
     ];
     for (const [request, method, url, body] of cases) {
       request.subscribe();

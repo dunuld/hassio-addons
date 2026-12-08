@@ -1,0 +1,208 @@
+<h2>Auswertung</h2>
+
+<div class="form-row period">
+  <div class="segmented" role="group" aria-label="Zeitraum">
+    @for (k of kinds; track k) {
+      <button type="button" [class.active]="kind() === k" (click)="setKind(k)">
+        {{ kindLabels[k] }}
+      </button>
+    }
+  </div>
+</div>
+
+<div class="period-header">
+  @if (kind() === 'custom') {
+    <label class="field">
+      Von
+      <input
+        class="input"
+        type="date"
+        aria-label="Von"
+        [(ngModel)]="customFrom"
+        (change)="applyCustom()"
+      />
+    </label>
+    <label class="field">
+      Bis
+      <input
+        class="input"
+        type="date"
+        aria-label="Bis"
+        [(ngModel)]="customTo"
+        (change)="applyCustom()"
+      />
+    </label>
+  } @else {
+    <button class="btn icon" type="button" (click)="shift(-1)" aria-label="Vorheriger Zeitraum">
+      ◀
+    </button>
+    <h3 class="period-title">{{ title() }}</h3>
+    <button class="btn icon" type="button" (click)="shift(1)" aria-label="Nächster Zeitraum">
+      ▶
+    </button>
+  }
+</div>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+
+@if (report(); as r) {
+  <section class="app-card table-scroll">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Projekt / Arbeitspaket</th>
+          <th class="num">Stunden</th>
+          <th class="num">Anteil</th>
+          <th class="bar-col"><span class="sr-only">Anteil als Balken</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of rows(); track p.id) {
+          <tr
+            class="project"
+            [class.selected]="selection()?.key === 'project-' + p.id"
+            tabindex="0"
+            (click)="selectProject(p)"
+            (keydown.enter)="selectProject(p)"
+          >
+            <td>
+              @if (p.code) {
+                <span class="muted">{{ p.code }}</span>
+              }
+              {{ p.name }}
+            </td>
+            <td class="num">{{ fmtQuarters(p.quarters) }} h</td>
+            <td class="num">{{ formatShare(p.quarters) }}</td>
+            <td class="bar-col">
+              <span class="bar"><span [style.width.%]="share(p.quarters)"></span></span>
+            </td>
+          </tr>
+          @for (wp of p.packages; track wp.id) {
+            <tr
+              class="package"
+              [class.selected]="selection()?.key === 'package-' + wp.id"
+              tabindex="0"
+              (click)="selectPackage(p, wp)"
+              (keydown.enter)="selectPackage(p, wp)"
+            >
+              <td>
+                @if (wp.code) {
+                  <span class="muted">{{ wp.code }}</span>
+                }
+                {{ wp.name }}
+              </td>
+              <td class="num">{{ fmtQuarters(wp.quarters) }} h</td>
+              <td class="num muted">{{ formatShare(wp.quarters) }}</td>
+              <td class="bar-col">
+                <span class="bar light"><span [style.width.%]="share(wp.quarters)"></span></span>
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr>
+            <td colspan="4" class="muted">Keine Buchungen in diesem Zeitraum.</td>
+          </tr>
+        }
+      </tbody>
+      @if (r.totalQuarters) {
+        <tfoot>
+          <tr class="total">
+            <td>Gesamt</td>
+            <td class="num">{{ fmtQuarters(r.totalQuarters) }} h</td>
+            <td class="num">100 %</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      }
+    </table>
+  </section>
+
+  @if (selection(); as s) {
+    <section class="app-card details">
+      <h3 class="card-title">
+        <span>Buchungen: {{ s.label }}</span>
+        <button class="btn small" type="button" (click)="closeDetails()">Schließen</button>
+      </h3>
+      @if (bookings(); as list) {
+        <ul class="booking-list">
+          @for (b of list; track b.id) {
+            <li>
+              <button class="link" type="button" (click)="openDay(b.date)">
+                {{ fmtDateLong(b.date) }}
+              </button>
+              <span class="pkg">{{
+                label({ code: b.workPackageCode, name: b.workPackageName })
+              }}</span>
+              <span class="num">{{ fmtQuarters(b.quarters) }} h</span>
+              <span class="comment muted">{{ b.comment ?? '–' }}</span>
+            </li>
+          } @empty {
+            <li class="muted">Keine Buchungen.</li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Lade …</p>
+      }
+    </section>
+  }
+
+  @if (budgets().length) {
+    <section class="app-card table-scroll">
+      <h3 class="card-title budget-title">Budgets (gesamt, Stand {{ fmtDate(r.asOf) }})</h3>
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Arbeitspaket</th>
+            <th class="num">Budget</th>
+            <th class="num">Verbraucht</th>
+            <th class="num">Rest</th>
+            <th class="num">Tempo</th>
+            <th>Prognose</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of budgets(); track b.pkg.id) {
+            <tr>
+              <td>
+                <span class="muted">{{ label(b.project) }} ›</span> {{ label(b.pkg) }}
+                <span class="bar budget" [title]="usage(b.pkg) + ' %'">
+                  <span
+                    [style.width.%]="usage(b.pkg) > 100 ? 100 : usage(b.pkg)"
+                    [class.over]="usage(b.pkg) > 100"
+                  ></span>
+                </span>
+              </td>
+              <td class="num">{{ fmtQuarters(b.pkg.budgetQuarters ?? 0) }} h</td>
+              <td class="num">{{ fmtQuarters(b.pkg.bookedQuarters) }} h</td>
+              <td class="num" [class.negative]="(b.pkg.remainingQuarters ?? 0) < 0">
+                {{ fmtQuarters(b.pkg.remainingQuarters ?? 0) }} h
+              </td>
+              <td class="num">
+                @if (b.pkg.forecast; as f) {
+                  {{ fmtQuarters(f.quartersPerWeek) }} h/Woche
+                } @else {
+                  –
+                }
+              </td>
+              <td>
+                @if ((b.pkg.remainingQuarters ?? 0) <= 0) {
+                  <span class="badge error">aufgebraucht</span>
+                } @else if (b.pkg.forecast?.exhaustedOn; as until) {
+                  aufgebraucht ca. {{ fmtDate(until) }}
+                } @else {
+                  <span class="muted">noch keine Buchungen</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="hint muted">
+        Prognose bei gleichbleibendem Tempo: bis heute gebuchte Zeit je Kalenderwoche seit der
+        ersten Buchung, fortgeschrieben ab heute bis das Budget aufgebraucht ist.
+      </p>
+    </section>
+  }
+}

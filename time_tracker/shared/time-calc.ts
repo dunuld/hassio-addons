@@ -148,6 +148,25 @@ export function endOfMonth(date: IsoDate): IsoDate {
   return formatDate(d);
 }
 
+/** Anzahl Tage von `from` bis `to` (`to` − `from`, negativ wenn `to` früher liegt). */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return Math.round((parseDate(to).getTime() - parseDate(from).getTime()) / 86_400_000);
+}
+
+/** Erster Tag des Quartals, in dem `date` liegt. */
+export function startOfQuarter(date: IsoDate): IsoDate {
+  const month = Math.floor((Number(date.slice(5, 7)) - 1) / 3) * 3 + 1;
+  return `${date.slice(0, 4)}-${String(month).padStart(2, '0')}-01`;
+}
+
+/** Letzter Tag des Quartals, in dem `date` liegt. */
+export function endOfQuarter(date: IsoDate): IsoDate {
+  const start = startOfQuarter(date);
+  return endOfMonth(
+    `${start.slice(0, 5)}${String(Number(start.slice(5, 7)) + 2).padStart(2, '0')}-01`,
+  );
+}
+
 /** Alle Tage von `from` bis `to` (jeweils einschließlich). */
 export function dateRange(from: IsoDate, to: IsoDate): IsoDate[] {
   const days: IsoDate[] = [];
