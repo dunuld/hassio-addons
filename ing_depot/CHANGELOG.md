@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.5.0 (2026-12-08)
+
+### Hinzugefügt
+
+- Hinweis auf veraltete Kurse: Ist der Kurs einer Position älter als 3 Börsentage (Wochenenden und
+  Xetra-Feiertage zählen nicht mit), hebt die Positionsliste das Kursdatum hervor. Der Tooltip
+  nennt das Alter und die vermutliche Ursache, z. B. kein Yahoo-Kürzel gefunden oder nur ein
+  Kürzel der Börse Stuttgart (#50)
+- Plausibilitätsprüfung der Online-Kurse: Weicht der Online-Kurs am Stichtag des letzten
+  Depotauszugs um mehr als 5 % vom Kurs des Auszugs ab, zeigt die Positionsliste „Kürzel prüfen“;
+  der Tooltip nennt beide Kurse und die Abweichung (#50)
+
+### Geändert
+
+- Kürzelsuche: Die Börse Stuttgart (`.SG`) wird erst nach allen anderen Handelsplätzen gewählt,
+  auch nach solchen in Fremdwährung – Yahoo liefert dort oft keine Schlusskurse vergangener Tage
+  und teils veraltete Kurse. Bei mehreren Treffern in EUR haben liquide Börsen Vorrang: Xetra,
+  dann die Heimatbörsen der Euro-Länder (Paris, Amsterdam, Mailand …), dann Frankfurt und die
+  Regionalbörsen. Bereits ermittelte Stuttgarter Kürzel sucht das Add-on nach dem Update einmal
+  neu (#50)
+- Ein geändertes Yahoo-Kürzel verwirft die mit dem alten Kürzel abgerufenen Online-Kurse; der
+  nächste Abruf holt sie mit dem neuen Kürzel (#50)
+
+### Technik
+
+- `GET /api/overview`: Positionen mit `priceAgeDays`, `priceStale` und `priceCheck`
+
 ## 1.4.0 (2026-12-06)
 
 ### Geändert

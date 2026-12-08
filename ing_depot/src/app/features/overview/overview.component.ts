@@ -204,6 +204,37 @@ export default class OverviewComponent {
     return position.priceSource ? SOURCE_LABEL[position.priceSource] : '';
   }
 
+  /** Tooltip am Kursdatum; bei veraltetem Kurs mit möglicher Ursache */
+  priceDateTitle(position: Position): string {
+    if (!position.priceStale) return '';
+    const age = `Der Kurs ist ${position.priceAgeDays} Börsentage alt und vermutlich veraltet.`;
+    const symbol = position.priceSymbol ?? position.resolvedSymbol;
+    let cause: string;
+    if (!position.onlinePrices) {
+      cause = 'Der Online-Abruf ist für dieses Wertpapier abgeschaltet.';
+    } else if (!symbol) {
+      cause = 'Zu diesem Wertpapier wurde kein Yahoo-Kürzel gefunden.';
+    } else if (symbol.toUpperCase().endsWith('.SG')) {
+      cause = `Das Kürzel ${symbol} (Börse Stuttgart) liefert oft keine aktuellen Kurse.`;
+    } else {
+      cause = `Yahoo Finance liefert zum Kürzel ${symbol} keinen aktuellen Kurs.`;
+    }
+    return `${age} ${cause} Unter „Kurs“ lässt sich ein Kürzel oder der aktuelle Kurs eintragen.`;
+  }
+
+  /** Tooltip zum Hinweis „Kürzel prüfen“ */
+  priceCheckTitle(position: Position): string {
+    const check = position.priceCheck;
+    if (!check) return '';
+    const symbol = position.priceSymbol ?? position.resolvedSymbol;
+    return (
+      `Online-Kurs am ${formatDate(check.date)}: ${formatPrice(check.onlinePrice)}, laut ` +
+      `Depotauszug ${formatPrice(check.documentPrice)} (${formatPercent(check.deviationPct)}). ` +
+      `${symbol ? `Das Kürzel ${symbol}` : 'Das Kürzel'} passt vermutlich nicht – unter „Kurs“ ` +
+      'ein anderes eintragen.'
+    );
+  }
+
   costSourceLabel(position: Position): string {
     return COST_SOURCE_LABEL[position.costSource];
   }

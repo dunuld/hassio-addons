@@ -199,6 +199,54 @@ describe('PriceUpdater', () => {
     expect(yahoo.closeOn).toHaveBeenCalledOnce();
   });
 
+  it('sucht ein ermitteltes Stuttgarter Kürzel einmal je Start neu', async () => {
+    depot.setResolvedSymbol(WORLD, 'EUNL.SG');
+    depot.setResolvedSymbol(MSFT, 'MSF.SG');
+    const yahoo = fakeYahoo({
+      // MSFT: weiterhin nur Stuttgart bekannt
+      findSymbol: vi.fn(async (isin: string) => (isin === WORLD ? 'EUNL.DE' : 'MSF.SG')),
+    });
+    const prices = updater(yahoo);
+    await prices.run();
+    expect(yahoo.findSymbol).toHaveBeenCalledTimes(2);
+    expect(yahoo.latest).toHaveBeenCalledWith('EUNL.DE');
+    expect(yahoo.latest).toHaveBeenCalledWith('MSF.SG');
+    expect(depot.onlineSecurities().find((s) => s.isin === WORLD)?.resolved).toBe('EUNL.DE');
+    expect(depot.onlineSecurities().find((s) => s.isin === MSFT)?.resolved).toBe('MSF.SG');
+
+    await prices.run();
+    expect(yahoo.findSymbol).toHaveBeenCalledTimes(2);
+  });
+
+  it('behält das Stuttgarter Kürzel, wenn die Suche scheitert, und versucht es erneut', async () => {
+    depot.setResolvedSymbol(WORLD, 'EUNL.SG');
+    depot.updateSecurity(MSFT, { onlinePrices: false });
+    const findSymbol = vi.fn(async (): Promise<string | null> => {
+      throw new Error('Status 429');
+    });
+    const yahoo = fakeYahoo({ findSymbol });
+    const prices = updater(yahoo);
+    const status = await prices.run();
+    expect(status.lastErrors).toEqual([]);
+    expect(yahoo.latest).toHaveBeenCalledWith('EUNL.SG');
+
+    findSymbol.mockImplementation(async () => null);
+    await prices.run();
+    expect(findSymbol).toHaveBeenCalledTimes(2);
+    // Nichts gefunden: altes Kürzel bleibt
+    expect(depot.onlineSecurities()[0]?.resolved).toBe('EUNL.SG');
+    await prices.run();
+    expect(findSymbol).toHaveBeenCalledTimes(2);
+  });
+
+  it('sucht ein selbst eingetragenes Stuttgarter Kürzel nicht neu', async () => {
+    depot.updateSecurity(WORLD, { priceSymbol: 'EUNL.SG' });
+    depot.updateSecurity(MSFT, { onlinePrices: false });
+    const yahoo = fakeYahoo();
+    await updater(yahoo).run();
+    expect(yahoo.findSymbol).not.toHaveBeenCalled();
+  });
+
   it('meldet Ausnahmen beim Abruf je Wertpapier', async () => {
     const boom = vi.fn(async () => {
       throw new Error('Yahoo Finance antwortet mit Status 429');

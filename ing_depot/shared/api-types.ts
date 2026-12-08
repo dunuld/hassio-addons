@@ -158,6 +158,18 @@ export interface PriceUpdateStatus {
  */
 export type CostSource = 'transactions' | 'start' | 'manual';
 
+/** Vergleich des Online-Kurses mit dem Kurs eines Depotauszugs am selben Stichtag. */
+export interface PriceCheck {
+  /** Stichtag des Depotauszugs */
+  date: string;
+  /** Kurs laut Depotauszug (EUR) */
+  documentPrice: number;
+  /** Online-Kurs desselben Tages (EUR) */
+  onlinePrice: number;
+  /** Abweichung des Online-Kurses in Prozent (z. B. `-12.5`) */
+  deviationPct: number;
+}
+
 export interface Position {
   isin: string;
   name: string;
@@ -180,6 +192,15 @@ export interface Position {
   price: number | null;
   priceDate: string | null;
   priceSource: PriceSource | null;
+  /** Alter des Kurses in Börsentagen bis zum Bewertungsstichtag (`asOf`); `null` ohne Kurs */
+  priceAgeDays: number | null;
+  /** Der Kurs ist älter als 3 Börsentage – vermutlich veraltet (kein bzw. ein schlechtes Kürzel) */
+  priceStale: boolean;
+  /**
+   * Starke Abweichung des Online-Kurses vom Kurs des letzten Depotauszugs am selben Stichtag –
+   * das Yahoo-Kürzel sollte geprüft werden. `null` = unauffällig bzw. nicht prüfbar.
+   */
+  priceCheck: PriceCheck | null;
   /** HA-Entität, aus der der Kurs gelesen wird */
   priceEntity: string | null;
   /** Online-Kurse für dieses Wertpapier abrufen */

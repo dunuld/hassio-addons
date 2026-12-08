@@ -3,9 +3,11 @@ import type {
   MonthlyFigures,
   Overview,
   Position,
+  PriceCheck,
   PriceSource,
   Transaction,
 } from '../../shared/api-types.js';
+import { tradingDaysBetween } from './trading-days.js';
 
 export interface PriceRow {
   isin: string;
@@ -81,6 +83,18 @@ const EPSILON = 1e-9;
 /** Bei mehreren Kursen desselben Tages gewinnt der höchste Rang. */
 const SOURCE_RANK: Record<PriceSource, number> = { document: 0, yahoo: 1, ha: 2, manual: 3 };
 
+/**
+ * Ein Kurs gilt als veraltet, wenn er älter als so viele Börsentage ist. Online-Kurse werden
+ * täglich abgerufen; drei Börsentage überbrücken einen ausgefallenen Abruf samt Wochenende.
+ */
+export const STALE_AFTER_TRADING_DAYS = 3;
+/**
+ * Weicht der Online-Kurs am Stichtag eines Depotauszugs um mehr als so viel Prozent vom Kurs des
+ * Auszugs ab, passt das Kürzel vermutlich nicht (anderer Handelsplatz, andere Anteilsklasse …).
+ * Kurse verschiedener Börsenplätze liegen sonst meist innerhalb von 1 %.
+ */
+export const PRICE_CHECK_THRESHOLD_PCT = 5;
+
 const pct = (gain: number, base: number): number | null =>
   base > 0 ? Math.round((gain / base) * 10000) / 100 : null;
 
@@ -155,6 +169,30 @@ export function computeOverview(input: PortfolioInput): Overview {
       if (price.isin === isin) found = price;
     }
     return found;
+  };
+
+  /** Kurs eines Tages aus genau einer Quelle */
+  const exactPrices = new Map(input.prices.map((p) => [`${p.isin}|${p.date}|${p.source}`, p]));
+  /**
+   * Vergleicht den Online-Kurs mit dem Kurs des jüngsten Depotauszugs (bis `asOf`), zu dessen
+   * Stichtag auch ein Online-Kurs vorliegt; meldet nur starke Abweichungen.
+   */
+  const priceCheckOf = (isin: string): PriceCheck | null => {
+    const dates = [
+      ...new Set(
+        input.statement.filter((r) => r.isin === isin && r.date <= asOf).map((r) => r.date),
+      ),
+    ].sort((a, b) => b.localeCompare(a));
+    for (const date of dates) {
+      const documentPrice = exactPrices.get(`${isin}|${date}|document`)?.price;
+      const onlinePrice = exactPrices.get(`${isin}|${date}|yahoo`)?.price;
+      if (!documentPrice || !onlinePrice) continue;
+      const deviationPct = Math.round((onlinePrice / documentPrice - 1) * 1000) / 10;
+      return Math.abs(deviationPct) > PRICE_CHECK_THRESHOLD_PCT
+        ? { date, documentPrice, onlinePrice, deviationPct }
+        : null;
+    }
+    return null;
   };
 
   // Buchungen bis einschließlich Stichtag stecken bereits im Bestand des Startpunkts
@@ -320,6 +358,7 @@ export function computeOverview(input: PortfolioInput): Overview {
       gapWarning(`Für ${nameOf(isin)} ist kein Kurs bekannt – bewertet zum Einstandswert.`);
     }
     const valueCents = price ? Math.round(quantity * price.price * 100) : costCents;
+    const priceAgeDays = price ? tradingDaysBetween(price.date, asOf) : null;
 
     let startValueCents = 0;
     if (state.startQuantity > EPSILON) {
@@ -355,6 +394,9 @@ export function computeOverview(input: PortfolioInput): Overview {
       price: price?.price ?? null,
       priceDate: price?.date ?? null,
       priceSource: price?.source ?? null,
+      priceAgeDays,
+      priceStale: priceAgeDays !== null && priceAgeDays > STALE_AFTER_TRADING_DAYS,
+      priceCheck: held ? priceCheckOf(isin) : null,
       priceEntity: names.get(isin)?.priceEntity ?? null,
       onlinePrices: names.get(isin)?.onlinePrices ?? true,
       priceSymbol: names.get(isin)?.priceSymbol ?? null,
@@ -551,7 +593,10 @@ export function mergeOverviews(
         existing.price = p.price;
         existing.priceDate = p.priceDate;
         existing.priceSource = p.priceSource;
+        existing.priceAgeDays = p.priceAgeDays;
+        existing.priceStale = p.priceStale;
       }
+      existing.priceCheck ??= p.priceCheck;
     }
   }
   const merged = [...positions.values()].map((p) => ({

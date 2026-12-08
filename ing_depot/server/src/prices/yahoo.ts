@@ -1,7 +1,8 @@
 /**
  * Kurse von Yahoo Finance (inoffizielle, frei zugängliche Schnittstelle, kein Schlüssel nötig).
  *
- * - Kürzelsuche per ISIN (`/v1/finance/search`), bevorzugt Handelsplätze in EUR (Xetra zuerst)
+ * - Kürzelsuche per ISIN (`/v1/finance/search`), bevorzugt liquide Handelsplätze in EUR (Xetra
+ *   zuerst), Börse Stuttgart erst nach allen anderen
  * - aktueller Kurs und Tagesschlusskurse (`/v8/finance/chart`)
  * - Fremdwährungen werden mit dem Devisenkurs von Yahoo in EUR umgerechnet (z. B. `USDEUR=X`)
  */
@@ -27,26 +28,47 @@ export class YahooError extends Error {
 const BASE_URL = 'https://query1.finance.yahoo.com';
 const USER_AGENT = 'Mozilla/5.0 (compatible; ing-depot-addon)';
 
-/** Handelsplätze mit Kursen in EUR, in absteigender Vorliebe (Yahoo-Börsencodes). */
+/**
+ * Handelsplätze mit Kursen in EUR, in absteigender Vorliebe (Yahoo-Börsencodes). Die Reihenfolge
+ * bildet grob die Liquidität ab – Yahoos Suche liefert keine Umsätze: Xetra, die Heimatbörsen der
+ * Euro-Länder, dann Frankfurt und die Regionalbörsen.
+ */
 const EUR_EXCHANGES = [
   'GER',
+  'PAR',
+  'AMS',
+  'MIL',
+  'MCE',
+  'BRU',
+  'VIE',
+  'LIS',
+  'HEL',
+  'IRL',
   'FRA',
-  'STU',
   'MUN',
   'BER',
   'DUS',
   'HAM',
   'HAN',
-  'AMS',
-  'PAR',
-  'MIL',
-  'BRU',
-  'VIE',
-  'MCE',
-  'LIS',
-  'HEL',
-  'IRL',
 ];
+
+/**
+ * Börse Stuttgart: Yahoo liefert dort oft nur einen aktuellen Kurs ohne Schlusskurse vergangener
+ * Tage, der zudem veraltet sein kann – daher erst nach allen anderen Handelsplätzen, auch denen in
+ * Fremdwährung.
+ */
+const LAST_RESORT_EXCHANGES = ['STU'];
+
+/** Rang eines Handelsplatzes für die Kürzelwahl (kleiner = besser). */
+export function exchangeRank(exchange: string): number {
+  const eur = EUR_EXCHANGES.indexOf(exchange);
+  if (eur >= 0) return eur;
+  const last = LAST_RESORT_EXCHANGES.indexOf(exchange);
+  return last >= 0 ? EUR_EXCHANGES.length + 1 + last : EUR_EXCHANGES.length;
+}
+
+/** Kürzel der Börse Stuttgart (z. B. `ABC.SG`) – wird bei Gelegenheit neu gesucht. */
+export const isLastResortSymbol = (symbol: string): boolean => symbol.toUpperCase().endsWith('.SG');
 
 const BERLIN_DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
 
@@ -106,7 +128,10 @@ export class YahooClient {
     return res.json();
   }
 
-  /** Sucht das Yahoo-Kürzel zu einer ISIN; bevorzugt EUR-Handelsplätze. `null` = nichts gefunden. */
+  /**
+   * Sucht das Yahoo-Kürzel zu einer ISIN; bevorzugt liquide EUR-Handelsplätze, Stuttgart zuletzt.
+   * `null` = nichts gefunden.
+   */
   async findSymbol(isin: string): Promise<string | null> {
     const body = (await this.getJson(
       `/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=10&newsCount=0`,
@@ -114,10 +139,7 @@ export class YahooClient {
     const quotes = (body?.quotes ?? []).filter(
       (q): q is { symbol: string; exchange?: unknown } => typeof q.symbol === 'string',
     );
-    const rank = (q: { exchange?: unknown }): number => {
-      const index = EUR_EXCHANGES.indexOf(String(q.exchange));
-      return index >= 0 ? index : EUR_EXCHANGES.length;
-    };
+    const rank = (q: { exchange?: unknown }): number => exchangeRank(String(q.exchange));
     // Stabile Sortierung: innerhalb gleicher Rangstufe bleibt Yahoos Relevanz-Reihenfolge
     return [...quotes].sort((a, b) => rank(a) - rank(b))[0]?.symbol ?? null;
   }

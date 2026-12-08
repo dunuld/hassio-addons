@@ -356,6 +356,19 @@ describe('Kurse', () => {
     expect((await put({ onlinePrices: 'ja' }).expect(400)).body.code).toBe('INVALID_ONLINE');
   });
 
+  it('verwirft die Online-Kurse des alten Kürzels, wenn sich das Kürzel ändert', () => {
+    const isin = 'IE00B4L5Y983';
+    depot.storeOnlinePrice(isin, '2026-04-01', 99);
+    depot.updateSecurity(isin, { onlinePrices: false });
+    // Ohne Änderung des Kürzels bleiben die Kurse
+    depot.updateSecurity(isin, { priceSymbol: null });
+    expect(depot.overview(2026).positions[0]).toMatchObject({ price: 99, priceSource: 'yahoo' });
+
+    depot.updateSecurity(isin, { priceSymbol: 'EUNL.DE' });
+    expect(depot.overview(2026).positions[0]).toMatchObject({ priceSource: 'document' });
+    expect(depot.hasPriceBetween(isin, '2026-04-01', '2026-04-01')).toBe(false);
+  });
+
   it('speichert Online-Kurse ohne Einzelmeldung und prüft Zeiträume', () => {
     const listener = vi.fn();
     depot.onChange(listener);

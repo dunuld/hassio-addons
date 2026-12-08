@@ -873,7 +873,8 @@ export class DepotService {
 
   /**
    * Ändert die Kurs-Einstellungen eines Wertpapiers. Nur übergebene Felder werden geändert;
-   * ein neues Yahoo-Kürzel verwirft das automatisch ermittelte.
+   * ein neues Yahoo-Kürzel verwirft das automatisch ermittelte samt den damit abgerufenen
+   * Online-Kursen – der nächste Abruf holt sie mit dem neuen Kürzel.
    */
   updateSecurity(isin: string, update: Partial<SecurityUpdate>): void {
     this.requireSecurity(isin);
@@ -895,6 +896,12 @@ export class DepotService {
           .run(update.onlinePrices ? 1 : 0, isin);
       }
       if (symbol !== undefined) {
+        const current = this.db
+          .prepare('SELECT price_symbol FROM securities WHERE isin = ?')
+          .get(isin)?.['price_symbol'];
+        if ((current ?? null) !== symbol) {
+          this.db.prepare("DELETE FROM prices WHERE isin = ? AND source = 'yahoo'").run(isin);
+        }
         this.db
           .prepare('UPDATE securities SET price_symbol = ?, resolved_symbol = NULL WHERE isin = ?')
           .run(symbol, isin);
