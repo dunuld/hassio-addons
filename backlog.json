@@ -1,0 +1,428 @@
+{
+  "exported_at": "2026-12-08T18:22:52Z",
+  "items": [
+    {
+      "position": 1,
+      "number": 88,
+      "title": "[Feature] Statistik: Verlauf von Überstunden und Home-Office-Quote",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 2,
+      "number": 87,
+      "title": "[Feature] Regionale Feiertage unterhalb des Bundeslands",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 3,
+      "number": 86,
+      "title": "[Feature] Buchungen vom Vortag übernehmen und Vorlagen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 4,
+      "number": 93,
+      "title": "[Technik] Gemeinsamen Code der Add-ons zusammenführen",
+      "state": "OPEN",
+      "status": "Backlog",
+      "addon": "Repository",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 5,
+      "number": 84,
+      "title": "[Feature] Auswertung je Projekt und Arbeitspaket über Zeiträume",
+      "state": "OPEN",
+      "status": "In review",
+      "addon": "Zeiterfassung",
+      "priority": "Mittel"
+    },
+    {
+      "position": 6,
+      "number": 83,
+      "title": "[Feature] Export: Monatsbericht als PDF/CSV und Projektbuchungen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Mittel"
+    },
+    {
+      "position": 7,
+      "number": 82,
+      "title": "[Feature] Urlaub und Krankheit für einen Zeitraum eintragen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Mittel"
+    },
+    {
+      "position": 8,
+      "number": 81,
+      "title": "[Feature] Halbe Tage: halber Urlaubstag, Heiligabend und Silvester",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Mittel"
+    },
+    {
+      "position": 9,
+      "number": 74,
+      "title": "[Feature] Weitere Banken und CSV-Import",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 10,
+      "number": 73,
+      "title": "[Feature] Buchungen aufteilen, Notizen und Tags",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 11,
+      "number": 72,
+      "title": "[Feature] Wiederkehrende Zahlungen und Verträge erkennen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 12,
+      "number": 71,
+      "title": "[Feature] Manuelle Zuordnung wieder auf „automatisch“ zurücksetzen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 13,
+      "number": 70,
+      "title": "[Test] Parser an weiteren ING-Kontoarten prüfen: Extra-Konto, Gemeinschaftskonto, Fremdwährung",
+      "state": "OPEN",
+      "status": "Backlog",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 14,
+      "number": 68,
+      "title": "[Feature] Regeln nach Richtung und Betrag einschränken, Vorschau der Treffer",
+      "state": "OPEN",
+      "status": "In review",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 15,
+      "number": 66,
+      "title": "[Feature] Home-Assistant-Sensoren für Ausgaben, Einnahmen und Kontostände",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 16,
+      "number": 65,
+      "title": "[Feature] Sparpläne und Überweisungen ins Depot als „Sparen & Anlegen“ statt Ausgabe",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 17,
+      "number": 64,
+      "title": "[Feature] Budgets je Kategorie",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 18,
+      "number": 58,
+      "title": "[Feature] Depotaufteilung nach Ländern, Branchen, Anlageklassen und Währungen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "ING Depot",
+      "priority": "Mittel"
+    },
+    {
+      "position": 19,
+      "number": 57,
+      "title": "[Feature] Home-Assistant-Sensoren je Position",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "ING Depot",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 20,
+      "number": 56,
+      "title": "[Test] Parser an echten Dokumenten prüfen: Dividende in Fremdwährung, Einzelkauf mit Provision",
+      "state": "OPEN",
+      "status": "Backlog",
+      "addon": "ING Depot",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 21,
+      "number": 53,
+      "title": "[Feature] Verlaufs-Chart des Depotwerts",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "ING Depot",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 22,
+      "number": 51,
+      "title": "[Feature] ING als zusätzliche Kursquelle",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "ING Depot",
+      "priority": "Mittel"
+    },
+    {
+      "position": 23,
+      "number": 50,
+      "title": "[Feature] Hinweis bei Positionen ohne frischen Kurs, Stuttgarter Kürzel nachrangig",
+      "state": "OPEN",
+      "status": "In review",
+      "addon": "ING Depot",
+      "priority": "Hoch"
+    },
+    {
+      "position": 24,
+      "number": 89,
+      "title": "[Bug] Haushaltsbuch-Releases 1.2.0 bis 1.4.0 fehlen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Repository",
+      "priority": "Hoch"
+    },
+    {
+      "position": 25,
+      "number": 49,
+      "title": "[Feature] Einstandswert je Position korrigierbar machen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "ING Depot",
+      "priority": "Hoch"
+    },
+    {
+      "position": 26,
+      "number": 55,
+      "title": "[Bug] Wertpapiernamen werden bei Umbenennung nicht aktualisiert",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "ING Depot",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 27,
+      "number": 62,
+      "title": "[Bug] Gutschriften ohne Regel mindern die Ausgaben, statt als Einnahme zu zählen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Haushaltsbuch",
+      "priority": "Hoch"
+    },
+    {
+      "position": 28,
+      "number": 63,
+      "title": "[Feature] Datensicherung: Regeln, Kategorien und manuelle Zuordnungen exportieren und importieren",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Haushaltsbuch",
+      "priority": "Hoch"
+    },
+    {
+      "position": 29,
+      "number": 75,
+      "title": "[Bug] Arbeit über Mitternacht lässt sich nicht erfassen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Zeiterfassung",
+      "priority": "Hoch"
+    },
+    {
+      "position": 30,
+      "number": 76,
+      "title": "[Technik] Datenbank-Migrationen vor der ersten Schemaänderung einführen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Zeiterfassung",
+      "priority": "Hoch"
+    },
+    {
+      "position": 31,
+      "number": 79,
+      "title": "[Bug] „Heute“ und laufende Zeit hängen von der Zeitzone des Containers ab",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Zeiterfassung",
+      "priority": "Hoch"
+    },
+    {
+      "position": 32,
+      "number": 85,
+      "title": "[Bug] Gerundetes Tagessoll: Wochensoll weicht vom Arbeitszeitmodell ab",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 33,
+      "number": 109,
+      "title": "[Feature] Konfigurierbar: aktueller oder letzter Monat beim Öffnen anzeigen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 34,
+      "number": 110,
+      "title": "[Feature] Konfigurierbar: aktueller oder letzter Monat beim Öffnen anzeigen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "ING Depot",
+      "priority": "Mittel"
+    },
+    {
+      "position": 35,
+      "number": 80,
+      "title": "[Feature] Vergessenes Ausstempeln: Hinweis und direkt beenden",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Zeiterfassung",
+      "priority": "Mittel"
+    },
+    {
+      "position": 36,
+      "number": 94,
+      "title": "[Feature] Skript zum Anlegen eines neuen Add-ons aus dem Grundgerüst",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Grundgerüst",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 37,
+      "number": 78,
+      "title": "[Feature] Stempeln und Sensoren über Home Assistant",
+      "state": "OPEN",
+      "status": "Backlog",
+      "addon": "Zeiterfassung",
+      "priority": "Hoch"
+    },
+    {
+      "position": 38,
+      "number": 77,
+      "title": "[Feature] Urlaubskonto",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Zeiterfassung",
+      "priority": "Hoch"
+    },
+    {
+      "position": 39,
+      "number": 52,
+      "title": "[Feature] Dividendenkalender: voraussichtlichen Zahltag statt Ex-Tag zeigen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "ING Depot",
+      "priority": "Mittel"
+    },
+    {
+      "position": 40,
+      "number": 69,
+      "title": "[Feature] Jahresübersicht und CSV-Export",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 41,
+      "number": 67,
+      "title": "[Feature] Mehrere PDFs auf einmal hochladen und Eingangsordner",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 42,
+      "number": 54,
+      "title": "[Feature] Aktiensplits, Spin-offs, Ein- und Auslieferungen auswerten",
+      "state": "OPEN",
+      "status": "Backlog",
+      "addon": "ING Depot",
+      "priority": "Niedrig"
+    },
+    {
+      "position": 43,
+      "number": 90,
+      "title": "[Feature] Fertige Images bereitstellen statt Build auf dem Gerät, Watchdog aktivieren",
+      "state": "OPEN",
+      "status": "In review",
+      "addon": "Repository",
+      "priority": "Mittel"
+    },
+    {
+      "position": 44,
+      "number": 91,
+      "title": "[Bug] Issue-Vorlagen und README kennen die Zeiterfassung nicht",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Repository",
+      "priority": "Mittel"
+    },
+    {
+      "position": 45,
+      "number": 92,
+      "title": "[Feature] „Neues Add-on“ nicht mehr im Add-on Store anzeigen",
+      "state": "CLOSED",
+      "status": "Done",
+      "addon": "Grundgerüst",
+      "priority": "Mittel"
+    },
+    {
+      "position": 46,
+      "number": 107,
+      "title": "[Feature] Standardkonto festlegen und in den Übersichten vorbelegen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "Haushaltsbuch",
+      "priority": "Mittel"
+    },
+    {
+      "position": 47,
+      "number": 108,
+      "title": "[Feature] Standarddepot festlegen und in den Übersichten vorbelegen",
+      "state": "OPEN",
+      "status": "Ready",
+      "addon": "ING Depot",
+      "priority": "Mittel"
+    }
+  ]
+}
