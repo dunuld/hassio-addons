@@ -14,8 +14,9 @@
 # Das Skript führt die Schritte aus CONTRIBUTING.md → „Neues Add-on anlegen“ aus:
 #   - kopiert templates/addon nach <slug>/ (ohne node_modules, dist, coverage, .angular)
 #   - macht aus config.yaml.template die config.yaml (ohne den Kommentar am Anfang,
-#     `stage: experimental` bleibt) und ersetzt alle Platzhalter (Neues Add-on, new_addon,
-#     new-addon, NewAddon, mdi:puzzle)
+#     `stage: experimental` und `watchdog` bleiben, `image` bleibt auskommentiert bis zum ersten
+#     Release) und ersetzt alle Platzhalter (Neues Add-on, new_addon, new-addon, NewAddon,
+#     mdi:puzzle)
 #   - trägt das Add-on in README.md, die Issue-Vorlagen, den Workflow Issue-Labels und
 #     .github/dependabot.yml ein
 #
@@ -296,5 +297,6 @@ Nächste Schritte (siehe CONTRIBUTING.md → „Neues Add-on anlegen“):
   - cd $slug && npm ci && npm run check
   - README.md, DOCS.md und CHANGELOG.md von $slug/ mit Inhalt füllen
   - icon.png und logo.png ergänzen (Checkliste fürs erste Release)
+  - zum ersten Release: image in $slug/config.yaml aktivieren (Images baut der Release-Workflow)
   - Backlog-Project: Option „$name“ im Feld „Add-on“ und in .github/workflows/backlog-sync.yml ergänzen
 EOF
