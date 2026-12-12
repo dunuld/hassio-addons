@@ -2,7 +2,7 @@ name: Automated Release
 
 # Tags haben die Form <add-on-verzeichnis>-v<version>, z. B. budget_tracker-v1.2.0.
 # Ablauf: Tag prüfen → CI, Code Quality und Images (parallel) → GitHub-Release erstellen.
-# Wird auch vom Workflow „Monatliches Release“ aufgerufen; dann existiert der Tag noch nicht und
+# Wird auch vom Workflow „Add-on-Releases“ aufgerufen; dann existiert der Tag noch nicht und
 # wird beim Erstellen des Releases auf dem aktuellen Commit angelegt.
 #
 # Images: Hat config.yaml einen Eintrag `image` (z. B. ghcr.io/dunuld/{arch}-addon-<slug>), wird

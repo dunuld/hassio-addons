@@ -1,18 +1,19 @@
-name: Monatliches Release
+name: Add-on-Releases
 
-# Einmal im Monat für jedes Add-on mit Änderungen ein Release (Add-ons mit
-# `stage: experimental` werden übersprungen). Logik: .github/scripts/monthly-release.sh
+# Veröffentlicht Add-on-Versionen, die noch kein Release haben, und sammelt einmal im Monat
+# Änderungen ohne Versionssprung in einem Release-PR (Add-ons mit `stage: experimental` werden
+# übersprungen). Logik: .github/scripts/addon-releases.sh
 #
-# 1. Hat die Version aus config.yaml noch kein Release (z. B. weil sie in einem Feature-PR
-#    erhöht wurde), wird sie über den Release-Workflow veröffentlicht (CI, Code Quality,
-#    Images in GHCR, Tag <addon>-v<version>, GitHub-Release mit Changelog-Eintrag).
-#    Das passiert direkt nach dem Merge (Push auf main mit geänderter config.yaml), nicht erst
-#    am Monatsersten: Der Supervisor liest config.yaml von main und lädt <image>:<version> –
+# 1. Release bei jedem Versionssprung: Hat die Version aus config.yaml noch kein Release
+#    (z. B. weil sie in einem Feature-PR erhöht wurde), wird sie über den Release-Workflow
+#    veröffentlicht (CI, Code Quality, Images in GHCR, Tag <addon>-v<version>, GitHub-Release
+#    mit Changelog-Eintrag). Das passiert direkt nach dem Merge (Push auf main mit geänderter
+#    config.yaml): Der Supervisor liest config.yaml von main und lädt <image>:<version> –
 #    bis das Image gebaut ist, schlagen Installation und Update dieser Version fehl.
-# 2. Gibt es seit dem letzten Release Änderungen ohne Versionssprung (z. B. Dependabot), legt
-#    der Workflow den PR „Monatliches Release“ (Branch release/monatlich) an, der die
-#    Patch-Version erhöht und CHANGELOG.md ergänzt. main ist geschützt, deshalb ein PR.
-#    Sobald er gemergt ist, veröffentlicht dieser Workflow die neuen Versionen sofort.
+# 2. Monatlicher Sammel-PR: Gibt es seit dem letzten Release Änderungen ohne Versionssprung
+#    (z. B. Dependabot), legt der Workflow am 1. jedes Monats den PR „Sammel-Release JJJJ-MM“
+#    (Branch release/monatlich) an, der die Patch-Version erhöht und CHANGELOG.md ergänzt.
+#    main ist geschützt, deshalb ein PR. Sobald er gemergt ist, greift Schritt 1.
 #
 # Voraussetzung für Schritt 2: Settings → Actions → General → „Allow GitHub Actions to create
 # and approve pull requests“.
@@ -29,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: monthly-release
+  group: addon-releases
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +53,7 @@ jobs:
           set -euo pipefail
           # Auch bei Push alle Add-ons prüfen: plan liefert nur Versionen ohne Tag, und ein in der
           # Concurrency-Warteschlange verdrängter Lauf wird so beim nächsten nachgeholt.
-          tags=$(.github/scripts/monthly-release.sh plan)
+          tags=$(.github/scripts/addon-releases.sh plan)
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "Zu veröffentlichen: \`$tags\`" >> "$GITHUB_STEP_SUMMARY"
 
@@ -92,7 +93,7 @@ jobs:
         id: bump
         run: |
           set -euo pipefail
-          .github/scripts/monthly-release.sh bump > "$RUNNER_TEMP/changes.md"
+          .github/scripts/addon-releases.sh bump > "$RUNNER_TEMP/changes.md"
           if [ -s "$RUNNER_TEMP/changes.md" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             { echo "### Versionssprünge"; echo; cat "$RUNNER_TEMP/changes.md"; } >> "$GITHUB_STEP_SUMMARY"
@@ -108,7 +109,7 @@ jobs:
           BRANCH: release/monatlich
         run: |
           set -euo pipefail
-          title="Monatliches Release $(date -u +%Y-%m)"
+          title="Sammel-Release $(date -u +%Y-%m)"
           git switch -c "$BRANCH"
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
@@ -118,7 +119,7 @@ jobs:
           body=$(printf '%s\n\n%s\n\n%s\n' \
             "Seit dem letzten Release gab es in diesen Add-ons Änderungen ohne Versionssprung. Der PR erhöht die Patch-Version und ergänzt CHANGELOG.md." \
             "$(cat "$RUNNER_TEMP/changes.md")" \
-            "Nach dem Merge veröffentlicht der Workflow *Monatliches Release* die neuen Versionen (inkl. CI und Code Quality). Changelog-Einträge können vor dem Merge noch angepasst werden.")
+            "Nach dem Merge veröffentlicht der Workflow *Add-on-Releases* die neuen Versionen (inkl. CI und Code Quality). Changelog-Einträge können vor dem Merge noch angepasst werden.")
 
           number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH" --jq '.[0].number // empty')
           if [ -n "$number" ]; then
