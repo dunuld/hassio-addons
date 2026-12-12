@@ -1,5 +1,5 @@
 name: ING Depot
-version: '1.4.1'
+version: '1.5.0'
 # Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
 # Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
 image: ghcr.io/dunuld/{arch}-addon-ing_depot

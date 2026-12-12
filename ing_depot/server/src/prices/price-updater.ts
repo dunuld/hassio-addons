@@ -1,6 +1,6 @@
 import type { PriceUpdateMode, PriceUpdateStatus } from '../../../shared/api-types.js';
 import { shiftDate, type DepotService } from '../depot.service.js';
-import type { YahooClient } from './yahoo.js';
+import { isLastResortSymbol, type YahooClient } from './yahoo.js';
 
 /** Börsenschluss für den täglichen Abruf (deutsche Zeit, nach Ende des Xetra-/Tradegate-Handels) */
 const DAILY_AT = '22:30';
@@ -94,6 +94,8 @@ export class PriceUpdater {
   private current: Promise<PriceUpdateStatus> | null = null;
   /** Bereits erfolglos gesuchte Jahresschlusskurse – nicht bei jedem Lauf erneut anfragen */
   private readonly missingYearEnds = new Set<string>();
+  /** ISINs, deren Stuttgarter Kürzel seit dem Start bereits neu gesucht wurde */
+  private readonly recheckedSymbols = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -177,6 +179,26 @@ export class PriceUpdater {
       if (symbols.has(isin)) return symbols.get(isin)!;
       const security = online.get(isin)!;
       let symbol = security.symbol ?? security.resolved;
+      // Ermittelte Stuttgarter Kürzel (frühere Versionen) einmal je Start neu suchen – inzwischen
+      // gibt es vielleicht einen besseren Handelsplatz
+      const recheck =
+        !security.symbol &&
+        !!security.resolved &&
+        isLastResortSymbol(security.resolved) &&
+        !this.recheckedSymbols.has(isin);
+      if (recheck) {
+        try {
+          const found = await this.yahoo.findSymbol(isin);
+          this.recheckedSymbols.add(isin);
+          if (found && found !== symbol) {
+            symbol = found;
+            this.depot.setResolvedSymbol(isin, symbol);
+          }
+        } catch {
+          // Suche nicht erreichbar: beim nächsten Abruf erneut versuchen, bis dahin altes Kürzel
+        }
+        await this.pause();
+      }
       if (!symbol) {
         symbol = await this.yahoo.findSymbol(isin);
         await this.pause();

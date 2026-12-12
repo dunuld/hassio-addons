@@ -712,3 +712,114 @@ describe('Umtausch und Vorabpauschale', () => {
     expect(overview.positions[0]).toMatchObject({ quantity: 10, dividendsNetCents: 0 });
   });
 });
+
+describe('Kursalter und Kürzelprüfung', () => {
+  const buy = tx('buy', '2026-02-10', WORLD, 10, { grossCents: 50000 });
+  const statement = [
+    { date: '2026-03-31', isin: WORLD, quantity: 10 },
+    { date: '2026-06-30', isin: WORLD, quantity: 10 },
+  ];
+
+  it('kennzeichnet Kurse, die älter als 3 Börsentage sind', () => {
+    // 01.07.2026 ist ein Mittwoch; Wochenenden zählen nicht mit
+    const at = (date: string) =>
+      computeOverview(
+        input({ transactions: [buy], prices: [{ isin: WORLD, date, price: 60, source: 'yahoo' }] }),
+      ).positions[0]!;
+    expect(at('2026-07-01')).toMatchObject({ priceAgeDays: 0, priceStale: false });
+    expect(at('2026-06-26')).toMatchObject({ priceAgeDays: 3, priceStale: false });
+    expect(at('2026-06-25')).toMatchObject({ priceAgeDays: 4, priceStale: true });
+    expect(at('2026-03-31')).toMatchObject({ priceStale: true });
+  });
+
+  it('bewertet vergangene Jahre zum 31.12. und Positionen ohne Kurs gar nicht', () => {
+    const lastYear = computeOverview(
+      input({
+        year: 2025,
+        transactions: [tx('buy', '2025-02-10', WORLD, 1, { grossCents: 5000 })],
+        // 30.12.2025: letzter Handelstag vor Silvester
+        prices: [{ isin: WORLD, date: '2025-12-30', price: 55, source: 'yahoo' }],
+      }),
+    ).positions[0]!;
+    expect(lastYear).toMatchObject({ priceAgeDays: 0, priceStale: false });
+
+    const none = computeOverview(input({ transactions: [buy] })).positions[0]!;
+    expect(none).toMatchObject({ price: null, priceAgeDays: null, priceStale: false });
+  });
+
+  it('meldet starke Abweichungen zum Kurs des letzten Depotauszugs', () => {
+    const check = (prices: PortfolioInput['prices']) =>
+      computeOverview(input({ transactions: [buy], statement, prices })).positions[0]!.priceCheck;
+    const march = [
+      { isin: WORLD, date: '2026-03-31', price: 50, source: 'document' as const },
+      { isin: WORLD, date: '2026-03-31', price: 50.2, source: 'yahoo' as const },
+    ];
+    const june = (online: number): PortfolioInput['prices'] => [
+      ...march,
+      { isin: WORLD, date: '2026-06-30', price: 80, source: 'document' },
+      { isin: WORLD, date: '2026-06-30', price: online, source: 'yahoo' },
+    ];
+
+    expect(check(june(90))).toEqual({
+      date: '2026-06-30',
+      documentPrice: 80,
+      onlinePrice: 90,
+      deviationPct: 12.5,
+    });
+    expect(check(june(70))).toMatchObject({ deviationPct: -12.5 });
+    // Bis 5 % gilt der Kurs als plausibel
+    expect(check(june(83.9))).toBeNull();
+    // Maßgeblich ist der jüngste Auszug, zu dessen Stichtag ein Online-Kurs vorliegt
+    expect(
+      check([
+        { isin: WORLD, date: '2026-03-31', price: 50, source: 'document' },
+        { isin: WORLD, date: '2026-03-31', price: 60, source: 'yahoo' },
+        { isin: WORLD, date: '2026-06-30', price: 80, source: 'document' },
+        { isin: WORLD, date: '2026-07-01', price: 99, source: 'yahoo' },
+      ]),
+    ).toMatchObject({ date: '2026-03-31', deviationPct: 20 });
+  });
+
+  it('prüft nichts ohne Online-Kurs am Stichtag eines Depotauszugs', () => {
+    const overview = computeOverview(
+      input({
+        transactions: [buy],
+        statement,
+        prices: [
+          { isin: WORLD, date: '2026-06-30', price: 80, source: 'document' },
+          { isin: WORLD, date: '2026-06-30', price: 99, source: 'manual' },
+          // Kein Auszug an diesem Tag (z. B. Kaufabrechnung)
+          { isin: WORLD, date: '2026-02-10', price: 50, source: 'document' },
+          { isin: WORLD, date: '2026-02-10', price: 99, source: 'yahoo' },
+        ],
+      }),
+    );
+    expect(overview.positions[0]!.priceCheck).toBeNull();
+  });
+
+  it('übernimmt Kursalter und Kürzelprüfung beim Zusammenfassen der Depots', () => {
+    const withCheck = computeOverview(
+      input({
+        transactions: [buy],
+        statement,
+        prices: [
+          { isin: WORLD, date: '2026-06-30', price: 80, source: 'document' },
+          { isin: WORLD, date: '2026-06-30', price: 99, source: 'yahoo' },
+        ],
+      }),
+    );
+    const withoutPrice = computeOverview(input({ transactions: [buy] }));
+    const merged = mergeOverviews(
+      [
+        { name: 'B', overview: withoutPrice },
+        { name: 'A', overview: withCheck },
+      ],
+      { year: 2026, today: '2026-07-01', exemptionCents: 0 },
+    );
+    expect(merged.positions[0]).toMatchObject({
+      priceAgeDays: 1,
+      priceStale: false,
+      priceCheck: { date: '2026-06-30', deviationPct: 23.8 },
+    });
+  });
+});

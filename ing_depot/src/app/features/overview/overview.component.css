@@ -145,3 +145,14 @@
 .cost-source.open {
   color: var(--app-warning-text);
 }
+
+/* Kurs älter als einige Börsentage bzw. Online-Kurs passt nicht zum Depotauszug */
+.price-date.stale,
+.price-check {
+  color: var(--app-warning-text);
+  font-weight: 500;
+}
+
+.price-check {
+  font-size: 0.8rem;
+}

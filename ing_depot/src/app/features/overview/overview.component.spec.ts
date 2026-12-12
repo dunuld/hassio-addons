@@ -17,6 +17,9 @@ const position: Position = {
   price: 80,
   priceDate: '2026-06-30',
   priceSource: 'manual',
+  priceAgeDays: 1,
+  priceStale: false,
+  priceCheck: null,
   priceEntity: null,
   onlinePrices: true,
   priceSymbol: null,
@@ -427,6 +430,48 @@ describe('OverviewComponent', () => {
     http.expectOne('api/overview?year=2026').flush(overview());
     fixture.detectChanges();
     expect(el.querySelector('.edit-row')).toBeNull();
+  });
+
+  it('hebt veraltete Kurse hervor und nennt die mögliche Ursache', () => {
+    const stale = { ...position, priceStale: true, priceAgeDays: 7 };
+    const { el, component } = render(
+      overview({ positions: [stale, { ...position, isin: 'DE0005190003' }] }),
+    );
+    const dates = el.querySelectorAll<HTMLElement>('.price-date');
+    expect(dates[0]!.classList).toContain('stale');
+    expect(dates[0]!.title).toContain('7 Börsentage alt');
+    expect(dates[0]!.title).toContain('IWDA.L keinen aktuellen Kurs');
+    expect(dates[1]!.classList).not.toContain('stale');
+    expect(dates[1]!.title).toBe('');
+
+    expect(component.priceDateTitle({ ...stale, resolvedSymbol: null })).toContain(
+      'kein Yahoo-Kürzel gefunden',
+    );
+    expect(component.priceDateTitle({ ...stale, priceSymbol: 'ABC.SG' })).toContain(
+      'ABC.SG (Börse Stuttgart)',
+    );
+    expect(component.priceDateTitle({ ...stale, onlinePrices: false })).toContain('abgeschaltet');
+  });
+
+  it('weist auf ein womöglich falsches Kürzel hin', () => {
+    const check = {
+      date: '2026-06-30',
+      documentPrice: 80,
+      onlinePrice: 90,
+      deviationPct: 12.5,
+    };
+    const { el, component } = render(
+      overview({ positions: [{ ...position, priceSource: 'yahoo', priceCheck: check }] }),
+    );
+    const hint = el.querySelector<HTMLElement>('.price-check')!;
+    expect(hint.textContent).toContain('Kürzel prüfen');
+    expect(hint.title).toContain('Online-Kurs am 30.06.2026');
+    expect(sq(hint.title)).toContain(sq('Depotauszug 80,00 € (+12,50 %)'));
+    expect(hint.title).toContain('Das Kürzel IWDA.L passt vermutlich nicht');
+    expect(
+      component.priceCheckTitle({ ...position, resolvedSymbol: null, priceCheck: check }),
+    ).toContain('Das Kürzel passt');
+    expect(component.priceCheckTitle(position)).toBe('');
   });
 
   it('kennzeichnet die Herkunft des Einstands', () => {

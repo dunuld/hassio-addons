@@ -178,7 +178,16 @@
               <td class="num">
                 {{ price(p.price) }}
                 @if (p.priceDate) {
-                  <div class="muted">{{ date(p.priceDate) }} · {{ sourceLabel(p) }}</div>
+                  <div
+                    class="muted price-date"
+                    [class.stale]="p.priceStale"
+                    [title]="priceDateTitle(p)"
+                  >
+                    {{ date(p.priceDate) }} · {{ sourceLabel(p) }}
+                  </div>
+                }
+                @if (p.priceCheck) {
+                  <div class="price-check" [title]="priceCheckTitle(p)">Kürzel prüfen</div>
                 }
               </td>
               <td class="num">

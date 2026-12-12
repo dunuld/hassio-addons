@@ -147,6 +147,19 @@ Der aktuelle Kurs einer Position stammt aus der jeweils jüngsten Quelle:
 Liegen für einen Tag mehrere Kurse vor, gilt die Reihenfolge der Liste – ein manueller Kurs
 schlägt alle anderen desselben Tages.
 
+In der Positionsliste stehen unter dem Kurs sein Datum und seine Quelle. Hinweise:
+
+- **Hervorgehobenes Kursdatum:** Der Kurs ist älter als 3 Börsentage (bezogen auf heute bzw. den
+  31.12. bei vergangenen Jahren; Wochenenden und Xetra-Feiertage zählen nicht mit) und vermutlich
+  veraltet – etwa weil kein Yahoo-Kürzel gefunden wurde und der Kurs noch aus dem letzten Dokument
+  stammt. Der Tooltip nennt die vermutliche Ursache. Abhilfe: unter **Kurs** ein Kürzel oder den
+  aktuellen Kurs eintragen.
+- **Kürzel prüfen:** Am Stichtag des letzten Depotauszugs, zu dem auch ein Online-Kurs vorliegt,
+  weicht der Online-Kurs um mehr als 5 % vom Kurs des Auszugs ab. Das Kürzel gehört dann
+  vermutlich zu einem anderen Wertpapier oder einer anderen Anteilsklasse. Nach dem Eintragen eines
+  anderen Kürzels verwirft das Add-on die Online-Kurse des alten; der Hinweis verschwindet, sobald
+  ein Depotauszug mit dem neuen Kürzel unauffällig ist.
+
 ### Dividendenkalender
 
 Der Reiter **Dividenden** zeigt für ein Jahr alle Dividenden je Monat, mit Depot- und Jahresauswahl:
@@ -181,10 +194,14 @@ Einstellung `price_update` einmal täglich nach Börsenschluss oder laufend wäh
 Abruf jederzeit anstoßen, auch mit `price_update: off`. Die Statuszeile zeigt den letzten Abruf und
 eventuelle Probleme.
 
-- **Kürzel:** Das Yahoo-Kürzel wird beim ersten Abruf über die ISIN gesucht; Börsenplätze in Euro
-  (Xetra zuerst) werden bevorzugt. Findet Yahoo nur eine Notierung in einer anderen Währung (z. B.
-  bei irischen ETFs oder US-Aktien), wird der Kurs mit dem aktuellen Devisenkurs in EUR umgerechnet
-  und auf Cent gerundet. Er kann dadurch leicht vom Xetra-Kurs abweichen.
+- **Kürzel:** Das Yahoo-Kürzel wird beim ersten Abruf über die ISIN gesucht; liquide Börsenplätze
+  in Euro werden bevorzugt: Xetra, dann die Heimatbörsen der Euro-Länder (Paris, Amsterdam,
+  Mailand …), dann Frankfurt und die Regionalbörsen. Findet Yahoo nur eine Notierung in einer
+  anderen Währung (z. B. bei irischen ETFs oder US-Aktien), wird der Kurs mit dem aktuellen
+  Devisenkurs in EUR umgerechnet und auf Cent gerundet. Er kann dadurch leicht vom Xetra-Kurs
+  abweichen. Die **Börse Stuttgart** (`.SG`) kommt erst nach allen anderen Handelsplätzen infrage:
+  Yahoo liefert dort oft keine Schlusskurse vergangener Tage und teils veraltete Kurse. Ein
+  automatisch ermitteltes Stuttgarter Kürzel sucht das Add-on nach jedem Start einmal neu.
 - **Eigenes Kürzel:** Unter **Kurs** in der Positionsliste kannst du ein Kürzel fest eintragen, z. B.
   `VGWL.DE` für den Vanguard FTSE All-World an Xetra. Das Kürzel findest du auf
   [finance.yahoo.com](https://finance.yahoo.com) über die Suche nach dem Wertpapier.

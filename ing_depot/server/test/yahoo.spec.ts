@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { YahooClient, YahooError, berlinDate, type FetchFn } from '../src/prices/yahoo.js';
+import {
+  YahooClient,
+  YahooError,
+  berlinDate,
+  exchangeRank,
+  isLastResortSymbol,
+  type FetchFn,
+} from '../src/prices/yahoo.js';
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status });
@@ -75,6 +82,48 @@ describe('YahooClient.findSymbol', () => {
       ]).findSymbol('IE'),
     ).toBe('VWRD.L');
     expect(await client([]).findSymbol('IE')).toBeNull();
+  });
+
+  it('wählt Stuttgart erst nach allen anderen Handelsplätzen, liquide Börsen zuerst', async () => {
+    const quotes = (list: [string, string][]) => () =>
+      json({ quotes: list.map(([symbol, exchange]) => ({ symbol, exchange })) });
+    const client = (list: [string, string][]) =>
+      new YahooClient({ fetchFn: fakeFetch({ 'search?q=': quotes(list) }).fn });
+
+    // Amundi-ETF: Stuttgart vor Paris in Yahoos Reihenfolge
+    expect(
+      await client([
+        ['CW8.SG', 'STU'],
+        ['CW8.PA', 'PAR'],
+      ]).findSymbol('LU'),
+    ).toBe('CW8.PA');
+    // Auch eine Notierung in Fremdwährung geht Stuttgart vor
+    expect(
+      await client([
+        ['X.SG', 'STU'],
+        ['X.L', 'LSE'],
+      ]).findSymbol('IE'),
+    ).toBe('X.L');
+    // Heimatbörse vor Frankfurt und Regionalbörsen
+    expect(
+      await client([
+        ['AI.F', 'FRA'],
+        ['AI.MU', 'MUN'],
+        ['AI.PA', 'PAR'],
+      ]).findSymbol('FR'),
+    ).toBe('AI.PA');
+    // Nur Stuttgart gefunden: besser als nichts
+    expect(await client([['X.SG', 'STU']]).findSymbol('LU')).toBe('X.SG');
+  });
+
+  it('ordnet Handelsplätze und erkennt Stuttgarter Kürzel', () => {
+    expect(exchangeRank('GER')).toBe(0);
+    expect(exchangeRank('FRA')).toBeLessThan(exchangeRank('MUN'));
+    expect(exchangeRank('NMS')).toBeLessThan(exchangeRank('STU'));
+    expect(exchangeRank('MUN')).toBeLessThan(exchangeRank('NMS'));
+    expect(isLastResortSymbol('CW8.SG')).toBe(true);
+    expect(isLastResortSymbol('cw8.sg')).toBe(true);
+    expect(isLastResortSymbol('SGLD.L')).toBe(false);
   });
 
   it('ignoriert Einträge ohne Kürzel und kodiert die ISIN in der URL', async () => {
