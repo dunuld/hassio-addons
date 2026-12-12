@@ -1,5 +1,8 @@
 # Home-Assistant-Addon "Zeiterfassung"
-# Der Supervisor übergibt BUILD_FROM; wir nutzen bewusst node:24-alpine (multi-arch: amd64, aarch64).
+# Der Release-Workflow (.github/workflows/release.yml) baut das Image je Architektur (amd64,
+# aarch64) und veröffentlicht es in GitHub Packages; der Supervisor lädt es über `image` in
+# config.yaml, statt es auf dem Gerät zu bauen. Basis ist bewusst node:24-alpine statt eines
+# Home-Assistant-Basisimages – BUILD_FROM wird deshalb nicht verwendet (und es gibt keine build.yaml).
 
 # ---- Build: Angular-Frontend + TypeScript-Server ----
 FROM node:24-alpine AS build

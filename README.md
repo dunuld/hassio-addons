@@ -68,7 +68,8 @@ je Jahr._
       ```
 
 2. Im Add-on Store nach dem gewünschten Add-on (z. B. **Haushaltsbuch**) suchen und es
-   **installieren**.
+   **installieren**. Home Assistant lädt dabei ein fertiges Image für die Architektur des
+   Geräts (amd64 oder aarch64) – das Add-on wird nicht auf dem Gerät gebaut.
 3. Das Add-on **starten** und die Hinweise in seiner Dokumentation befolgen.
 
 ## Support
