@@ -1,5 +1,8 @@
 name: ING Depot
-version: '1.4.0'
+version: '1.4.1'
+# Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
+# Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
+image: ghcr.io/dunuld/{arch}-addon-ing_depot
 slug: ing_depot
 description: Depotübersicht aus ING-PDFs (Abrechnungen, Ertragsabrechnungen, Depotauszüge)
 arch:
@@ -12,6 +15,8 @@ init: true
 ingress: true
 ingress_port: 8099
 ingress_stream: false
+# Startet das Add-on neu, wenn der Health-Check nicht mehr antwortet
+watchdog: http://[HOST]:[PORT:8099]/api/health
 panel_icon: mdi:chart-line
 panel_title: ING Depot
 panel_admin: false

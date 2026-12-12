@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, errorHandler, ipFilter, normalizeIp } from '../src/app.js';
+import { createApp, HEALTH_PATH, errorHandler, ipFilter, normalizeIp } from '../src/app.js';
 import { INGRESS_PROXY_IP, loadConfig, readAddonOptions } from '../src/config.js';
 import { badRequest, HttpError, notFound, parseId } from '../src/http-error.js';
 
@@ -169,10 +169,22 @@ describe('HTTP-Server', () => {
   it('blockiert im Addon-Modus Anfragen, die nicht vom Ingress-Proxy kommen', async () => {
     // supertest verbindet über Loopback
     const blocked = createApp({ allowedIps: [INGRESS_PROXY_IP] });
-    await request(blocked).get('/api/health').set('X-Forwarded-For', INGRESS_PROXY_IP).expect(403);
+    await request(blocked).get('/api/unknown').set('X-Forwarded-For', INGRESS_PROXY_IP).expect(403);
+    await request(blocked).get('/').expect(403);
 
     const allowed = createApp({ allowedIps: [INGRESS_PROXY_IP, '127.0.0.1', '::1'] });
     await request(allowed).get('/api/health').expect(200);
+  });
+
+  it('lässt den Health-Check für den Watchdog auch ohne Ingress-Proxy zu', async () => {
+    // Der Supervisor-Watchdog ruft /api/health direkt auf, nicht über den Ingress-Proxy.
+    const app = createApp({ allowedIps: [INGRESS_PROXY_IP], version: '1.2.3' });
+    await request(app).get(HEALTH_PATH).expect(200, { status: 'ok', version: '1.2.3' });
+    await request(app).head(HEALTH_PATH).expect(200);
+    // Nur genau dieser Pfad und nur lesend
+    await request(app).post(HEALTH_PATH).expect(403);
+    await request(app).get('/api/health/').expect(403);
+    await request(app).get('/api/HEALTH').expect(403);
   });
 
   it('normalisiert IPv4-mapped-Adressen', () => {
