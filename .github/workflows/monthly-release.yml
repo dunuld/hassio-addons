@@ -5,7 +5,10 @@ name: Monatliches Release
 #
 # 1. Hat die Version aus config.yaml noch kein Release (z. B. weil sie in einem Feature-PR
 #    erhöht wurde), wird sie über den Release-Workflow veröffentlicht (CI, Code Quality,
-#    Tag <addon>-v<version>, GitHub-Release mit Changelog-Eintrag).
+#    Images in GHCR, Tag <addon>-v<version>, GitHub-Release mit Changelog-Eintrag).
+#    Das passiert direkt nach dem Merge (Push auf main mit geänderter config.yaml), nicht erst
+#    am Monatsersten: Der Supervisor liest config.yaml von main und lädt <image>:<version> –
+#    bis das Image gebaut ist, schlagen Installation und Update dieser Version fehl.
 # 2. Gibt es seit dem letzten Release Änderungen ohne Versionssprung (z. B. Dependabot), legt
 #    der Workflow den PR „Monatliches Release“ (Branch release/monatlich) an, der die
 #    Patch-Version erhöht und CHANGELOG.md ergänzt. main ist geschützt, deshalb ein PR.
@@ -32,11 +35,6 @@ concurrency:
 jobs:
   plan:
     name: Offene Releases ermitteln
-    # Push-Läufe nur für den gemergten Release-PR, nicht für jeden Versionssprung
-    if: >-
-      github.event_name != 'push' ||
-      contains(github.event.head_commit.message, 'release/monatlich') ||
-      contains(github.event.head_commit.message, 'Monatliches Release')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -50,16 +48,10 @@ jobs:
 
       - name: Add-ons ohne Release ermitteln
         id: plan
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = push ]; then
-            # Nur die Add-ons, deren config.yaml der Release-PR geändert hat
-            export ONLY=$(git diff --name-only "$BEFORE" HEAD -- '*/config.yaml' | xargs -r -n1 dirname \
-              | jq --raw-input --slurp --compact-output 'split("\n") | map(select(length > 0))')
-          fi
+          # Auch bei Push alle Add-ons prüfen: plan liefert nur Versionen ohne Tag, und ein in der
+          # Concurrency-Warteschlange verdrängter Lauf wird so beim nächsten nachgeholt.
           tags=$(.github/scripts/monthly-release.sh plan)
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "Zu veröffentlichen: \`$tags\`" >> "$GITHUB_STEP_SUMMARY"
@@ -74,6 +66,8 @@ jobs:
         tag: ${{ fromJSON(needs.plan.outputs.tags) }}
     permissions:
       contents: write
+      # Images nach GHCR pushen (Job „images“ im Release-Workflow)
+      packages: write
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ matrix.tag }}

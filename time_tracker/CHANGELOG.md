@@ -18,6 +18,21 @@
 - Neue Endpunkte `GET /api/report` und `GET /api/report/bookings` (nur Daten des angemeldeten
   Benutzers); keine Änderung am Datenbank-Schema
 
+## 0.3.1 (2026-12-08)
+
+### Geändert
+
+- Installation und Updates laden ein fertiges Image (amd64, aarch64) aus GitHub Packages, statt
+  das Add-on auf dem Gerät zu bauen – deutlich schneller und ohne `npm ci`/Angular-Build auf dem
+  Raspberry Pi (#90)
+- Watchdog (#90): Der Supervisor prüft `/api/health` und startet das Add-on neu, wenn der Server
+  nicht mehr antwortet
+
+### Technik
+
+- Der Health-Check `/api/health` ist vom Ingress-IP-Filter ausgenommen (nur GET/HEAD), weil der
+  Watchdog ihn direkt und nicht über den Ingress-Proxy aufruft (#90)
+
 ## 0.3.0 (2026-12-06)
 
 ### Hinzugefügt

@@ -34,13 +34,23 @@ export function normalizeIp(ip: string | undefined): string {
 }
 
 /**
+ * Health-Check (Status und Version). Der Watchdog des Supervisors (`watchdog` in config.yaml)
+ * fragt ihn direkt über das interne Netz ab, nicht über den Ingress-Proxy – deshalb ist er vom
+ * IP-Filter ausgenommen.
+ */
+export const HEALTH_PATH = '/api/health';
+
+/**
  * Lässt nur Anfragen von erlaubten IPs zu (z. B. HA-Ingress-Proxy).
  * Bewertet wird die Socket-Adresse – X-Forwarded-For wird bewusst ignoriert.
+ * `publicPaths` sind für GET/HEAD von jeder Adresse erreichbar (exakter Pfad, z. B. HEALTH_PATH).
  */
-export function ipFilter(allowedIps: string[]): RequestHandler {
+export function ipFilter(allowedIps: string[], publicPaths: string[] = []): RequestHandler {
   const allowed = new Set(allowedIps.map(normalizeIp));
+  const open = new Set(publicPaths);
   return (req, res, next) => {
     if (allowed.has(normalizeIp(req.socket.remoteAddress))) return next();
+    if ((req.method === 'GET' || req.method === 'HEAD') && open.has(req.path)) return next();
     res.status(403).type('text/plain').send('Forbidden: Zugriff nur über Home Assistant Ingress');
   };
 }
@@ -51,7 +61,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   app.set('trust proxy', false);
   app.locals['db'] = db;
 
-  if (options.allowedIps?.length) app.use(ipFilter(options.allowedIps));
+  if (options.allowedIps?.length) app.use(ipFilter(options.allowedIps, [HEALTH_PATH]));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

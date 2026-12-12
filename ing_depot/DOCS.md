@@ -14,7 +14,8 @@ Beträge, realisierte Gewinne, ausgezahlte Dividenden und Kursgewinne.
 1. Das Repository `https://github.com/dunuld/hassio-addons` im Add-on Store hinzufügen
    (**Einstellungen → Add-ons → Add-on Store → ⋮ → Repositories**).
 2. Im Add-on Store nach **ING Depot** suchen und auf **Installieren** klicken.
-3. Das Add-on **starten**.
+3. Das Add-on **starten**. Optional **Watchdog** aktivieren – der Supervisor startet das
+   Add-on dann neu, wenn es nicht mehr antwortet.
 4. Optional **In Seitenleiste anzeigen** aktivieren.
 5. Über **Benutzeroberfläche öffnen** oder das Panel in der Seitenleiste starten.
 

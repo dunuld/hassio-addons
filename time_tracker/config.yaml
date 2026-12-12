@@ -1,5 +1,8 @@
 name: Zeiterfassung
 version: '0.4.0'
+# Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
+# Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
+image: ghcr.io/dunuld/{arch}-addon-time_tracker
 slug: time_tracker
 description: Arbeitszeiterfassung mit Kommen/Gehen, Home Office, Arbeitspaketen und Überstundenkonto
 arch:
@@ -13,6 +16,8 @@ init: true
 ingress: true
 ingress_port: 8099
 ingress_stream: false
+# Startet das Add-on neu, wenn der Health-Check nicht mehr antwortet
+watchdog: http://[HOST]:[PORT:8099]/api/health
 # Lesezugriff auf die Supervisor-API (/info) für die Zeitzone aus Home Assistant
 hassio_api: true
 panel_icon: mdi:clock-check-outline

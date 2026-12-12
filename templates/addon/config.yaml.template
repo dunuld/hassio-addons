@@ -4,6 +4,10 @@
 # Verzeichnis im Repository-Root in config.yaml umbenennen.
 name: Neues Add-on
 version: '0.1.0'
+# Fertiges Image aus GitHub Packages statt Build auf dem Gerät ({arch} setzt der Supervisor ein,
+# Tag = version; gebaut vom Release-Workflow). Erst zum ersten Release aktivieren (Checkliste in
+# CONTRIBUTING.md): Solange es zur Version kein Image gibt, schlägt die Installation fehl.
+# image: ghcr.io/dunuld/{arch}-addon-new_addon
 slug: new_addon
 description: Grundgerüst für ein weiteres Home Assistant Add-on
 # Im Add-on Store als experimentell markiert, solange das Add-on keine Funktion hat
@@ -18,6 +22,8 @@ init: true
 ingress: true
 ingress_port: 8099
 ingress_stream: false
+# Startet das Add-on neu, wenn der Health-Check nicht mehr antwortet
+watchdog: http://[HOST]:[PORT:8099]/api/health
 panel_icon: mdi:puzzle
 panel_title: Neues Add-on
 panel_admin: false

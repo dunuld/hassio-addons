@@ -1,9 +1,15 @@
 name: Automated Release
 
 # Tags haben die Form <add-on-verzeichnis>-v<version>, z. B. budget_tracker-v1.2.0.
-# Ablauf: Tag prüfen → CI und Code Quality für dieses Add-on → GitHub-Release erstellen.
+# Ablauf: Tag prüfen → CI, Code Quality und Images (parallel) → GitHub-Release erstellen.
 # Wird auch vom Workflow „Monatliches Release“ aufgerufen; dann existiert der Tag noch nicht und
 # wird beim Erstellen des Releases auf dem aktuellen Commit angelegt.
+#
+# Images: Hat config.yaml einen Eintrag `image` (z. B. ghcr.io/dunuld/{arch}-addon-<slug>), wird
+# je Architektur aus `arch` ein Image gebaut (nativ: amd64 auf ubuntu-24.04, aarch64 auf
+# ubuntu-24.04-arm), als <image>:<version> nach GHCR gepusht und geprüft, dass es ohne Anmeldung
+# abrufbar (öffentlich) ist. Das Release entsteht erst danach – kein Release ohne Image.
+# Neue GHCR-Pakete sind privat; einmalig je Paket auf „Public“ stellen (CONTRIBUTING.md → Release).
 on:
   push:
     tags:
@@ -29,6 +35,8 @@ jobs:
       addons: ${{ steps.tag.outputs.addons }}
       version: ${{ steps.tag.outputs.version }}
       name: ${{ steps.tag.outputs.name }}
+      image: ${{ steps.tag.outputs.image }}
+      arches: ${{ steps.tag.outputs.arches }}
 
     steps:
       - name: Repository klonen
@@ -38,6 +46,7 @@ jobs:
         id: tag
         env:
           TAG_NAME: ${{ inputs.tag || github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           # Alles vor dem letzten "-v" ist das Add-on, der Rest die Version.
           addon="${TAG_NAME%-v*}"
@@ -66,12 +75,28 @@ jobs:
             fi
           fi
 
+          # Fertiges Image (optional): `image` muss {arch} enthalten und nach ghcr.io/<owner> zeigen.
+          image=$(yq -r '.image // ""' "$config")
+          arches=$(yq -r '.arch // [] | join(",")' "$config" | jq --raw-input --compact-output 'split(",")')
+          if [ -n "$image" ]; then
+            if [[ "$image" != "ghcr.io/${OWNER,,}/"*"{arch}"* ]]; then
+              echo "::error file=$config::image '$image' muss mit ghcr.io/${OWNER,,}/ beginnen und {arch} enthalten."
+              exit 1
+            fi
+            if ! jq -e 'length > 0 and all(. == "amd64" or . == "aarch64")' <<<"$arches" >/dev/null; then
+              echo "::error file=$config::arch '$arches': Images werden nur für amd64 und aarch64 gebaut."
+              exit 1
+            fi
+          fi
+
           {
             echo "tag=$TAG_NAME"
             echo "addon=$addon"
             echo "addons=$(jq --null-input --compact-output --arg a "$addon" '[$a]')"
             echo "version=$version"
             echo "name=$(yq -r '.name' "$config")"
+            echo "image=$image"
+            echo "arches=$arches"
           } >> "$GITHUB_OUTPUT"
 
   ci:
@@ -88,9 +113,99 @@ jobs:
     with:
       addons: ${{ needs.prepare.outputs.addons }}
 
+  images:
+    name: Image ${{ matrix.arch }}
+    needs: prepare
+    # Ohne `image` in config.yaml baut der Supervisor das Add-on selbst – dann kein Image.
+    # Läuft parallel zu CI/Code Quality: Die Version steht schon auf main und der Supervisor
+    # verlangt ihr Image – je früher es existiert, desto kürzer scheitern Updates.
+    if: ${{ needs.prepare.outputs.image != '' }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(needs.prepare.outputs.arches) }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+
+    steps:
+      - name: Repository klonen
+        uses: actions/checkout@v7
+
+      - name: Image-Namen bestimmen
+        id: image
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          name="${IMAGE//\{arch\}/$ARCH}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "Image: \`$name:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@v4
+
+      - name: Bei der GitHub Container Registry anmelden
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Image bauen und pushen
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ needs.prepare.outputs.addon }}
+          platforms: linux/${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
+          push: true
+          # Ein schlichtes Image je Architektur (ohne Attestation-Index), wie es der Supervisor erwartet
+          provenance: false
+          sbom: false
+          tags: ${{ steps.image.outputs.name }}:${{ needs.prepare.outputs.version }}
+          # Überschreibt die allgemeinen Labels aus dem Dockerfile; source verknüpft das Paket mit dem Repository.
+          labels: |
+            io.hass.name=${{ needs.prepare.outputs.name }}
+            io.hass.type=addon
+            io.hass.arch=${{ matrix.arch }}
+            io.hass.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ needs.prepare.outputs.addon }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ needs.prepare.outputs.addon }}-${{ matrix.arch }}
+
+      - name: Prüfen, dass das Image öffentlich abrufbar ist
+        env:
+          NAME: ${{ steps.image.outputs.name }}
+        run: |
+          # Der Supervisor lädt ohne Anmeldung – ein privates Paket würde jede Installation scheitern lassen.
+          repo="${NAME#ghcr.io/}"
+          accept='application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json'
+          accept="$accept,application/vnd.docker.distribution.manifest.v2+json,application/vnd.docker.distribution.manifest.list.v2+json"
+          if token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er '.token') \
+            && curl -fsS -o /dev/null -H "Authorization: Bearer $token" -H "Accept: $accept" \
+              "https://ghcr.io/v2/$repo/manifests/$VERSION"; then
+            echo "$NAME:$VERSION ist öffentlich abrufbar."
+            exit 0
+          fi
+          package="${repo#*/}"
+          echo "::error::$NAME:$VERSION wurde gepusht, ist aber nicht öffentlich abrufbar. Paket öffentlich stellen:" \
+            "${{ github.server_url }}/users/${{ github.repository_owner }}/packages/container/package/$package" \
+            "→ Package settings → Change visibility → Public. Danach die fehlgeschlagenen Jobs erneut ausführen."
+          exit 1
+
   release:
     name: GitHub-Release erstellen
-    needs: [prepare, ci, quality]
+    needs: [prepare, ci, quality, images]
+    # images wird übersprungen, wenn das Add-on kein `image` hat – dann ohne Image veröffentlichen.
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' && needs.ci.result == 'success' &&
+      needs.quality.result == 'success' &&
+      (needs.images.result == 'success' || needs.images.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

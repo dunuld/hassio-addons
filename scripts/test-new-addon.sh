@@ -95,6 +95,9 @@ check "config.yaml: name" grep -qxF "name: 'Test: Add-on'" "$addon/config.yaml"
 check "config.yaml: slug" grep -qx "slug: $slug" "$addon/config.yaml"
 check "config.yaml: version 0.1.0" grep -qx "version: '0.1.0'" "$addon/config.yaml"
 check "config.yaml: stage experimental" grep -qx 'stage: experimental' "$addon/config.yaml"
+check "config.yaml: watchdog" grep -qxF 'watchdog: http://[HOST]:[PORT:8099]/api/health' "$addon/config.yaml"
+check "config.yaml: image vorbereitet, noch nicht aktiv" \
+  grep -qxF "# image: ghcr.io/dunuld/{arch}-addon-$slug" "$addon/config.yaml"
 check "config.yaml: panel_icon" grep -qx 'panel_icon: mdi:calendar-clock' "$addon/config.yaml"
 check "config.yaml: panel_title" grep -qxF "panel_title: 'Test: Add-on'" "$addon/config.yaml"
 check "CHANGELOG beginnt mit 0.1.0" grep -q '^## 0.1.0' <(grep -m1 '^## ' "$addon/CHANGELOG.md")
