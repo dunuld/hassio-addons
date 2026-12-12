@@ -202,4 +202,21 @@ describe('TransactionsComponent', () => {
     fixture.detectChanges();
     http.expectOne('api/transactions').flush([]);
   });
+
+  it('belegt die Depotnummer unter „Alle Depots“ mit dem Standarddepot vor', () => {
+    const depots = [depotFixture(), depotFixture({ id: 2, number: '9876543210', isDefault: true })];
+    const { component, fixture } = render([], depots);
+    // Nach dem Laden ist das Standarddepot gewählt …
+    expect(component.selection.selected()).toBe(2);
+    http.match('api/transactions?depot=2').forEach((r) => r.flush([]));
+    // … und bleibt auch unter „Alle Depots“ die Vorbelegung
+    component.selection.select(null);
+    fixture.detectChanges();
+    http.expectOne('api/transactions').flush([]);
+    expect(component.defaultDepotNumber()).toBe('9876543210');
+    component.selection.select(1);
+    fixture.detectChanges();
+    http.expectOne('api/transactions?depot=1').flush([]);
+    expect(component.defaultDepotNumber()).toBe('1234567890');
+  });
 });

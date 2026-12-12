@@ -50,6 +50,54 @@ describe('DepotsComponent', () => {
     expect(sections[1]!.textContent).toContain('bitte einen Depotauszug');
   });
 
+  it('bietet das Standarddepot nur bei mehreren Depots an', () => {
+    const { el } = render([depotFixture()]);
+    expect(el.querySelector('input[type=checkbox]')).toBeNull();
+    expect(el.textContent).not.toContain('Standarddepot');
+  });
+
+  it('legt ein Standarddepot fest, wählt es aus und hebt es wieder auf', () => {
+    const { el, fixture, component } = render([
+      depotFixture(),
+      depotFixture({ id: 2, number: '9876543210', displayName: 'Depot 9876543210' }),
+    ]);
+    const checkboxes = () => el.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect([...checkboxes()].map((c) => c.checked)).toEqual([false, false]);
+    expect(el.querySelector('.badge')).toBeNull();
+
+    checkboxes()[1]!.checked = true;
+    checkboxes()[1]!.dispatchEvent(new Event('change'));
+    const req = http.expectOne('api/depots/2');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ isDefault: true });
+    req.flush(depotFixture({ id: 2, isDefault: true }));
+    expect(component.selection.selected()).toBe(2); // sofort gewählt
+    flushDepots(http, [
+      depotFixture(),
+      depotFixture({
+        id: 2,
+        number: '9876543210',
+        displayName: 'Depot 9876543210',
+        isDefault: true,
+      }),
+    ]);
+    fixture.detectChanges();
+    expect(component.selection.selected()).toBe(2);
+    expect([...checkboxes()].map((c) => c.checked)).toEqual([false, true]);
+    expect(el.querySelectorAll('section')[1]!.querySelector('.badge')?.textContent).toContain(
+      'Standarddepot',
+    );
+
+    checkboxes()[1]!.checked = false;
+    checkboxes()[1]!.dispatchEvent(new Event('change'));
+    const clear = http.expectOne('api/depots/2');
+    expect(clear.request.body).toEqual({ isDefault: false });
+    clear.flush(depotFixture({ id: 2 }));
+    flushDepots(http, [depotFixture(), depotFixture({ id: 2 })]);
+    // Aufheben lässt die aktuelle Auswahl stehen
+    expect(component.selection.selected()).toBe(2);
+  });
+
   it('zeigt einen Hinweis ohne Depots', () => {
     const { el } = render([]);
     expect(el.textContent).toContain('Noch keine Depots');

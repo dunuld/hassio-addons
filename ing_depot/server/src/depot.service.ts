@@ -60,6 +60,9 @@ export const DEFAULT_SETTINGS: Settings = { initialMonth: 'current' };
 const INITIAL_MONTHS: readonly InitialMonth[] = ['current', 'previous'];
 
 /** Liest einen als JSON gespeicherten Einstellungswert; ungültige Werte gelten als fehlend. */
+/** Schlüssel des Standarddepots in der Tabelle `settings` (Wert: Depot-ID als JSON) */
+const DEFAULT_DEPOT_KEY = 'defaultDepotId';
+
 function parseStored(value: string | undefined): unknown {
   if (value === undefined) return undefined;
   try {
@@ -447,6 +450,12 @@ export class DepotService {
       DELETE FROM depots
        WHERE NOT EXISTS (SELECT 1 FROM documents d WHERE d.depot_id = depots.id)
          AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.depot_id = depots.id)`);
+    // Standarddepot entfernt: Vorbelegung fällt auf „Alle Depots“ zurück – und ein später
+    // angelegtes Depot mit derselben ID erbt den Status nicht
+    this.db.exec(`
+      DELETE FROM settings
+       WHERE key = '${DEFAULT_DEPOT_KEY}'
+         AND NOT EXISTS (SELECT 1 FROM depots WHERE id = CAST(settings.value AS INTEGER))`);
   }
 
   private store(
@@ -704,7 +713,15 @@ export class DepotService {
 
   // ---- Depots ----
 
+  /** ID des Standarddepots aus den Einstellungen; `null` = keins. */
+  private defaultDepotId(): number | null {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(DEFAULT_DEPOT_KEY);
+    const id = parseStored(row === undefined ? undefined : String(row['value']));
+    return Number.isSafeInteger(id) ? (id as number) : null;
+  }
+
   listDepots(): Depot[] {
+    const defaultId = this.defaultDepotId();
     const statements = new Map<number, { id: number; date: string }[]>();
     const statementRows = this.db
       .prepare(
@@ -739,6 +756,7 @@ export class DepotService {
             row['start_document_id'] === null ? null : Number(row['start_document_id']),
           startDate: (row['start_date'] as string | null) ?? null,
           documentCount: Number(row['document_count']),
+          isDefault: id === defaultId,
           statements: statements.get(id) ?? [],
         };
       });
@@ -765,6 +783,21 @@ export class DepotService {
         );
       }
       this.db.prepare('UPDATE depots SET start_document_id = ? WHERE id = ?').run(start, id);
+    }
+    if (update.isDefault !== undefined) {
+      if (typeof update.isDefault !== 'boolean') {
+        throw badRequest('Standarddepot: erlaubt sind true und false.', 'INVALID_DEFAULT');
+      }
+      if (update.isDefault) {
+        this.db
+          .prepare(
+            `INSERT INTO settings (key, value) VALUES (?, ?)
+               ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+          )
+          .run(DEFAULT_DEPOT_KEY, JSON.stringify(id));
+      } else if (depot.isDefault) {
+        this.db.prepare('DELETE FROM settings WHERE key = ?').run(DEFAULT_DEPOT_KEY);
+      }
     }
     this.changed();
     return this.requireDepot(id);

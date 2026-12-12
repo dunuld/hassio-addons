@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 (2026-12-12)
+
+### Hinzugefügt
+
+- Standarddepot (#108): Auf der Seite **Depots** lässt sich ein Depot als Standarddepot
+  festlegen. Die Depotauswahl in Übersicht, Buchungen und Dividenden ist beim Öffnen der App damit
+  vorbelegt – auf allen Geräten und Browsern, auch in der Home-Assistant-App. Ein Wechsel des
+  Depots gilt bis zum Neuladen; ohne Standarddepot bleibt alles wie bisher („Alle Depots“ bzw. die
+  im Browser gemerkte Auswahl). Beim Erfassen eines Startbestands unter „Alle Depots“ ist die
+  Depotnummer des Standarddepots vorbelegt. Verschwindet das Standarddepot, gibt es keins mehr.
+
+### Technik
+
+- `GET /api/depots`: Depots mit `isDefault`; `PUT /api/depots/:id` nimmt `isDefault` (`true`/
+  `false`) entgegen. Gespeichert in der vorhandenen Tabelle `settings`, daher ohne
+  Schema-Änderung
+
 ## 1.5.0 (2026-12-08)
 
 ### Hinzugefügt
