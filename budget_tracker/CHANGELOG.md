@@ -36,6 +36,21 @@
 - Neue Endpunkte `POST api/rules/preview` und `GET api/rules/analysis`; `PATCH api/transactions/:id`
   nimmt mit `createRule` optional die Einstellungen der neuen Regel (`rule`) entgegen.
 
+## 1.5.1 (2026-12-08)
+
+### Geändert
+
+- Installation und Updates laden ein fertiges Image (amd64, aarch64) aus GitHub Packages, statt
+  das Add-on auf dem Gerät zu bauen – deutlich schneller und ohne `npm ci`/Angular-Build auf dem
+  Raspberry Pi (#90)
+- Watchdog (#90): Der Supervisor prüft `/api/health` und startet das Add-on neu, wenn der Server
+  nicht mehr antwortet
+
+### Technik
+
+- Der Health-Check `/api/health` ist vom Ingress-IP-Filter ausgenommen (nur GET/HEAD), weil der
+  Watchdog ihn direkt und nicht über den Ingress-Proxy aufruft (#90)
+
 ## 1.5.0 (2026-12-06)
 
 ### Neu
