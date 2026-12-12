@@ -806,35 +806,94 @@ describe('Filter nach Konto', () => {
 });
 
 describe('api/settings', () => {
+  const DEFAULTS: AppSettings = { initialMonth: 'current', defaultAccountId: null };
+
   it('liefert Standardwerte und speichert den Monat beim Öffnen', async () => {
-    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    await api().get('/api/settings').expect(200, DEFAULTS);
 
     const saved = (await api().put('/api/settings').send({ initialMonth: 'previous' }).expect(200))
       .body as AppSettings;
-    expect(saved).toEqual({ initialMonth: 'previous' });
-    await api().get('/api/settings').expect(200, { initialMonth: 'previous' });
+    expect(saved).toEqual({ ...DEFAULTS, initialMonth: 'previous' });
+    await api()
+      .get('/api/settings')
+      .expect(200, { ...DEFAULTS, initialMonth: 'previous' });
 
     // Leeres Objekt ändert nichts
-    await api().put('/api/settings').send({}).expect(200, { initialMonth: 'previous' });
+    await api()
+      .put('/api/settings')
+      .send({})
+      .expect(200, { ...DEFAULTS, initialMonth: 'previous' });
     await api().put('/api/settings').send({ initialMonth: 'current' }).expect(200);
-    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    await api().get('/api/settings').expect(200, DEFAULTS);
   });
 
   it.each([
     [{ initialMonth: 'last' }, /initialMonth/],
     [{ initialMonth: null }, /initialMonth/],
     [{ defaultAccount: 1 }, /Unbekannte Einstellung defaultAccount/],
+    [{ defaultAccountId: 0 }, /defaultAccountId/],
+    [{ defaultAccountId: '1' }, /defaultAccountId/],
+    [{ defaultAccountId: 1.5 }, /defaultAccountId/],
+    [{ defaultAccountId: 999 }, /Standardkonto nicht gefunden/],
     [[], /Objekt/],
   ])('lehnt ungültige Eingaben ab: %j', async (body, message) => {
     const res = await api().put('/api/settings').send(body).expect(400);
     expect(res.body.error).toMatch(message);
-    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    await api().get('/api/settings').expect(200, DEFAULTS);
+  });
+
+  it('speichert das Standardkonto und setzt es mit null zurück', async () => {
+    const giro = accountId(db, 'DE00GIRO');
+    const hidden = accountId(db, 'DE00SPAR', false);
+    await api()
+      .put('/api/settings')
+      .send({ defaultAccountId: giro })
+      .expect(200, {
+        ...DEFAULTS,
+        defaultAccountId: giro,
+      });
+    // Auch ein Konto, das nicht in „Alle Konten“ einfließt, kann Standard sein
+    await api().put('/api/settings').send({ defaultAccountId: hidden }).expect(200);
+    await api()
+      .get('/api/settings')
+      .expect(200, { ...DEFAULTS, defaultAccountId: hidden });
+    // Andere Einstellungen bleiben unberührt
+    await api().put('/api/settings').send({ initialMonth: 'previous' }).expect(200, {
+      initialMonth: 'previous',
+      defaultAccountId: hidden,
+    });
+    await api().put('/api/settings').send({ defaultAccountId: null }).expect(200, {
+      initialMonth: 'previous',
+      defaultAccountId: null,
+    });
+  });
+
+  it('fällt auf kein Standardkonto zurück, wenn das Konto gelöscht wird', async () => {
+    const giro = accountId(db, 'DE00GIRO');
+    const spar = accountId(db, 'DE00SPAR');
+    await api().put('/api/settings').send({ defaultAccountId: spar }).expect(200);
+    await api().delete(`/api/accounts/${giro}`).expect(204);
+    await api()
+      .get('/api/settings')
+      .expect(200, { ...DEFAULTS, defaultAccountId: spar });
+
+    await api().delete(`/api/accounts/${spar}`).expect(204);
+    await api().get('/api/settings').expect(200, DEFAULTS);
+    // Ein neues Konto mit derselben ID erbt den Standard nicht
+    expect(
+      db.prepare(`SELECT 1 FROM settings WHERE key = 'defaultAccountId'`).get(),
+    ).toBeUndefined();
+  });
+
+  it('ignoriert ein gespeichertes Standardkonto, das es nicht mehr gibt', async () => {
+    db.exec(`INSERT INTO settings (key, value) VALUES ('defaultAccountId', '4711')`);
+    await api().get('/api/settings').expect(200, DEFAULTS);
   });
 
   it('ignoriert ungültige oder unbekannte gespeicherte Werte', async () => {
     db.exec(`INSERT INTO settings (key, value) VALUES ('initialMonth', '"last"'), ('alt', '1')`);
-    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    await api().get('/api/settings').expect(200, DEFAULTS);
     db.exec(`UPDATE settings SET value = 'kein json' WHERE key = 'initialMonth'`);
-    await api().get('/api/settings').expect(200, { initialMonth: 'current' });
+    await api().get('/api/settings').expect(200, DEFAULTS);
   });
 });

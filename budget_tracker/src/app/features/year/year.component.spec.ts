@@ -111,7 +111,10 @@ describe('YearComponent', () => {
   it('öffnet mit dem Jahr des Startmonats', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 0, 15));
-    TestBed.inject(SettingsService).settings.set({ initialMonth: 'previous' });
+    TestBed.inject(SettingsService).settings.set({
+      initialMonth: 'previous',
+      defaultAccountId: null,
+    });
     const fixture = TestBed.createComponent(YearComponent);
     const req = yearlyRequest();
     req.flush(createReport(2025));

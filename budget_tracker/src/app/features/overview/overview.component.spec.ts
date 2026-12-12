@@ -153,7 +153,7 @@ describe('OverviewComponent', () => {
     ] as const)('lädt bei „%s“ am %s nur den passenden Monat', (initialMonth, now, params) => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(now);
-      TestBed.inject(SettingsService).settings.set({ initialMonth });
+      TestBed.inject(SettingsService).settings.set({ initialMonth, defaultAccountId: null });
       const fixture = TestBed.createComponent(OverviewComponent);
       fixture.detectChanges();
       // genau ein Request: kein erstes Laden des aktuellen Monats mit anschließendem Sprung

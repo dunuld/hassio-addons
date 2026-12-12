@@ -51,11 +51,7 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
       <button class="tab" [class.active]="activeTab() === 'rules'" (click)="openRules()">
         Regeln
       </button>
-      <button
-        class="tab"
-        [class.active]="activeTab() === 'accounts'"
-        (click)="activeTab.set('accounts')"
-      >
+      <button class="tab" [class.active]="activeTab() === 'accounts'" (click)="openAccounts()">
         Konten
       </button>
       <button
@@ -210,6 +206,34 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
             Konten werden beim Import eines Auszugs automatisch anhand der IBAN angelegt. Ist „In
             Alle Konten“ deaktiviert, erscheint das Konto nur, wenn es ausdrücklich ausgewählt ist.
           </p>
+          @if (accountList().length > 1) {
+            <section class="bt-card section-card">
+              <h3>Standardkonto</h3>
+              <p class="hint">
+                Mit diesem Konto ist die Kontoauswahl in Übersicht, Transaktionen, Verlauf und Jahr
+                beim Öffnen der App vorbelegt; ein Wechsel gilt bis zum Neuladen. „Kein Standard“
+                öffnet mit „Alle Konten“ bzw. der zuletzt in diesem Browser gewählten Auswahl. Gilt
+                für alle Geräte.
+              </p>
+              <div class="form-row">
+                <select
+                  class="input"
+                  aria-label="Standardkonto"
+                  [disabled]="settingsBusy()"
+                  (change)="setDefaultAccount($event)"
+                >
+                  <option value="" [selected]="settingsService.defaultAccountId() === null">
+                    Kein Standard
+                  </option>
+                  @for (a of accountList(); track a.id) {
+                    <option [value]="a.id" [selected]="a.id === settingsService.defaultAccountId()">
+                      {{ a.name }}
+                    </option>
+                  }
+                </select>
+              </div>
+            </section>
+          }
           <div class="bt-card table-scroll">
             <table>
               <thead>
@@ -749,6 +773,9 @@ export default class SettingsComponent {
     if (!confirm(msg)) return;
     this.api.deleteAccount(account.id).subscribe({
       next: () => {
+        // Der Server setzt ein gelöschtes Standardkonto zurück
+        if (this.settingsService.defaultAccountId() === account.id)
+          this.settingsService.settings.update((s) => ({ ...s, defaultAccountId: null }));
         this.loadAccounts();
         this.loadStatements();
       },
@@ -942,6 +969,27 @@ export default class SettingsComponent {
       error: (err: HttpErrorResponse) =>
         this.errorMsg.set(err.error?.error ?? 'Fehler beim Löschen'),
     });
+  }
+
+  openAccounts() {
+    this.activeTab.set('accounts');
+    void this.settingsService.load();
+  }
+
+  async setDefaultAccount(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    this.settingsBusy.set(true);
+    this.errorMsg.set('');
+    try {
+      await this.settingsService.update({
+        defaultAccountId: select.value ? Number(select.value) : null,
+      });
+    } catch (err: unknown) {
+      select.value = String(this.settingsService.defaultAccountId() ?? '');
+      this.errorMsg.set(apiErrorMessage(err, 'Standardkonto konnte nicht gespeichert werden'));
+    } finally {
+      this.settingsBusy.set(false);
+    }
   }
 
   openGeneral() {
