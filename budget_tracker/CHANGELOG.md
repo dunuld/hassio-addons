@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.0 (2026-12-12)
+
+### Neu
+
+- **Standardkonto** (#107): Unter **Einstellungen → Konten** lässt sich ein Konto als
+  Standardkonto festlegen. Die Kontoauswahl in Übersicht, Transaktionen, Verlauf und Jahr ist beim
+  Öffnen der App damit vorbelegt – auf allen Geräten und Browsern, auch in der
+  Home-Assistant-App. Ein Wechsel des Kontos gilt bis zum Neuladen. „Kein Standard“ behält das
+  bisherige Verhalten („Alle Konten“ bzw. die im Browser gemerkte Auswahl). Wird das
+  Standardkonto gelöscht, gilt wieder „Kein Standard“.
+
+### Technik
+
+- `GET`/`PUT api/settings` um `defaultAccountId` (Konto-ID oder `null`) erweitert; gespeichert in
+  der vorhandenen Tabelle `settings`, daher ohne Schema-Änderung. Eine ID ohne Konto wird mit 400
+  abgelehnt, ein gelöschtes Standardkonto ergibt `null`.
+
 ## 1.6.0 (2026-12-08)
 
 ### Neu

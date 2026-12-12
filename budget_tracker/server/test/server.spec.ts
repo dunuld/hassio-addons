@@ -151,7 +151,9 @@ describe('Datenbank', () => {
     db = openDatabase(file);
     openDbs.push(db);
     expect(Number(db.prepare('SELECT COUNT(*) AS n FROM transactions').get()?.['n'])).toBe(1);
-    await request(createApp(db)).get('/api/settings').expect(200, { initialMonth: 'current' });
+    await request(createApp(db))
+      .get('/api/settings')
+      .expect(200, { initialMonth: 'current', defaultAccountId: null });
     await request(createApp(db))
       .put('/api/settings')
       .send({ initialMonth: 'previous' })
@@ -161,7 +163,9 @@ describe('Datenbank', () => {
     // Gespeicherte Einstellung überlebt einen Neustart
     db = openDatabase(file);
     openDbs.push(db);
-    await request(createApp(db)).get('/api/settings').expect(200, { initialMonth: 'previous' });
+    await request(createApp(db))
+      .get('/api/settings')
+      .expect(200, { initialMonth: 'previous', defaultAccountId: null });
   });
 
   it.each([1, 2, SCHEMA_VERSION + 1])('lehnt eine Datenbank mit Schema v%i ab', (version) => {

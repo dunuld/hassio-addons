@@ -46,6 +46,14 @@ Sobald es mehr als ein Konto gibt, erscheint in Übersicht, Transaktionen, Verla
 Seiten und bleibt im Browser gespeichert. Unter „Alle Konten“ zeigt die Transaktionsliste
 zusätzlich, zu welchem Konto eine Buchung gehört.
 
+Unter **Einstellungen → Konten → Standardkonto** legst du fest, mit welchem Konto die Kontoauswahl
+beim Öffnen der App vorbelegt ist – auch auf einem neuen Gerät, in einem anderen Browser oder in
+der Home-Assistant-App. Das Standardkonto gilt bei jedem Aufruf der App; wechselst du danach das
+Konto, gilt die neue Auswahl bis zum Neuladen. Mit „Kein Standard“ (Voreinstellung) öffnet die App
+wie bisher mit „Alle Konten“ bzw. der zuletzt in diesem Browser gewählten Auswahl. Auch ein Konto,
+das nicht in „Alle Konten“ einfließt, kann Standardkonto sein. Wird das Standardkonto gelöscht,
+gilt wieder „Kein Standard“.
+
 #### Umbuchungen zwischen eigenen Konten
 
 Überweisungen zwischen deinen Konten sind weder Einnahme noch Ausgabe. Das Haushaltsbuch erkennt
@@ -149,7 +157,8 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
   nicht manuell zugeordneten Buchungen.
 - **Konten**: Name und Farbe ändern, Saldo des jüngsten Auszugs sehen und festlegen, ob ein Konto
   in „Alle Konten“ einfließt. Ein ausgeblendetes Konto, z. B. ein Tagesgeldkonto, ist nur zu sehen,
-  wenn es ausdrücklich ausgewählt ist. Beim Löschen eines Kontos werden auch alle seine Auszüge und
+  wenn es ausdrücklich ausgewählt ist. Bei mehreren Konten legst du hier auch das
+  [Standardkonto](#mehrere-konten) fest (gilt für alle Geräte). Beim Löschen eines Kontos werden auch alle seine Auszüge und
   Buchungen gelöscht.
 - **Auszüge**: Importierte Kontoauszüge mit Konto auflisten und löschen.
 - **Datensicherung**: Eigene Einstellungen und manuelle Zuordnungen exportieren und importieren

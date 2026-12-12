@@ -4,17 +4,26 @@ import { transaction, type Database } from '../db/database.js';
 import { badRequest } from '../http-error.js';
 
 /** Standardwerte; gelten für jeden Schlüssel, der (noch) nicht in der Tabelle `settings` steht. */
-export const DEFAULT_SETTINGS: Readonly<AppSettings> = { initialMonth: 'current' };
+export const DEFAULT_SETTINGS: Readonly<AppSettings> = {
+  initialMonth: 'current',
+  defaultAccountId: null,
+};
 
 const INITIAL_MONTHS: readonly InitialMonth[] = ['current', 'previous'];
 
 /** Prüft den Wert je Schlüssel (Typ-Guard); Fehlermeldungen in `MESSAGES`. */
 const VALIDATORS: { [K in keyof AppSettings]: (value: unknown) => value is AppSettings[K] } = {
   initialMonth: (value): value is InitialMonth => INITIAL_MONTHS.includes(value as InitialMonth),
+  defaultAccountId: (value): value is number | null =>
+    value === null || (Number.isSafeInteger(value) && (value as number) > 0),
 };
 const MESSAGES: Record<keyof AppSettings, string> = {
   initialMonth: "initialMonth muss 'current' oder 'previous' sein",
+  defaultAccountId: 'defaultAccountId muss die ID eines Kontos oder null sein',
 };
+
+const accountExists = (db: Database, id: number): boolean =>
+  db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(id) !== undefined;
 
 const isKey = (key: string): key is keyof AppSettings => Object.hasOwn(VALIDATORS, key);
 
@@ -30,8 +39,11 @@ export function readSettings(db: Database): AppSettings {
     } catch {
       continue;
     }
-    if (VALIDATORS[key](value)) settings[key] = value;
+    if (VALIDATORS[key](value)) Object.assign(settings, { [key]: value });
   }
+  // Gelöschtes Standardkonto: Vorbelegung fällt auf „Alle Konten“ zurück.
+  if (settings.defaultAccountId !== null && !accountExists(db, settings.defaultAccountId))
+    settings.defaultAccountId = null;
   return settings;
 }
 
@@ -43,7 +55,7 @@ export function parseSettingsInput(input: unknown): Partial<AppSettings> {
   for (const [key, value] of Object.entries(input)) {
     if (!isKey(key)) throw badRequest(`Unbekannte Einstellung ${key}`);
     if (!VALIDATORS[key](value)) throw badRequest(MESSAGES[key]);
-    result[key] = value;
+    Object.assign(result, { [key]: value });
   }
   return result;
 }
@@ -57,6 +69,12 @@ export function settingsRouter(db: Database): Router {
 
   router.put('/', (req, res) => {
     const input = parseSettingsInput(req.body);
+    if (
+      input.defaultAccountId !== undefined &&
+      input.defaultAccountId !== null &&
+      !accountExists(db, input.defaultAccountId)
+    )
+      throw badRequest('Standardkonto nicht gefunden');
     const upsert = db.prepare(
       'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
     );

@@ -215,7 +215,10 @@ describe('TrendComponent', () => {
     ])('endet bei „Letzter Monat“ am %s mit dem Vormonat', (_label, now, from, to) => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(now);
-      TestBed.inject(SettingsService).settings.set({ initialMonth: 'previous' });
+      TestBed.inject(SettingsService).settings.set({
+        initialMonth: 'previous',
+        defaultAccountId: null,
+      });
       const fixture = TestBed.createComponent(TrendComponent);
       const req = trendRequest();
       req.flush(createMockTrendReport());

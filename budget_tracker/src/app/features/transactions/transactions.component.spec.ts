@@ -158,7 +158,7 @@ describe('TransactionsComponent', () => {
     ] as const)('lädt bei „%s“ am %s den passenden Monat', (initialMonth, now, params) => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(now);
-      TestBed.inject(SettingsService).settings.set({ initialMonth });
+      TestBed.inject(SettingsService).settings.set({ initialMonth, defaultAccountId: null });
       const fixture = TestBed.createComponent(TransactionsComponent);
       fixture.detectChanges();
       const req = httpMock.expectOne((r) => r.url === 'api/transactions');
@@ -188,7 +188,10 @@ describe('TransactionsComponent', () => {
 
     it('öffnet mit Monat und Kategorie aus dem Link statt mit dem Startmonat', () => {
       withQuery({ year: '2025', month: '11', categoryId: '2' });
-      TestBed.inject(SettingsService).settings.set({ initialMonth: 'previous' });
+      TestBed.inject(SettingsService).settings.set({
+        initialMonth: 'previous',
+        defaultAccountId: null,
+      });
       const fixture = TestBed.createComponent(TransactionsComponent);
       fixture.detectChanges();
       const req = httpMock.expectOne((r) => r.url === 'api/transactions');

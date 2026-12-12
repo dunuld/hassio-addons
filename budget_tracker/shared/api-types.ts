@@ -410,6 +410,12 @@ export type InitialMonth = 'current' | 'previous';
 export interface AppSettings {
   /** Standard: `current` */
   initialMonth: InitialMonth;
+  /**
+   * Konto, mit dem die Kontoauswahl (Übersicht, Transaktionen, Verlauf, Jahr) beim Laden der App
+   * vorbelegt wird; `null` = kein Standard („Alle Konten“ bzw. die im Browser gemerkte Auswahl).
+   * Zeigt der gespeicherte Wert auf ein gelöschtes Konto, liefert der Server `null`.
+   */
+  defaultAccountId: number | null;
 }
 
 /** `PUT api/settings`: nur die übergebenen Einstellungen werden geändert. */

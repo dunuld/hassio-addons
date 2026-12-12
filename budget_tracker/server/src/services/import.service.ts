@@ -297,6 +297,10 @@ export class ImportService {
       .map((row) => String(row['file_hash']));
     transaction(this.db, () => {
       this.db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
+      // Standardkonto zurücksetzen, damit ein später angelegtes Konto mit derselben ID es nicht erbt
+      this.db
+        .prepare(`DELETE FROM settings WHERE key = 'defaultAccountId' AND value = ?`)
+        .run(JSON.stringify(id));
       this.detectTransfers();
     });
     for (const hash of hashes) this.deleteFile(hash);

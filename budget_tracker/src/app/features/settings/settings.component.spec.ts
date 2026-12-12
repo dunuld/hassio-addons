@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { AccountService } from '../../core/account.service';
 import { SettingsService } from '../../core/settings.service';
 import SettingsComponent, { backupSummary } from './settings.component';
 import type {
@@ -754,6 +755,10 @@ describe('SettingsComponent', () => {
 
     it('zeigt Konten mit Saldo und Anzahl Auszüge', async () => {
       const fixture = await openAccountsTab();
+      // Bei nur einem Konto gibt es keine Kontoauswahl und damit kein Standardkonto
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('select[aria-label="Standardkonto"]'),
+      ).toBeNull();
       const row = (fixture.nativeElement as HTMLElement).querySelector('tbody tr')!;
       expect((row.querySelector('.account-name') as HTMLInputElement).value).toBe('ING ••7890');
       expect(row.textContent).toContain('DE12345678901234567890');
@@ -883,12 +888,107 @@ describe('SettingsComponent', () => {
           t.textContent?.includes('Konten'),
         ) as HTMLElement
       ).click();
+      httpMock.expectOne('api/settings').flush({ initialMonth: 'current', defaultAccountId: null });
       fixture.detectChanges();
       expect(fixture.componentInstance.activeTab()).toBe('accounts');
       expect(el.querySelector('tbody tr')?.textContent).toContain('—');
       expect(
         fixture.componentInstance.balanceLabel(fixture.componentInstance.accountList()[0]!),
       ).toBe('');
+    });
+  });
+
+  describe('Standardkonto', () => {
+    const account = (id: number, name: string): Account => ({
+      id,
+      iban: `DE0000000000000000000${id}`,
+      bank: 'ING',
+      name,
+      color: '#2196f3',
+      sort: id,
+      includeInReports: id === 1,
+      statementCount: 1,
+      balanceCents: null,
+      balanceMonth: null,
+    });
+
+    async function openTab(defaultAccountId: number | null) {
+      const fixture = TestBed.createComponent(SettingsComponent);
+      fixture.detectChanges();
+      httpMock.expectOne('api/categories').flush([]);
+      httpMock.expectOne('api/rules').flush([]);
+      httpMock.expectOne('api/statements').flush([]);
+      httpMock.expectOne('api/accounts').flush([account(1, 'Giro'), account(2, 'Tagesgeld')]);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      Array.from(el.querySelectorAll<HTMLButtonElement>('.tab'))
+        .find((t) => t.textContent?.includes('Konten'))!
+        .click();
+      httpMock.expectOne('api/settings').flush({ initialMonth: 'current', defaultAccountId });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const select = el.querySelector<HTMLSelectElement>('select[aria-label="Standardkonto"]')!;
+      return { fixture, select };
+    }
+
+    beforeEach(() => localStorage.clear());
+
+    it('zeigt das gespeicherte Standardkonto und „Kein Standard“ zur Wahl', async () => {
+      const { select } = await openTab(2);
+      expect(select.value).toBe('2');
+      expect(Array.from(select.options).map((o) => o.textContent?.trim())).toEqual([
+        'Kein Standard',
+        'Giro',
+        'Tagesgeld',
+      ]);
+    });
+
+    it('speichert das Standardkonto serverseitig und übernimmt es in die Kontoauswahl', async () => {
+      const { fixture, select } = await openTab(null);
+      expect(select.value).toBe('');
+      select.value = '2';
+      select.dispatchEvent(new Event('change'));
+
+      const req = httpMock.expectOne('api/settings');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ defaultAccountId: 2 });
+      req.flush({ initialMonth: 'current', defaultAccountId: 2 });
+      await fixture.whenStable();
+      expect(TestBed.inject(SettingsService).defaultAccountId()).toBe(2);
+      expect(TestBed.inject(AccountService).selectedId()).toBe(2);
+
+      select.value = '';
+      select.dispatchEvent(new Event('change'));
+      const clear = httpMock.expectOne('api/settings');
+      expect(clear.request.body).toEqual({ defaultAccountId: null });
+      clear.flush({ initialMonth: 'current', defaultAccountId: null });
+      await fixture.whenStable();
+      expect(TestBed.inject(SettingsService).defaultAccountId()).toBeNull();
+    });
+
+    it('setzt die Auswahl bei Fehlern zurück', async () => {
+      const { fixture, select } = await openTab(1);
+      select.value = '2';
+      select.dispatchEvent(new Event('change'));
+      httpMock
+        .expectOne('api/settings')
+        .flush(
+          { error: 'Standardkonto nicht gefunden' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await fixture.whenStable();
+      expect(select.value).toBe('1');
+      expect(fixture.componentInstance.errorMsg()).toBe('Standardkonto nicht gefunden');
+    });
+
+    it('fällt nach dem Löschen des Standardkontos auf „Kein Standard“ zurück', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const { fixture } = await openTab(2);
+      fixture.componentInstance.deleteAccount(account(2, 'Tagesgeld'));
+      httpMock.expectOne('api/accounts/2').flush(null);
+      httpMock.expectOne('api/accounts').flush([account(1, 'Giro')]);
+      httpMock.expectOne('api/statements').flush([]);
+      expect(TestBed.inject(SettingsService).defaultAccountId()).toBeNull();
     });
   });
 
@@ -903,7 +1003,7 @@ describe('SettingsComponent', () => {
       Array.from(el.querySelectorAll<HTMLButtonElement>('.tab'))
         .find((t) => t.textContent?.includes('Allgemein'))!
         .click();
-      httpMock.expectOne('api/settings').flush({ initialMonth });
+      httpMock.expectOne('api/settings').flush({ initialMonth, defaultAccountId: null });
       await fixture.whenStable();
       fixture.detectChanges();
       const select = el.querySelector<HTMLSelectElement>('select[aria-label="Monat beim Öffnen"]')!;
@@ -927,7 +1027,7 @@ describe('SettingsComponent', () => {
       const req = httpMock.expectOne('api/settings');
       expect(req.request.method).toBe('PUT');
       expect(req.request.body).toEqual({ initialMonth: 'previous' });
-      req.flush({ initialMonth: 'previous' });
+      req.flush({ initialMonth: 'previous', defaultAccountId: null });
       await fixture.whenStable();
       expect(TestBed.inject(SettingsService).initialMonth()).toBe('previous');
       expect(fixture.componentInstance.settingsBusy()).toBe(false);
