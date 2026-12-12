@@ -1,8 +1,10 @@
 /** Testdaten für die Frontend-Specs. */
 import type {
+  DatedBooking,
   DayDetail,
   DaySummary,
   Project,
+  ProjectReport,
   SummaryResponse,
   User,
   VacationAccount,
@@ -163,3 +165,90 @@ export function clickButton(root: HTMLElement, label: string): void {
   if (!button) throw new Error(`Button „${label}“ nicht gefunden`);
   button.click();
 }
+
+export function projectReport(): ProjectReport {
+  return {
+    from: '2026-11-01',
+    to: '2026-11-30',
+    asOf: '2026-11-11',
+    totalQuarters: 40,
+    projects: [
+      {
+        id: 10,
+        code: 'P1',
+        name: 'Projekt Alpha',
+        active: true,
+        quarters: 30,
+        packages: [
+          {
+            id: 11,
+            projectId: 10,
+            code: 'AP-12',
+            name: 'Konzept',
+            active: true,
+            quarters: 30,
+            budgetQuarters: 80,
+            bookedQuarters: 50,
+            remainingQuarters: 30,
+            forecast: {
+              firstBookingDate: '2026-10-01',
+              quartersPerWeek: 10,
+              exhaustedOn: '2026-12-02',
+            },
+          },
+          {
+            id: 12,
+            projectId: 10,
+            code: null,
+            name: 'Alt',
+            active: false,
+            quarters: 0,
+            budgetQuarters: 8,
+            bookedQuarters: 12,
+            remainingQuarters: -4,
+            forecast: { firstBookingDate: '2026-01-05', quartersPerWeek: 0.5, exhaustedOn: null },
+          },
+          {
+            id: 13,
+            projectId: 10,
+            code: null,
+            name: 'Neu',
+            active: true,
+            quarters: 0,
+            budgetQuarters: 20,
+            bookedQuarters: 0,
+            remainingQuarters: 20,
+            forecast: null,
+          },
+        ],
+      },
+      {
+        id: 20,
+        code: null,
+        name: 'Betrieb',
+        active: true,
+        quarters: 10,
+        packages: [
+          {
+            id: 21,
+            projectId: 20,
+            code: null,
+            name: 'Support',
+            active: true,
+            quarters: 10,
+            budgetQuarters: null,
+            bookedQuarters: 10,
+            remainingQuarters: null,
+            forecast: null,
+          },
+        ],
+      },
+      { id: 30, code: null, name: 'Leer', active: true, quarters: 0, packages: [] },
+    ],
+  };
+}
+
+export const REPORT_BOOKINGS: DatedBooking[] = [
+  { ...day('2026-11-03').bookings[0]!, date: '2026-11-03' },
+  { ...day('2026-11-04').bookings[0]!, id: 6, comment: null, quarters: 4, date: '2026-11-04' },
+];

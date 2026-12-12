@@ -22,6 +22,8 @@ seine eigene, getrennte Zeiterfassung – ohne zusätzliche Anmeldung.
   genommenen, geplanten und verbleibenden Urlaubstagen
 - **Feiertage automatisch** nach Bundesland – pro Tag manuell überschreibbar
 - **Monatsübersicht** mit Wochensummen, Soll/Ist und Home-Office-Quote
+- **Auswertung** je Projekt und Arbeitspaket über Woche, Monat, Quartal, Jahr oder frei
+  gewählte Zeiträume – mit Anteilen, Budgetprognose und den einzelnen Buchungen
 - **Lokal & privat**: alle Daten bleiben auf deinem Home-Assistant-System
 
 Alle Details zu Installation, Konfiguration und Nutzung findest du im Tab **Dokumentation**

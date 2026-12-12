@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0 (2026-12-08)
+
+### Hinzugefügt
+
+- Neue Seite **Auswertung** (#84): gebuchte Zeit je Projekt und Arbeitspaket für Woche, Monat,
+  Quartal, Jahr oder einen freien Zeitraum – als Tabelle mit Balken und Anteil an der
+  Gesamtzeit
+- Budgets je Arbeitspaket mit Budget, verbraucht, Rest und Prognose bei gleichbleibendem Tempo
+  (gebuchte Zeit je Kalenderwoche seit der ersten Buchung, fortgeschrieben bis das Budget
+  aufgebraucht ist)
+- Drill-down: Klick auf ein Projekt oder Arbeitspaket zeigt die einzelnen Buchungen des
+  Zeitraums mit Kommentar; ein Klick auf das Datum öffnet den Tag
+
+### Technik
+
+- Neue Endpunkte `GET /api/report` und `GET /api/report/bookings` (nur Daten des angemeldeten
+  Benutzers); keine Änderung am Datenbank-Schema
+
 ## 0.3.1 (2026-12-08)
 
 ### Geändert

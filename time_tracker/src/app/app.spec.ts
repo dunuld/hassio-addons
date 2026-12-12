@@ -47,6 +47,7 @@ describe('App', () => {
       'Heute',
       'Kalender',
       'Projekte',
+      'Auswertung',
       'Einstellungen',
     ]);
   });

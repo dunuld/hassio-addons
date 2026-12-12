@@ -118,6 +118,30 @@ Unter **Projekte** legst du deine Projekte mit Arbeitspaketen an – jeweils mit
 und für Arbeitspakete optional mit Stundenbudget (Fortschrittsbalken). Elemente mit Buchungen
 können nicht gelöscht, aber archiviert werden; archivierte Pakete sind nicht mehr buchbar.
 
+### Auswertung
+
+Unter **Auswertung** siehst du, wie viel Zeit in welches Projekt und Arbeitspaket geflossen ist:
+
+- **Zeitraum**: Woche (Montag bis Sonntag), Monat, Quartal, Jahr oder **Frei** mit Von/Bis-Datum
+  (höchstens etwa zehn Jahre). Mit ◀ ▶ blätterst du zum vorherigen bzw. nächsten Zeitraum.
+- **Tabelle**: Stunden je Projekt und darunter je Arbeitspaket mit **Anteil** an der gesamten
+  gebuchten Zeit des Zeitraums und einem Balken. Projekte und Pakete ohne Buchungen im Zeitraum
+  werden ausgeblendet. Grundlage sind die Buchungen auf Arbeitspakete, nicht die gestempelte
+  Arbeitszeit.
+- **Einzelne Buchungen**: Ein Klick auf ein Projekt oder Arbeitspaket zeigt darunter alle
+  Buchungen des Zeitraums mit Datum, Dauer und Kommentar; ein Klick auf das Datum öffnet den Tag.
+- **Budgets**: Für alle Arbeitspakete mit Budget (aktive sowie archivierte mit Buchungen im
+  Zeitraum) stehen Budget, insgesamt verbraucht, Rest (negativ = überschritten), Tempo und
+  Prognose. Diese Werte beziehen sich immer auf alle Buchungen, nicht nur auf den Zeitraum.
+
+**Prognose bei gleichbleibendem Tempo:** Das Tempo ist die bis einschließlich heute gebuchte
+Zeit geteilt durch die Kalenderwochen seit der ersten Buchung auf das Paket (mindestens eine
+Woche, damit ein einzelner Tag nicht übermäßig hochgerechnet wird). Mit diesem Tempo wird der
+Rest ab heute fortgeschrieben; angezeigt wird der Tag, an dem das Budget voraussichtlich
+aufgebraucht ist. Bereits eingetragene Buchungen in der Zukunft zählen zum Verbrauch, aber nicht
+zum Tempo. Arbeitspakete haben kein Enddatum – die Prognose zeigt daher, wann das Budget endet,
+nicht ob es bis zu einem Termin reicht. Ohne Buchung bis heute gibt es keine Prognose.
+
 ### Kalender
 
 Die Monatsübersicht zeigt pro Tag Nettozeit, Soll, Differenz, Ort und Tagesart, dazu

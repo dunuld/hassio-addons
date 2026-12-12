@@ -9,8 +9,10 @@ import { backupRouter } from './routes/backup.js';
 import { daysRouter } from './routes/days.js';
 import { meRouter } from './routes/me.js';
 import { projectsRouter } from './routes/projects.js';
+import { reportRouter } from './routes/report.js';
 import { vacationRouter } from './routes/vacation.js';
 import { BackupService } from './services/backup.service.js';
+import { ReportService } from './services/report.service.js';
 import { TimeService } from './services/time.service.js';
 import { VacationService } from './services/vacation.service.js';
 import { identifyUser, type HaUser } from './user-context.js';
@@ -108,6 +110,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   api.use('/me', meRouter(db, time, holidays));
   api.use(daysRouter(db, time));
   api.use(projectsRouter(db, time));
+  api.use(reportRouter(new ReportService(db, time), time));
 
   api.use((_req, res) => {
     const body: ApiError = { error: 'Nicht gefunden', code: 'NOT_FOUND' };

@@ -266,6 +266,63 @@ export interface WorkPackageInput extends ProjectInput {
   budgetQuarters?: number | null;
 }
 
+// ---------- Auswertung je Projekt und Arbeitspaket ----------
+
+/**
+ * Prognose des Budgetverbrauchs bei gleichbleibendem Tempo: Tempo = bis heute gebuchte Zeit
+ * geteilt durch die Kalenderwochen seit der ersten Buchung (mindestens eine Woche).
+ */
+export interface BudgetForecast {
+  /** Erste Buchung auf das Arbeitspaket */
+  firstBookingDate: IsoDate;
+  /** Durchschnittlich gebuchte Viertelstunden je Kalenderwoche */
+  quartersPerWeek: number;
+  /** Voraussichtlicher Tag, an dem das Budget aufgebraucht ist; `null` = bereits aufgebraucht */
+  exhaustedOn: IsoDate | null;
+}
+
+export interface ReportPackage {
+  id: number;
+  projectId: number;
+  code: string | null;
+  name: string;
+  active: boolean;
+  /** Gebuchte Viertelstunden im Zeitraum */
+  quarters: number;
+  budgetQuarters: number | null;
+  /** Insgesamt gebuchte Viertelstunden (unabhängig vom Zeitraum) */
+  bookedQuarters: number;
+  /** Budget − verbraucht (negativ = überschritten); `null` = kein Budget */
+  remainingQuarters: number | null;
+  /** `null` = kein Budget oder noch keine Buchung bis heute */
+  forecast: BudgetForecast | null;
+}
+
+export interface ReportProject {
+  id: number;
+  code: string | null;
+  name: string;
+  active: boolean;
+  /** Gebuchte Viertelstunden im Zeitraum */
+  quarters: number;
+  packages: ReportPackage[];
+}
+
+export interface ProjectReport {
+  from: IsoDate;
+  to: IsoDate;
+  /** Stichtag der Prognose (heute) */
+  asOf: IsoDate;
+  /** Alle gebuchten Viertelstunden im Zeitraum (Basis für die Anteile) */
+  totalQuarters: number;
+  projects: ReportProject[];
+}
+
+/** Einzelne Buchung mit Datum (Drill-down der Auswertung) */
+export interface DatedBooking extends Booking {
+  date: IsoDate;
+}
+
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';

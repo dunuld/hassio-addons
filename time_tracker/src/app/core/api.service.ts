@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import type {
   Balance,
   BookingInput,
+  DatedBooking,
   DayDetail,
   DayInput,
   HealthResponse,
@@ -10,6 +11,7 @@ import type {
   MeResponse,
   Project,
   ProjectInput,
+  ProjectReport,
   Region,
   Schedule,
   ScheduleInput,
@@ -150,5 +152,19 @@ export class ApiService {
   }
   deletePackage(id: number) {
     return this.http.delete<void>(`api/packages/${id}`);
+  }
+
+  // --- Auswertung ---
+  report(from: string, to: string) {
+    return this.http.get<ProjectReport>('api/report', { params: { from, to } });
+  }
+  reportBookings(
+    from: string,
+    to: string,
+    filter: { projectId?: number; packageId?: number } = {},
+  ) {
+    return this.http.get<DatedBooking[]>('api/report/bookings', {
+      params: { from, to, ...filter },
+    });
   }
 }
