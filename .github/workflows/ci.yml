@@ -21,7 +21,7 @@ permissions:
 
 # Fester Präfix statt github.workflow: als Reusable Workflow würde sonst der Name des
 # Aufrufers verwendet und CI und Code Quality brächen sich gegenseitig ab. inputs.addons trennt
-# parallele Aufrufe für verschiedene Add-ons (Monatliches Release) auf demselben Ref.
+# parallele Aufrufe für verschiedene Add-ons (Add-on-Releases) auf demselben Ref.
 concurrency:
   group: ci-${{ github.ref }}${{ inputs.addons }}
   cancel-in-progress: true

@@ -141,7 +141,7 @@ z. B. `budget_tracker-v1.2.0`.
 1. Version in `<addon>/config.yaml` **und** `<addon>/package.json` (samt `package-lock.json`)
    erhöhen.
 2. Abschnitt `## <Version> (<Datum>)` in `<addon>/CHANGELOG.md` ergänzen.
-3. Den PR mergen. Der Workflow [Monatliches Release](.github/workflows/monthly-release.yml)
+3. Den PR mergen. Der Workflow [Add-on-Releases](.github/workflows/addon-releases.yml)
    veröffentlicht die neue Version direkt nach dem Push auf `main` (siehe unten). Nur in
    Ausnahmefällen (z. B. ein Add-on mit `stage: experimental`) den Tag von Hand pushen:
 
@@ -170,7 +170,7 @@ Wichtig:
 
 - **Der Supervisor liest `config.yaml` von `main`.** Sobald eine neue Version gemergt ist, bietet
   er sie als Update an und lädt `<image>:<version>`. Deshalb veröffentlicht der Workflow
-  „Monatliches Release“ neue Versionen direkt nach dem Merge; bis die Images gebaut sind (einige
+  „Add-on-Releases“ neue Versionen direkt nach dem Merge; bis die Images gebaut sind (einige
   Minuten), schlagen Installation und Update dieser Version fehl – die installierte Version läuft
   weiter. Schlägt der Release-Workflow fehl, den Fehler beheben und die Jobs erneut ausführen.
 - **Neue GHCR-Pakete sind privat.** Beim ersten Release eines Add-ons legt der Workflow je
@@ -181,7 +181,7 @@ Wichtig:
   **Re-run failed jobs**. Das Label `org.opencontainers.image.source` verknüpft die Pakete mit
   diesem Repository.
 - Die Workflows brauchen dafür `packages: write` (im Job `images` und im aufrufenden Job von
-  „Monatliches Release“ gesetzt); ein Personal Access Token ist nicht nötig.
+  „Add-on-Releases“ gesetzt); ein Personal Access Token ist nicht nötig.
 - `BUILD_FROM`: Die Images basieren bewusst auf `node:24-alpine` statt auf einem
   Home-Assistant-Basisimage; es gibt keine `build.yaml`, und `BUILD_FROM` wird nicht verwendet.
 
@@ -191,20 +191,21 @@ Ein Image lokal bauen (z. B. für aarch64 auf einem amd64-Rechner mit QEMU):
 docker buildx build --platform linux/arm64 -t aarch64-addon-budget_tracker budget_tracker
 ```
 
-### Monatliches Release
+### Add-on-Releases
 
-Der Workflow [Monatliches Release](.github/workflows/monthly-release.yml) läuft am 1. jedes
-Monats (manuell über „Run workflow“ jederzeit) und veröffentlicht jedes Add-on mit Änderungen;
-Add-ons mit `stage: experimental` werden übersprungen:
+Der Workflow [Add-on-Releases](.github/workflows/addon-releases.yml) veröffentlicht neue
+Versionen und sammelt Änderungen ohne Versionssprung; Add-ons mit `stage: experimental` werden
+übersprungen. Manuell lässt er sich jederzeit über „Run workflow“ starten.
 
-- Hat die Version in `config.yaml` noch keinen Tag (z. B. in einem Feature-PR erhöht), wird
-  sie über den Release-Workflow veröffentlicht; der Tag landet auf dem aktuellen `main`. Dafür
-  startet der Workflow zusätzlich bei jedem Push auf `main`, der eine `config.yaml` ändert –
-  neue Versionen erscheinen also direkt nach dem Merge samt Images (siehe oben).
-- Gibt es seit dem letzten Tag Änderungen ohne Versionssprung (z. B. Dependabot), öffnet der
-  Workflow den PR „Monatliches Release“ (Branch `release/monatlich`), der die Patch-Version
-  erhöht und `CHANGELOG.md` um die Commit-Titel ergänzt. Nach dem Merge werden diese Versionen
-  sofort veröffentlicht.
+- **Release bei jedem Versionssprung:** Bei jedem Push auf `main`, der eine `config.yaml`
+  ändert, wird jede Version ohne Tag (z. B. in einem Feature-PR erhöht) über den
+  Release-Workflow veröffentlicht; der Tag landet auf dem aktuellen `main`. Neue Versionen
+  erscheinen also direkt nach dem Merge samt Images (siehe oben).
+- **Monatlicher Sammel-PR:** Am 1. jedes Monats prüft der Workflow, ob es seit dem letzten Tag
+  Änderungen ohne Versionssprung gibt (z. B. Dependabot), und öffnet dafür den PR
+  „Sammel-Release JJJJ-MM“ (Branch `release/monatlich`). Er erhöht die Patch-Version und
+  ergänzt `CHANGELOG.md` um die Commit-Titel. Nach dem Merge werden diese Versionen sofort
+  veröffentlicht.
 
 Dafür muss unter Settings → Actions → General „Allow GitHub Actions to create and approve pull
 requests“ aktiviert sein.
@@ -237,8 +238,8 @@ Schritte:
    `name`, `slug`, `description`, `panel_icon` und `panel_title` setzen. Der `watchdog` ist
    aktiv; `image` bleibt bis zum ersten Release auskommentiert, damit der Supervisor das Add-on
    bis dahin selbst baut (es gibt noch kein Image). `stage: experimental`
-   bleibt, bis das Add-on nutzbar ist (experimentelle Add-ons überspringt das monatliche
-   Release); `CHANGELOG.md` beginnt mit Version `0.1.0`.
+   bleibt, bis das Add-on nutzbar ist (experimentelle Add-ons überspringt der Workflow
+   „Add-on-Releases“); `CHANGELOG.md` beginnt mit Version `0.1.0`.
 3. Platzhalter ersetzen: `Neues Add-on` → Name, `new_addon` → slug, `new-addon` → slug mit `-`
    (`package.json`, `package-lock.json`, `STORAGE_KEY` in `src/app/core/theme.service.ts`),
    `NewAddon` → slug in PascalCase (Angular-Projekt in `angular.json`, `staticDir` in
@@ -269,7 +270,7 @@ Verbesserungen am Grundgerüst selbst (z. B. Dependabot-Updates) werden direkt i
 - [ ] Optionen und `schema` in `config.yaml` festgelegt (falls nötig); Docker-Image lokal gebaut
       und in Home Assistant ausprobiert.
 - [ ] `stage: experimental` aus `config.yaml` und das Stage-Badge aus `README.md` entfernt –
-      sonst überspringt das monatliche Release das Add-on.
+      sonst überspringt der Workflow „Add-on-Releases“ das Add-on.
 - [ ] `CHANGELOG.md`: `## 0.1.0 (unveröffentlicht)` durch `## 0.1.0 (<Datum>)` ersetzt; Version
       in `config.yaml` und `package.json` ist `0.1.0`.
 - [ ] Backlog-Project: Option im Feld „Add-on“ und in
@@ -277,7 +278,7 @@ Verbesserungen am Grundgerüst selbst (z. B. Dependabot-Updates) werden direkt i
       Abhängigkeiten unten in diesem Dokument aufgeführt.
 - [ ] `# image: ghcr.io/dunuld/{arch}-addon-<slug>` in `config.yaml` aktiviert (Kommentarzeichen
       entfernt); `watchdog` bleibt gesetzt.
-- [ ] PR gemergt – der Workflow „Monatliches Release“ veröffentlicht `<slug>-v0.1.0` samt Images.
+- [ ] PR gemergt – der Workflow „Add-on-Releases“ veröffentlicht `<slug>-v0.1.0` samt Images.
       Die beiden neuen GHCR-Pakete öffentlich gestellt und die fehlgeschlagenen Jobs erneut
       ausgeführt (siehe [Fertige Images](#fertige-images-ghcr)).
 

@@ -3,7 +3,7 @@
 # z. B. ["budget_tracker"]. Ein Add-on ist jedes Verzeichnis im Repository-Root mit config.yaml.
 # Zusätzlich gelten Vorlagen unter templates/ mit config.yaml.template (das Add-on-Grundgerüst
 # templates/addon) als Add-on, damit CI und Code Quality sie weiter bauen und testen. Releases
-# betrachten nur Verzeichnisse mit config.yaml (siehe release.yml, monthly-release.sh).
+# betrachten nur Verzeichnisse mit config.yaml (siehe release.yml, addon-releases.sh).
 #
 # Regeln:
 #   - ADDONS gesetzt (workflow_call, z. B. aus dem Release-Workflow) → genau diese Add-ons

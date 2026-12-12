@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Hilfsskript für den Workflow „Monatliches Release“ (.github/workflows/monthly-release.yml).
+# Hilfsskript für den Workflow „Add-on-Releases“ (.github/workflows/addon-releases.yml).
 # Ein Add-on ist jedes Verzeichnis im Repository-Root mit config.yaml; Add-ons mit
 # `stage: experimental` werden übersprungen. Das Grundgerüst templates/addon (nur
 # config.yaml.template) ist kein Add-on und wird nie veröffentlicht.
 #
-#   monthly-release.sh plan
+#   addon-releases.sh plan
 #       Gibt die Tags der Add-ons als JSON-Array aus, deren Version aus config.yaml noch kein
 #       Release hat, z. B. ["budget_tracker-v1.4.0"]. Ist ONLY gesetzt (JSON-Array von Add-ons),
 #       werden nur diese betrachtet.
 #
-#   monthly-release.sh bump
+#   addon-releases.sh bump
 #       Erhöht für jedes Add-on, das seit dem Tag seiner aktuellen Version Änderungen hat, die
 #       Patch-Version (config.yaml, package.json, package-lock.json) und ergänzt CHANGELOG.md um
 #       die Commit-Titel. Schreibt eine Markdown-Liste der Änderungen nach stdout (leer = nichts).
