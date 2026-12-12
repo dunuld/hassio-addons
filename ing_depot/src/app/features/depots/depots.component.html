@@ -6,6 +6,14 @@
   wird gerechnet, die Bestände des Auszugs gehen mit ihrem Kurswert als Einstandswert ein. Ältere
   Buchungen des Depots bleiben gespeichert, fließen aber nicht in die Auswertung ein.
 </p>
+@if (selection.multiple()) {
+  <p class="muted">
+    Mit dem <strong>Standarddepot</strong> ist die Depotauswahl in Übersicht, Buchungen und
+    Dividenden beim Öffnen der App vorbelegt – auf allen Geräten. Ein Wechsel gilt bis zum Neuladen;
+    ohne Standarddepot öffnet die App mit „Alle Depots“ bzw. der zuletzt in diesem Browser gewählten
+    Auswahl.
+  </p>
+}
 
 @if (error() ?? selection.error(); as message) {
   <p class="alert error" role="alert">{{ message }}</p>
@@ -13,7 +21,12 @@
 
 @for (d of selection.depots(); track d.id) {
   <section class="app-card">
-    <h3>{{ d.displayName }}</h3>
+    <h3>
+      {{ d.displayName }}
+      @if (d.isDefault) {
+        <span class="badge">Standarddepot</span>
+      }
+    </h3>
     <p class="muted">
       {{ d.number ? 'Depotnummer ' + d.number : 'Dokumente ohne erkennbare Depotnummer' }} ·
       {{ d.documentCount }} {{ d.documentCount === 1 ? 'Dokument' : 'Dokumente' }}
@@ -42,6 +55,16 @@
           }
         </select>
       </label>
+      @if (selection.multiple()) {
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            [checked]="d.isDefault"
+            (change)="saveDefault(d, $any($event.target).checked)"
+          />
+          Standarddepot
+        </label>
+      }
       @if (saved() === d.id) {
         <span class="saved">Gespeichert</span>
       }

@@ -547,6 +547,61 @@ describe('Depots', () => {
     expect(depot.listDepots()[1]).toMatchObject({ startDocumentId: null, statements: [] });
   });
 
+  it('legt ein Standarddepot fest, wechselt es und hebt es auf', async () => {
+    await uploadFiles(
+      ['kauf-a.pdf', fakePdf(BUY_LINES)],
+      ['kauf-b.pdf', fakePdf(tradeLines({ depot: DEPOT_B }))],
+    ).expect(200);
+    const [a, b] = depot.listDepots();
+    expect(depot.listDepots().map((d) => d.isDefault)).toEqual([false, false]);
+
+    const updated = await request(app)
+      .put(`/api/depots/${b!.id}`)
+      .send({ isDefault: true })
+      .expect(200);
+    expect(updated.body).toMatchObject({ id: b!.id, isDefault: true });
+    expect(depot.listDepots().map((d) => d.isDefault)).toEqual([false, true]);
+
+    // Höchstens ein Standarddepot: das bisherige verliert den Status
+    await request(app).put(`/api/depots/${a!.id}`).send({ isDefault: true }).expect(200);
+    expect(depot.listDepots().map((d) => d.isDefault)).toEqual([true, false]);
+
+    // Aufheben an einem anderen Depot ändert nichts, am Standarddepot hebt es ihn auf
+    await request(app).put(`/api/depots/${b!.id}`).send({ isDefault: false }).expect(200);
+    expect(depot.listDepots().map((d) => d.isDefault)).toEqual([true, false]);
+    await request(app).put(`/api/depots/${a!.id}`).send({ isDefault: false }).expect(200);
+    expect(depot.listDepots().map((d) => d.isDefault)).toEqual([false, false]);
+
+    const invalid = await request(app)
+      .put(`/api/depots/${a!.id}`)
+      .send({ isDefault: 'ja' })
+      .expect(400);
+    expect(invalid.body.code).toBe('INVALID_DEFAULT');
+    await request(app).put('/api/depots/999').send({ isDefault: true }).expect(404);
+    // Die übrigen Einstellungen bleiben unberührt
+    await request(app).get('/api/settings').expect(200, { initialMonth: 'current' });
+  });
+
+  it('hebt das Standarddepot auf, wenn das Depot verschwindet', async () => {
+    const opening = {
+      depotNumber: DEPOT_A,
+      isin: 'US5949181045',
+      name: 'Microsoft',
+      date: '2020-01-15',
+      quantity: 20,
+      costCents: 400000,
+    };
+    const created = await request(app).post('/api/transactions').send(opening).expect(201);
+    depot.updateDepot(created.body.depotId, { isDefault: true });
+    expect(depot.listDepots()).toMatchObject([{ isDefault: true }]);
+
+    await request(app).delete(`/api/transactions/${created.body.id}`).expect(204);
+    expect(depot.listDepots()).toEqual([]);
+    // Ein neues Depot mit derselben ID erbt den Status nicht
+    await request(app).post('/api/transactions').send(opening).expect(201);
+    expect(depot.listDepots()).toMatchObject([{ id: created.body.depotId, isDefault: false }]);
+  });
+
   it('trägt den Einstandskurs für Positionen aus dem Startpunkt ein', async () => {
     await uploadFiles(
       ['kauf-a.pdf', fakePdf(BUY_LINES)],

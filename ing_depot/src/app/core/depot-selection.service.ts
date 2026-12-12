@@ -14,7 +14,11 @@ function readStored(): number | null {
   }
 }
 
-/** Liste der Depots und das gewählte Depot (`null` = alle) – seitenübergreifend gemerkt. */
+/**
+ * Liste der Depots und das gewählte Depot (`null` = alle) – seitenübergreifend gemerkt.
+ * Gibt es ein Standarddepot, ist es nach dem ersten Laden der Depots gewählt (einmal pro
+ * App-Aufruf); ein Wechsel danach gilt bis zum Neuladen.
+ */
 @Injectable({ providedIn: 'root' })
 export class DepotSelectionService {
   private readonly api = inject(ApiService);
@@ -22,6 +26,7 @@ export class DepotSelectionService {
   readonly depots = signal<Depot[]>([]);
   readonly error = signal<string | null>(null);
   private readonly stored = signal<number | null>(readStored());
+  private defaultApplied = false;
 
   /** Gewähltes Depot; ein nicht (mehr) vorhandenes gilt als „alle“. */
   readonly selected = computed(() => {
@@ -29,6 +34,8 @@ export class DepotSelectionService {
     return this.depots().some((d) => d.id === id) ? id : null;
   });
   readonly multiple = computed(() => this.depots().length > 1);
+  /** Standarddepot; `null` = keins */
+  readonly defaultDepot = computed(() => this.depots().find((d) => d.isDefault) ?? null);
 
   constructor() {
     this.reload();
@@ -39,6 +46,11 @@ export class DepotSelectionService {
       next: (depots) => {
         this.depots.set(depots);
         this.error.set(null);
+        if (!this.defaultApplied) {
+          this.defaultApplied = true;
+          const standard = this.defaultDepot();
+          if (standard) this.select(standard.id);
+        }
       },
       error: (err: unknown) =>
         this.error.set(apiErrorMessage(err, 'Die Depots konnten nicht geladen werden')),

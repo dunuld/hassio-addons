@@ -12,6 +12,7 @@ export function depotFixture(patch: Partial<Depot> = {}): Depot {
     startDocumentId: null,
     startDate: null,
     documentCount: 1,
+    isDefault: false,
     statements: [],
     ...patch,
   };

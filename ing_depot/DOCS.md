@@ -77,6 +77,16 @@ Depots werden beim Import automatisch angelegt. Auf den Seiten **Übersicht** un
 wählst du ein Depot oder **Alle Depots** – dann werden die Depots einzeln gerechnet und die
 Ergebnisse addiert. Auf der Seite **Depots** kannst du jedem Depot eine Bezeichnung geben.
 
+Bei mehreren Depots legst du auf der Seite **Depots** mit **Standarddepot** fest, mit welchem Depot
+die Depotauswahl in **Übersicht**, **Buchungen** und **Dividenden** beim Öffnen der App vorbelegt
+ist – auch auf einem neuen Gerät, in einem anderen Browser oder in der Home-Assistant-App. Das
+Standarddepot gilt bei jedem Aufruf der App; wechselst du danach das Depot, gilt die neue Auswahl
+bis zum Neuladen. Ohne Standarddepot (Voreinstellung) öffnet die App wie bisher mit **Alle
+Depots** bzw. der zuletzt in diesem Browser gewählten Auswahl. Beim Erfassen eines Startbestands
+ist die Depotnummer mit dem gewählten Depot vorbelegt, unter „Alle Depots“ mit dem Standarddepot.
+Verschwindet das Standarddepot, weil alle seine Dokumente und Buchungen gelöscht wurden, gibt es
+kein Standarddepot mehr.
+
 Schwärzt du Dokumente, ersetze die Depotnummer durch eine erfundene, aber innerhalb eines Depots
 gleiche Nummer – sonst landen die Dokumente in „Depot ohne Nummer“.
 

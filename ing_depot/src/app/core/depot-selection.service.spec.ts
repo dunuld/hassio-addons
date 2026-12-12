@@ -37,6 +37,38 @@ describe('DepotSelectionService', () => {
     expect(service.multiple()).toBe(false);
   });
 
+  it('wählt beim ersten Laden das Standarddepot, auch gegen die gemerkte Auswahl', () => {
+    localStorage.setItem('ing-depot-selected', '1');
+    const service = TestBed.inject(DepotSelectionService);
+    flushDepots(http, [depotFixture(), depotFixture({ id: 2, isDefault: true })]);
+    expect(service.selected()).toBe(2);
+    expect(service.defaultDepot()?.id).toBe(2);
+
+    // Ein Wechsel gilt bis zum Neuladen der App, auch wenn die Depotliste neu geladen wird
+    service.select(null);
+    service.reload();
+    flushDepots(http, [depotFixture(), depotFixture({ id: 2, isDefault: true })]);
+    expect(service.selected()).toBeNull();
+  });
+
+  it('behält ohne Standarddepot die gemerkte Auswahl', () => {
+    localStorage.setItem('ing-depot-selected', '2');
+    const service = TestBed.inject(DepotSelectionService);
+    flushDepots(http, [depotFixture(), depotFixture({ id: 2 })]);
+    expect(service.selected()).toBe(2);
+    expect(service.defaultDepot()).toBeNull();
+  });
+
+  it('übernimmt das Standarddepot erst nach einem erfolgreichen Laden', () => {
+    const service = TestBed.inject(DepotSelectionService);
+    http
+      .match('api/depots')
+      .forEach((r) => r.flush({ error: 'Kaputt' }, { status: 500, statusText: 'Server Error' }));
+    service.reload();
+    flushDepots(http, [depotFixture(), depotFixture({ id: 2, isDefault: true })]);
+    expect(service.selected()).toBe(2);
+  });
+
   it('ignoriert ungültige gespeicherte Werte und fehlenden Speicher', () => {
     localStorage.setItem('ing-depot-selected', 'abc');
     const service = TestBed.inject(DepotSelectionService);

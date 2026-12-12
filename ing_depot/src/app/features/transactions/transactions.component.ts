@@ -110,11 +110,12 @@ export default class TransactionsComponent {
       });
   }
 
-  /** Vorbelegung: Nummer des gewählten Depots bzw. des einzigen Depots */
+  /** Vorbelegung: Nummer des gewählten Depots, sonst des Standarddepots bzw. des einzigen Depots */
   defaultDepotNumber(): string {
     const depots = this.selection.depots();
     const selected = depots.find((d) => d.id === this.selection.selected());
-    return (selected ?? (depots.length === 1 ? depots[0] : undefined))?.number ?? '';
+    const fallback = this.selection.defaultDepot() ?? (depots.length === 1 ? depots[0] : null);
+    return (selected ?? fallback)?.number ?? '';
   }
 
   remove(transaction: Transaction): void {

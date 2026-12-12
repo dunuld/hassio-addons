@@ -51,6 +51,11 @@ export interface Depot {
   startDocumentId: number | null;
   startDate: string | null;
   documentCount: number;
+  /**
+   * Standarddepot: Die Depotauswahl ist beim Laden der App damit vorbelegt (gilt für alle Geräte).
+   * Höchstens ein Depot ist Standard; keins = „Alle Depots“ bzw. die im Browser gemerkte Auswahl.
+   */
+  isDefault: boolean;
   /** Depotauszüge des Depots (neueste zuerst) – mögliche Startpunkte */
   statements: { id: number; date: string }[];
 }
@@ -58,6 +63,8 @@ export interface Depot {
 export interface DepotUpdate {
   label?: string | null;
   startDocumentId?: number | null;
+  /** `true` macht das Depot zum Standarddepot (ein bisheriges verliert den Status), `false` hebt ihn auf */
+  isDefault?: boolean;
 }
 
 export interface DepotDocument {
