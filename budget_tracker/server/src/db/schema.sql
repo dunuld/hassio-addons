@@ -1,5 +1,5 @@
 -- Schema-Version 3 (PRAGMA user_version), ohne Migrationen: wird nur bei neuer Datenbank angelegt. Beträge in Integer-Cent, Daten als ISO-Text.
--- Additive Tabellen (z. B. pending_assignments, settings) stehen in ADDITIVE_SCHEMA_SQL (database.ts) und werden bei jedem Start angelegt.
+-- Additive Tabellen (z. B. pending_assignments, settings) stehen in ADDITIVE_SCHEMA_SQL, additive Spalten in ADDITIVE_COLUMNS (database.ts); beide werden bei jedem Start ergänzt.
 
 CREATE TABLE categories (
   id         INTEGER PRIMARY KEY,
@@ -21,7 +21,13 @@ CREATE TABLE rules (
   match_type  TEXT    NOT NULL DEFAULT 'contains' CHECK (match_type IN ('contains', 'regex')),
   pattern     TEXT    NOT NULL CHECK (length(pattern) > 0),
   -- kleinere Zahl = höhere Priorität
-  priority    INTEGER NOT NULL DEFAULT 100
+  priority    INTEGER NOT NULL DEFAULT 100,
+  -- Bedingungen (seit 1.6.0; in bestehenden Datenbanken über ADDITIVE_COLUMNS in database.ts
+  -- ergänzt – Definition muss dort identisch sein): Richtung und Bereich des Betrags ohne
+  -- Vorzeichen in Cent (Grenzen einschließlich, NULL = keine Grenze)
+  direction   TEXT    NOT NULL DEFAULT 'any' CHECK (direction IN ('any', 'in', 'out')),
+  min_cents   INTEGER CHECK (min_cents IS NULL OR min_cents >= 0),
+  max_cents   INTEGER CHECK (max_cents IS NULL OR max_cents >= 0)
 );
 CREATE INDEX rules_by_priority ON rules (priority, id);
 CREATE INDEX rules_by_category ON rules (category_id);

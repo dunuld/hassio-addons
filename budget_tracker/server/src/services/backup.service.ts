@@ -8,6 +8,7 @@ import type {
   BackupRule,
   BackupStatus,
   CategoryKind,
+  RuleDirection,
   RuleField,
   RuleMatchType,
 } from '../../../shared/api-types.js';
@@ -29,6 +30,7 @@ const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer'];
 const DEFAULT_KINDS: readonly DefaultCategoryKind[] = ['expense', 'income'];
 const FIELDS: readonly RuleField[] = ['counterparty', 'purpose', 'any'];
 const MATCH_TYPES: readonly RuleMatchType[] = ['contains', 'regex'];
+const DIRECTIONS: readonly RuleDirection[] = ['any', 'in', 'out'];
 const MODES: readonly BackupImportMode[] = ['merge', 'replace'];
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -74,6 +76,18 @@ const anyString = (v: unknown): v is string => typeof v === 'string';
 const color = (v: unknown): v is string => typeof v === 'string' && COLOR.test(v);
 const int = (v: unknown): v is number => Number.isSafeInteger(v);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+const amountLimit = (v: unknown): v is number | null => v === null || (int(v) && v >= 0);
+
+/** Wie {@link field}, aber optional: fehlt der Schlüssel, gilt `fallback` (ältere Sicherungen). */
+function optionalField<T>(
+  item: Obj,
+  key: string,
+  where: string,
+  check: (v: unknown) => v is T,
+  fallback: T,
+): T {
+  return item[key] === undefined ? fallback : field(item, key, where, check);
+}
 const oneOf =
   <T extends string>(values: readonly T[]) =>
   (v: unknown): v is T =>
@@ -128,9 +142,17 @@ export function parseBackup(input: unknown): Backup {
       matchType: field(r, 'matchType', where, oneOf(MATCH_TYPES)),
       pattern: field(r, 'pattern', where, nonEmptyString).trim(),
       priority: field(r, 'priority', where, int),
+      // Bedingungen gibt es erst seit 1.6.0 – fehlen sie, gilt die Regel wie bisher immer.
+      direction: optionalField(r, 'direction', where, oneOf(DIRECTIONS), 'any'),
+      minCents: optionalField(r, 'minCents', where, amountLimit, null),
+      maxCents: optionalField(r, 'maxCents', where, amountLimit, null),
     };
     if (rule.matchType === 'regex' && !compileRuleRegex(rule.pattern)) {
       throw badRequest(`Datensicherung: ${where}.pattern ist kein gültiges Regex-Muster`);
+    }
+    const { minCents, maxCents } = rule;
+    if (typeof minCents === 'number' && typeof maxCents === 'number' && minCents > maxCents) {
+      throw badRequest(`Datensicherung: ${where}.minCents ist größer als maxCents`);
     }
     return rule;
   });
@@ -220,7 +242,8 @@ export class BackupService {
 
     const rules: BackupRule[] = this.db
       .prepare(
-        `SELECT c.name AS category, r.field, r.match_type, r.pattern, r.priority
+        `SELECT c.name AS category, r.field, r.match_type, r.pattern, r.priority,
+                r.direction, r.min_cents, r.max_cents
            FROM rules r JOIN categories c ON c.id = r.category_id
           ORDER BY r.priority, r.id`,
       )
@@ -231,6 +254,9 @@ export class BackupService {
         matchType: String(row['match_type']) as RuleMatchType,
         pattern: String(row['pattern']),
         priority: Number(row['priority']),
+        direction: String(row['direction']) as RuleDirection,
+        minCents: row['min_cents'] === null ? null : Number(row['min_cents']),
+        maxCents: row['max_cents'] === null ? null : Number(row['max_cents']),
       }));
 
     const accounts: BackupAccount[] = this.db
@@ -484,24 +510,43 @@ export class BackupService {
     ids: Map<string, number>,
     result: BackupImportResult,
   ): void {
+    // Gleiche Regel = gleiche Kategorie, gleiches Muster und gleiche Bedingungen
     const signature = (
       categoryId: number,
-      r: Pick<BackupRule, 'field' | 'matchType' | 'pattern'>,
-    ) => JSON.stringify([categoryId, r.field, r.matchType, r.pattern.toUpperCase()]);
+      r: Pick<
+        BackupRule,
+        'field' | 'matchType' | 'pattern' | 'direction' | 'minCents' | 'maxCents'
+      >,
+    ) =>
+      JSON.stringify([
+        categoryId,
+        r.field,
+        r.matchType,
+        r.pattern.toUpperCase(),
+        r.direction ?? 'any',
+        r.minCents ?? null,
+        r.maxCents ?? null,
+      ]);
     const existing = new Set(
       this.db
-        .prepare('SELECT category_id, field, match_type, pattern FROM rules')
+        .prepare(
+          'SELECT category_id, field, match_type, pattern, direction, min_cents, max_cents FROM rules',
+        )
         .all()
         .map((row) =>
           signature(Number(row['category_id']), {
             field: String(row['field']) as RuleField,
             matchType: String(row['match_type']) as RuleMatchType,
             pattern: String(row['pattern']),
+            direction: String(row['direction']) as RuleDirection,
+            minCents: row['min_cents'] === null ? null : Number(row['min_cents']),
+            maxCents: row['max_cents'] === null ? null : Number(row['max_cents']),
           }),
         ),
     );
     const insert = this.db.prepare(
-      'INSERT INTO rules (category_id, field, match_type, pattern, priority) VALUES (?, ?, ?, ?, ?)',
+      `INSERT INTO rules (category_id, field, match_type, pattern, priority, direction, min_cents, max_cents)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const missing = new Set<string>();
     for (const rule of rules) {
@@ -512,7 +557,16 @@ export class BackupService {
       }
       const sig = signature(categoryId, rule);
       if (existing.has(sig)) continue;
-      insert.run(categoryId, rule.field, rule.matchType, rule.pattern, rule.priority);
+      insert.run(
+        categoryId,
+        rule.field,
+        rule.matchType,
+        rule.pattern,
+        rule.priority,
+        rule.direction ?? 'any',
+        rule.minCents ?? null,
+        rule.maxCents ?? null,
+      );
       existing.add(sig);
       result.rulesCreated++;
     }

@@ -40,6 +40,51 @@
 @if (error()) {
   <div class="error">{{ error() }}</div>
 }
+@if (notice()) {
+  <div class="notice">{{ notice() }}</div>
+}
+
+@if (ruleTx(); as rtx) {
+  <div class="bt-dialog-backdrop">
+    <section
+      class="bt-card bt-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rule-dialog-title"
+      tabindex="-1"
+      (keydown.escape)="closeRuleEditor()"
+    >
+      <h3 id="rule-dialog-title">Regel aus Buchung anlegen</h3>
+      <p class="rule-tx">
+        {{ rtx.bookingDate | date: 'dd.MM.yyyy' }} · {{ rtx.counterparty || '—' }} ·
+        <span [class.positive]="rtx.amountCents > 0">{{ formatEuro(rtx.amountCents) }}</span>
+        @if (rtx.purpose) {
+          <br /><small>{{ rtx.purpose }}</small>
+        }
+      </p>
+      <app-rule-editor
+        [categories]="categories()"
+        [rules]="rules()"
+        [draft]="ruleDraft()"
+        [suggestions]="ruleSuggestions()"
+        submitLabel="Regel anlegen"
+        [cancelable]="true"
+        [autoPreview]="true"
+        [busy]="ruleBusy()"
+        (save)="createRuleFromTransaction(rtx, $event)"
+        (cancelled)="closeRuleEditor()"
+      />
+      <label class="apply-now">
+        <input
+          type="checkbox"
+          [checked]="applyRuleNow()"
+          (change)="applyRuleNow.set($any($event.target).checked)"
+        />
+        Danach Regeln auf alle Buchungen anwenden (manuelle Zuordnungen bleiben)
+      </label>
+    </section>
+  </div>
+}
 @if (loading()) {
   <div class="loading">Laden …</div>
 }
@@ -101,6 +146,14 @@
                   </option>
                 }
               </select>
+              <button
+                class="btn-rule"
+                (click)="openRuleEditor(tx)"
+                title="Regel aus dieser Buchung anlegen"
+                aria-label="Regel aus Buchung anlegen"
+              >
+                + Regel
+              </button>
             </td>
           </tr>
         }

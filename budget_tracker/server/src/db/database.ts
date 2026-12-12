@@ -40,6 +40,43 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `;
 
+/**
+ * Spalten, die seit Schema v3 an bestehende Tabellen angehängt wurden (rein additiv, mit
+ * Standardwert, daher ohne Datenverlust). Neue Datenbanken erhalten sie direkt aus `schema.sql`;
+ * die Definitionen müssen dort identisch sein.
+ *
+ * `rules.direction`, `rules.min_cents`, `rules.max_cents` (1.6.0): Bedingungen einer Regel –
+ * Richtung (`any`/`in`/`out`) und Bereich des Betrags ohne Vorzeichen in Cent.
+ */
+export const ADDITIVE_COLUMNS: readonly { table: string; column: string; definition: string }[] = [
+  {
+    table: 'rules',
+    column: 'direction',
+    definition: "TEXT NOT NULL DEFAULT 'any' CHECK (direction IN ('any', 'in', 'out'))",
+  },
+  {
+    table: 'rules',
+    column: 'min_cents',
+    definition: 'INTEGER CHECK (min_cents IS NULL OR min_cents >= 0)',
+  },
+  {
+    table: 'rules',
+    column: 'max_cents',
+    definition: 'INTEGER CHECK (max_cents IS NULL OR max_cents >= 0)',
+  },
+];
+
+/** Hängt fehlende Spalten aus {@link ADDITIVE_COLUMNS} an (idempotent). */
+function ensureAdditiveColumns(db: Database): void {
+  for (const { table, column, definition } of ADDITIVE_COLUMNS) {
+    const exists = db
+      .prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .some((row) => row['name'] === column);
+    if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 /**
@@ -66,7 +103,8 @@ export function openDatabase(file: string): Database {
 /**
  * Legt eine neue Datenbank mit dem aktuellen Schema an. Es gibt keine Migrationen:
  * Datenbanken mit anderer Schema-Version werden abgelehnt. Ergänzungen aus
- * {@link ADDITIVE_SCHEMA_SQL} werden bei jedem Start (idempotent) angelegt.
+ * {@link ADDITIVE_SCHEMA_SQL} und {@link ADDITIVE_COLUMNS} werden bei jedem Start (idempotent)
+ * angelegt.
  */
 function initSchema(db: Database): void {
   const version = Number(db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0);
@@ -82,6 +120,7 @@ function initSchema(db: Database): void {
       seedDefaults(db);
     }
     db.exec(ADDITIVE_SCHEMA_SQL);
+    ensureAdditiveColumns(db);
     ensureDefaultCategories(db);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });

@@ -16,6 +16,9 @@ import type {
   ReapplyResult,
   Rule,
   RuleInput,
+  RulePreview,
+  RulePreviewRequest,
+  RuleStats,
   Statement,
   Transaction,
   TransactionPatch,
@@ -74,8 +77,16 @@ export class ApiService {
   createRule(input: RuleInput) {
     return this.http.post<Rule>('api/rules', input);
   }
-  updateRule(id: number, input: Partial<RuleInput & { pattern?: string; priority?: number }>) {
+  updateRule(id: number, input: Partial<RuleInput>) {
     return this.http.patch<Rule>(`api/rules/${id}`, input);
+  }
+  /** Regelentwurf probeweise auf alle Buchungen anwenden (speichert nichts). */
+  previewRule(request: RulePreviewRequest) {
+    return this.http.post<RulePreview>('api/rules/preview', request);
+  }
+  /** Wirkung jeder Regel auf die vorhandenen Buchungen (z. B. Regeln, die nie greifen). */
+  ruleAnalysis() {
+    return this.http.get<RuleStats[]>('api/rules/analysis');
   }
   deleteRule(id: number) {
     return this.http.delete<void>(`api/rules/${id}`);

@@ -82,8 +82,14 @@ und bei **Regeln neu anwenden**.
 - Beim Öffnen ist wie in der Übersicht der aktuelle oder der letzte Monat gewählt
   (**Monat beim Öffnen**).
 - Die Kategorie einer Buchung kann direkt geändert werden.
-- Optional kann dabei eine neue Regel für den Empfänger angelegt werden, damit künftige Buchungen
-  automatisch zugeordnet werden.
+- **+ Regel** neben der Kategorie legt aus der Buchung eine Regel an, damit künftige Buchungen
+  automatisch zugeordnet werden (siehe [Regeln](#regeln)). Als Muster schlägt der Dialog den
+  Empfänger oder den Verwendungszweck vor – beim Verwendungszweck die ersten Wörter bis zum ersten
+  Wort mit Ziffern, weil sich Datum, Rechnungs- oder Referenznummer meist von Buchung zu Buchung
+  ändern. Muster, Feld, Bedingungen und Priorität lassen sich anpassen, die Vorschau zeigt sofort
+  die Treffer. Beim Anlegen wird die Buchung der gewählten Kategorie zugeordnet; ist **Danach
+  Regeln auf alle Buchungen anwenden** angehakt (Standard), werden auch die übrigen passenden
+  Buchungen neu zugeordnet.
 - **CSV-Export** lädt genau die angezeigte, gefilterte Liste (Konto, Monat, Kategorie, Suche) als
   CSV-Datei herunter (siehe [CSV-Export](#csv-export)).
 
@@ -138,8 +144,9 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
   gelöscht werden; Buchungen einer gelöschten Kategorie fallen ebenso je nach Vorzeichen auf eine
   der beiden zurück. Erstattungen, die per Regel einer Ausgabenkategorie zugeordnet sind, mindern
   deren Ausgaben.
-- **Regeln**: Kategorisierungsregeln verwalten (Feld, Match-Typ, Muster, Priorität).
-  **Regeln neu anwenden** aktualisiert alle nicht manuell zugeordneten Buchungen.
+- **Regeln**: Kategorisierungsregeln anlegen, bearbeiten und löschen (Feld, Match-Typ, Muster,
+  Bedingungen, Priorität) – siehe [Regeln](#regeln). **Regeln neu anwenden** aktualisiert alle
+  nicht manuell zugeordneten Buchungen.
 - **Konten**: Name und Farbe ändern, Saldo des jüngsten Auszugs sehen und festlegen, ob ein Konto
   in „Alle Konten“ einfließt. Ein ausgeblendetes Konto, z. B. ein Tagesgeldkonto, ist nur zu sehen,
   wenn es ausdrücklich ausgewählt ist. Beim Löschen eines Kontos werden auch alle seine Auszüge und
@@ -154,12 +161,53 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
   Zeitraum im Verlauf endet dort. Die Pfeile zum Blättern funktionieren unverändert. Die
   Einstellung wird in der Datenbank gespeichert und gilt für alle Geräte und Browser.
 
+### Regeln
+
+Regeln ordnen Buchungen beim Import (und bei **Regeln neu anwenden**) automatisch einer Kategorie
+zu. Eine Regel besteht aus:
+
+- **Feld**: Empfänger, Verwendungszweck oder beides.
+- **Vergleich und Muster**: „Enthält“ (Text kommt vor) oder „Regex“ (regulärer Ausdruck), immer
+  ohne Beachtung der Groß-/Kleinschreibung.
+- **Bedingungen** (optional):
+  - **Richtung**: „Eingang und Ausgang“ (Standard), „Nur Eingang (Gutschrift)“ oder „Nur Ausgang
+    (Abbuchung)“.
+  - **Betrag von/bis**: Bereich in Euro, **ohne Vorzeichen** und einschließlich der Grenzen; ein
+    leeres Feld bedeutet keine Grenze. Ob Gutschrift oder Abbuchung, legt allein die Richtung
+    fest – „bis 10,00 €“ mit „Nur Ausgang“ trifft also Abbuchungen bis 10 €.
+- **Priorität**: Kleinere Zahl wird zuerst geprüft; die erste passende Regel gewinnt.
+
+Beispiel: Dein Arbeitgeber überweist das Gehalt und zieht die Kantine ein. Eine Regel
+„ARBEITGEBER“ mit „Nur Eingang“ → Einnahmen und eine zweite mit „Nur Ausgang“ → Lebensmittel
+trennen beides. Ebenso lassen sich Kleinbeträge beim selben Händler (z. B. „bis 5,00 €“) einer
+eigenen Kategorie zuordnen.
+
+**Vorschau**: Beim Anlegen und Bearbeiten wendet **Vorschau** die Regel probeweise auf alle
+importierten Buchungen an, ohne etwas zu speichern: „Trifft 23 Buchungen, davon 5 mit anderer
+Kategorie“ und darunter die Treffer (neueste zuerst, höchstens 100). Die Vorschau nennt außerdem,
+wie viele Treffer manuell zugeordnet oder als Umbuchung erkannt sind – diese ändern Regeln nie –
+und welche Treffer eine Regel mit höherer Priorität abfängt.
+
+**Regeln, die nie greifen**: Beim Öffnen des Tabs **Regeln** wertet das Haushaltsbuch alle Regeln
+gegen die vorhandenen Buchungen aus. Die Spalte **Buchungen** zeigt, bei wie vielen Buchungen eine
+Regel tatsächlich greift. Markiert werden:
+
+- **Greift nie**: Eine vorher geprüfte Regel trifft immer, wenn diese Regel trifft – z. B. steht
+  „REWE MARKT“ hinter „REWE“ (beide „Enthält“, gleiches oder umfassenderes Feld, mindestens so
+  weite Bedingungen). Regex-Regeln werden dabei nicht verglichen.
+- **Greift nicht**: Die Regel passt zwar auf vorhandene Buchungen, die werden aber alle schon von
+  Regeln mit höherer Priorität zugeordnet.
+
+Der Tooltip nennt die verdeckende Regel. Abhilfe: der Regel eine kleinere Priorität geben, die
+andere Regel einschränken (z. B. per Richtung) oder die überflüssige Regel löschen.
+
 ### Datensicherung
 
 Unter **Einstellungen → Datensicherung** lädst du mit **Datensicherung herunterladen** eine
 JSON-Datei mit allem herunter, was sich nicht aus den Kontoauszügen ergibt:
 
-- Kategorien (Name, Farbe, Typ, Sortierung) und Regeln
+- Kategorien (Name, Farbe, Typ, Sortierung) und Regeln (inklusive Richtung und Betragsbereich;
+  Sicherungen aus älteren Versionen ohne diese Angaben lassen sich weiter importieren)
 - Konten (Name, Farbe, Sortierung, „In Alle Konten“), zugeordnet über die IBAN
 - alle manuellen Zuordnungen von Buchungen zu Kategorien
 

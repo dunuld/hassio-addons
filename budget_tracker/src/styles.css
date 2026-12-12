@@ -184,6 +184,28 @@ h3 {
   border-bottom: none;
 }
 
+/* Dialog über der Seite (z. B. „Regel aus Buchung anlegen“) */
+.bt-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.bt-dialog {
+  width: min(900px, 100%);
+  padding: 1rem 1.25rem;
+}
+
+.bt-dialog h3 {
+  margin: 0 0 0.5rem;
+}
+
 @media (max-width: 600px) {
   h2 {
     font-size: 1.25rem;
@@ -191,6 +213,10 @@ h3 {
 
   .bt-card {
     padding: 0.75rem;
+  }
+
+  .bt-dialog-backdrop {
+    padding: 0.5rem;
   }
 
   /* iOS (HA-Companion-App) zoomt bei Eingabefeldern < 16px automatisch hinein */

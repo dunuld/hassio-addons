@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.6.0 (2026-12-08)
+
+### Neu
+
+- **Regeln nach Richtung und Betrag einschränken** (#68): Jede Regel kann zusätzlich auf
+  Gutschriften („Nur Eingang“) oder Abbuchungen („Nur Ausgang“) und auf einen Betragsbereich
+  (von/bis) beschränkt werden. Der Bereich gilt für den Betrag ohne Vorzeichen, die Richtung legt
+  fest, ob Gutschrift oder Abbuchung – so lassen sich z. B. Gehalt und Kantinenabzug desselben
+  Arbeitgebers oder Kleinbeträge beim selben Händler trennen. Ohne Bedingungen gilt eine Regel wie
+  bisher immer.
+- **Vorschau der Treffer** (#68): Beim Anlegen und Bearbeiten einer Regel zeigt **Vorschau**, wie
+  viele vorhandene Buchungen sie trifft und wie viele davon bisher eine andere Kategorie haben
+  („trifft 23 Buchungen, davon 5 mit anderer Kategorie“), samt Liste der Treffer. Die Vorschau
+  nennt außerdem manuell zugeordnete Buchungen (bleiben unverändert) und Treffer, die eine Regel
+  mit höherer Priorität abfängt.
+- **Regeln bearbeiten** (#68): Regeln lassen sich unter **Einstellungen → Regeln** jetzt ändern,
+  inklusive Priorität; die Tabelle zeigt Bedingungen und die Zahl der Buchungen, bei denen eine
+  Regel greift.
+- **Hinweis auf Regeln, die nie greifen** (#68): „Greift nie“ markiert Regeln, die eine Regel mit
+  höherer Priorität immer verdeckt (z. B. „REWE MARKT“ hinter „REWE“); „Greift nicht“ markiert
+  Regeln, deren Treffer bei den vorhandenen Buchungen alle von vorher geprüften Regeln zugeordnet
+  werden. Der Tooltip nennt die verdeckende Regel.
+- **Regel aus Buchung anlegen** (#68): In der Transaktionsliste öffnet **+ Regel** einen Dialog
+  mit dem Muster aus dem Empfänger oder – neu – aus dem Verwendungszweck (vorgeschlagen werden die
+  ersten Wörter ohne wechselnde Nummern oder Daten), mit Bedingungen und Vorschau. Die Buchung wird
+  der Kategorie zugeordnet, und auf Wunsch werden die Regeln gleich auf alle Buchungen angewendet.
+
+### Technik
+
+- Die Tabelle `rules` erhält die Spalten `direction`, `min_cents` und `max_cents`; bestehende
+  Datenbanken werden beim Start ohne Datenverlust ergänzt (vorhandene Regeln: beide Richtungen,
+  jeder Betrag). Die Datensicherung enthält die Bedingungen; ältere Sicherungen ohne diese Felder
+  lassen sich weiter importieren.
+- Neue Endpunkte `POST api/rules/preview` und `GET api/rules/analysis`; `PATCH api/transactions/:id`
+  nimmt mit `createRule` optional die Einstellungen der neuen Regel (`rule`) entgegen.
+
 ## 1.5.1 (2026-12-08)
 
 ### Geändert
