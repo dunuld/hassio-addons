@@ -1,13 +1,20 @@
 import { applyHaTheme, clearHaTheme, getHaDocument, isDarkColor } from './ha-theme';
 
-/** Baut ein Fake-HA-Dokument, dessen <html> die angegebenen CSS-Variablen trägt. */
+/**
+ * Baut ein Fake-HA-Dokument, dessen <html> die angegebenen CSS-Variablen trägt.
+ *
+ * Das Dokument lebt in einem echten <iframe>, damit es ein eigenes defaultView
+ * hat – wie das HA-Frontend im Betrieb. Ein per createHTMLDocument erzeugtes
+ * Dokument hat kein Fenster, und seit jsdom 31 liefert getComputedStyle eines
+ * fremden Fensters dafür (wie im Browser) keine Werte mehr.
+ */
 function createHaDocument(vars: Record<string, string>): Document {
-  const doc = document.implementation.createHTMLDocument('ha');
+  const frame = document.createElement('iframe');
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument!;
   for (const [name, value] of Object.entries(vars)) {
     doc.documentElement.style.setProperty(name, value);
   }
-  // jsdom liefert für createHTMLDocument kein defaultView → das eigene Fenster nutzen
-  Object.defineProperty(doc, 'defaultView', { value: window });
   return doc;
 }
 
@@ -16,6 +23,10 @@ describe('ha-theme', () => {
 
   beforeEach(() => {
     target = document.createElement('div');
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('iframe').forEach((frame) => frame.remove());
   });
 
   it('is not embedded when running top-level', () => {
