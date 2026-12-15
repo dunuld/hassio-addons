@@ -21,13 +21,14 @@ Beträge, realisierte Gewinne, ausgezahlte Dividenden und Kursgewinne.
 
 ## Konfiguration
 
-| Option            | Standard           | Bedeutung                                                                                                                                                                     |
-| ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inbox_folder`    | `/share/ing_depot` | Eingangsordner, aus dem PDFs automatisch importiert werden. Leer lassen, um ihn abzuschalten.                                                                                 |
-| `publish_sensors` | `true`             | Kennzahlen des laufenden Jahres als Sensoren an Home Assistant melden.                                                                                                        |
-| `exemption_order` | `0`                | Freistellungsauftrag in Euro (z. B. `1000`). Bei `0` wird die Nutzung nicht angezeigt.                                                                                        |
-| `price_update`    | `daily`            | Online-Kurse von Yahoo Finance: `daily` = einmal täglich nach Börsenschluss (22:30 Uhr), `intraday` = zusätzlich laufend während der Handelszeit, `off` = nur auf Knopfdruck. |
-| `price_interval`  | `15`               | Abstand der Abrufe in Minuten bei `intraday` (5–120).                                                                                                                         |
+| Option                     | Standard           | Bedeutung                                                                                                                                                                     |
+| -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inbox_folder`             | `/share/ing_depot` | Eingangsordner, aus dem PDFs automatisch importiert werden. Leer lassen, um ihn abzuschalten.                                                                                 |
+| `publish_sensors`          | `true`             | Kennzahlen des laufenden Jahres als Sensoren an Home Assistant melden.                                                                                                        |
+| `publish_position_sensors` | `false`            | Zusätzlich je gehaltener Position einen Sensor mit dem aktuellen Kurs melden (siehe [Sensoren](#sensoren)).                                                                   |
+| `exemption_order`          | `0`                | Freistellungsauftrag in Euro (z. B. `1000`). Bei `0` wird die Nutzung nicht angezeigt.                                                                                        |
+| `price_update`             | `daily`            | Online-Kurse von Yahoo Finance: `daily` = einmal täglich nach Börsenschluss (22:30 Uhr), `intraday` = zusätzlich laufend während der Handelszeit, `off` = nur auf Knopfdruck. |
+| `price_interval`           | `15`               | Abstand der Abrufe in Minuten bei `intraday` (5–120).                                                                                                                         |
 
 Der Zugriff erfolgt ausschließlich über Home Assistant Ingress; es werden keine Ports nach außen
 geöffnet.
@@ -239,6 +240,22 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 | `sensor.ing_depot_kursgewinn_prozent`       | Kursgewinn seit Kauf in %           |
 | `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
 | `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
+
+#### Sensoren je Position
+
+Mit `publish_position_sensors: true` meldet das Add-on zusätzlich je gehaltener Position einen
+Sensor `sensor.ing_depot_kurs_<isin>` (ISIN in Kleinbuchstaben, z. B.
+`sensor.ing_depot_kurs_ie00b4l5y983`). Die Option funktioniert unabhängig von `publish_sensors`.
+
+- **Zustand:** letzter bekannter Kurs in Euro (`unknown`, solange kein Kurs bekannt ist)
+- **Attribute:** `isin`, `name`, `stueck`, `wert`, `einstand`, `gewinn` (€), `gewinn_prozent`,
+  `kursdatum`, `depots` (Depots, in denen die Position liegt) und `stand`
+
+Liegt dieselbe ISIN in mehreren Depots, gibt es dafür **einen** Sensor über alle Depots zusammen –
+der Kurs ist ja derselbe; Stück, Wert, Einstand und Gewinn sind die Summen. Sensoren von
+Positionen, die nicht mehr im Bestand sind (verkauft, umgetauscht, Abrechnung gelöscht), setzt
+das Add-on auf `unavailable`; das gilt auch für Sensoren aus der Zeit vor einem Neustart des
+Add-ons. Damit eignen sich die Sensoren z. B. für Kurs-Alarme in Automationen.
 
 Die Sensoren werden nach jedem Import und alle 15 Minuten aktualisiert. Nach einem Neustart von
 Home Assistant erscheinen sie erst mit der nächsten Aktualisierung wieder.

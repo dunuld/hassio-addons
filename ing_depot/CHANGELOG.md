@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0 (2026-12-15)
+
+### Hinzugefügt
+
+- Sensoren je Position (#57): Mit der neuen Option `publish_position_sensors` (Standard: aus)
+  meldet das Add-on je gehaltener Position einen Sensor `sensor.ing_depot_kurs_<isin>` mit dem
+  Kurs in Euro als Zustand sowie Stück, Wert, Einstand, Gewinn (€ und %), Kursdatum und Depots als
+  Attributen – z. B. für Kurs-Alarme in Automationen. Dieselbe ISIN in mehreren Depots ergibt
+  einen gemeinsamen Sensor. Sensoren nicht mehr gehaltener Positionen werden auf `unavailable`
+  gesetzt, auch nach einem Neustart des Add-ons
+
 ## 1.6.0 (2026-12-12)
 
 ### Hinzugefügt
