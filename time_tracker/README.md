@@ -24,6 +24,8 @@ seine eigene, getrennte Zeiterfassung – ohne zusätzliche Anmeldung.
 - **Monatsübersicht** mit Wochensummen, Soll/Ist und Home-Office-Quote
 - **Auswertung** je Projekt und Arbeitspaket über Woche, Monat, Quartal, Jahr oder frei
   gewählte Zeiträume – mit Anteilen, Budgetprognose und den einzelnen Buchungen
+- **Export**: Monatsbericht zum Drucken bzw. als PDF, CSV-Export der Tage und Projektbuchungen
+  (Excel-kompatibel) und Jahresliste der Home-Office-Tage für die Steuererklärung
 - **Lokal & privat**: alle Daten bleiben auf deinem Home-Assistant-System
 
 Alle Details zu Installation, Konfiguration und Nutzung findest du im Tab **Dokumentation**

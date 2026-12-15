@@ -7,8 +7,10 @@ import type {
   DayDetail,
   DayInput,
   HealthResponse,
+  HomeOfficeYear,
   ImportResult,
   MeResponse,
+  MonthReport,
   Project,
   ProjectInput,
   ProjectReport,
@@ -166,5 +168,17 @@ export class ApiService {
     return this.http.get<DatedBooking[]>('api/report/bookings', {
       params: { from, to, ...filter },
     });
+  }
+
+  // --- Export ---
+  monthReport(month: string) {
+    return this.http.get<MonthReport>('api/export/month', { params: { month } });
+  }
+  homeOffice(year: number) {
+    return this.http.get<HomeOfficeYear>('api/export/home-office', { params: { year } });
+  }
+  /** CSV-Export als Text, z. B. `days.csv` mit `{ from, to }` */
+  exportCsv(file: 'days.csv' | 'bookings.csv' | 'home-office.csv', params: Record<string, string>) {
+    return this.http.get(`api/export/${file}`, { params, responseType: 'text' });
   }
 }
