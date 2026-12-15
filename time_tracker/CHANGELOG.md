@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 (2026-12-15)
+
+### Hinzugefügt
+
+- Neue Seite **Export** (#83) mit druckbarem **Monatsbericht**: je Tag Kommen/Gehen, Pause,
+  Netto, Soll, Differenz, Ort und Tagesart, dazu Summen, Saldo vor dem Monat und am Monatsende –
+  über „Drucken / PDF“ als Stundenzettel drucken oder als PDF speichern (Druckansicht immer hell,
+  ohne Navigation)
+- **CSV-Export** der Tage und der Buchungen auf Arbeitspakete (Datum, Projekt-/Paketcode,
+  Stunden dezimal, Kommentar) – Excel-kompatibel mit BOM, Semikolon und Dezimalkomma
+- **Jahresliste Home Office** für die Steuererklärung (Homeoffice-Pauschale): Anzahl und Datum
+  der Home-Office-Tage eines Jahres, auch als CSV
+
+### Technik
+
+- Neue Endpunkte `GET /api/export/month`, `/api/export/days.csv`, `/api/export/bookings.csv`,
+  `/api/export/home-office` und `/api/export/home-office.csv` (nur Daten des angemeldeten
+  Benutzers); keine Änderung am Datenbank-Schema
+- CSV-Zellen mit `=`, `+`, `-` oder `@` am Anfang erhalten ein `'` (Schutz vor Formeln in Excel)
+
 ## 0.4.0 (2026-12-08)
 
 ### Hinzugefügt
