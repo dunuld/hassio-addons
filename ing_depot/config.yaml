@@ -1,5 +1,5 @@
 name: ING Depot
-version: '1.6.0'
+version: '1.7.0'
 # Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
 # Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
 image: ghcr.io/dunuld/{arch}-addon-ing_depot
@@ -30,12 +30,14 @@ map:
 options:
   inbox_folder: /share/ing_depot
   publish_sensors: true
+  publish_position_sensors: false
   exemption_order: 0
   price_update: daily
   price_interval: 15
 schema:
   inbox_folder: str?
   publish_sensors: bool
+  publish_position_sensors: bool?
   exemption_order: float(0,)
   price_update: list(off|daily|intraday)
   price_interval: int(5,120)

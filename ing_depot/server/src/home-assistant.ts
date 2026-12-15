@@ -1,4 +1,4 @@
-import type { Overview } from '../../shared/api-types.js';
+import type { Overview, Position } from '../../shared/api-types.js';
 import type { DepotService } from './depot.service.js';
 
 export type FetchFn = typeof fetch;
@@ -28,9 +28,20 @@ export class HomeAssistantClient {
     return body.state !== '' && Number.isFinite(value) ? value : null;
   }
 
+  /** IDs aller Entitäten, deren ID mit `prefix` beginnt (z. B. `sensor.ing_depot_kurs_`). */
+  async entityIds(prefix: string): Promise<string[]> {
+    const res = await this.request('/states');
+    if (!res.ok) throw new Error(`Home Assistant antwortet mit ${res.status} für /states`);
+    const body = (await res.json()) as unknown;
+    if (!Array.isArray(body)) return [];
+    return body
+      .map((entry) => (entry as { entity_id?: unknown }).entity_id)
+      .filter((id): id is string => typeof id === 'string' && id.startsWith(prefix));
+  }
+
   async setState(
     entity: string,
-    state: number,
+    state: number | string,
     attributes: Record<string, unknown>,
   ): Promise<void> {
     const res = await this.request(`/states/${entity}`, {
@@ -112,8 +123,49 @@ export const SENSORS: SensorDefinition[] = [
   },
 ];
 
+/** Präfix der Sensoren je Position: `sensor.ing_depot_kurs_<isin>`. */
+export const POSITION_SENSOR_PREFIX = 'sensor.ing_depot_kurs_';
+
+/** Entitäts-ID des Sensors einer Position, z. B. `sensor.ing_depot_kurs_ie00b4l5y983`. */
+export function positionSensorId(isin: string): string {
+  const slug = isin
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return `${POSITION_SENSOR_PREFIX}${slug}`;
+}
+
+/** Zustand und Attribute des Sensors einer gehaltenen Position (alle Depots zusammen). */
+export function positionSensorState(
+  position: Position,
+  depots: string[],
+  asOf: string,
+): { state: number | string; attributes: Record<string, unknown> } {
+  return {
+    state: position.price ?? 'unknown',
+    attributes: {
+      friendly_name: `ING Depot Kurs ${position.name}`,
+      unit_of_measurement: '€',
+      device_class: 'monetary',
+      icon: 'mdi:chart-line',
+      isin: position.isin,
+      name: position.name,
+      stueck: position.quantity,
+      wert: euros(position.valueCents),
+      einstand: euros(position.costCents),
+      gewinn: euros(position.gainCents),
+      gewinn_prozent: position.gainPct,
+      kursdatum: position.priceDate,
+      depots,
+      stand: asOf,
+    },
+  };
+}
+
 export interface HomeAssistantSyncOptions {
   publishSensors: boolean;
+  /** Je gehaltener Position einen Sensor `sensor.ing_depot_kurs_<isin>` melden */
+  publishPositionSensors?: boolean;
   log?: (message: string) => void;
 }
 
@@ -153,11 +205,13 @@ export class HomeAssistantSync {
   }
 
   async publishSensors(): Promise<void> {
-    if (!this.options.publishSensors || this.publishing) return;
+    if (!(this.options.publishSensors || this.options.publishPositionSensors) || this.publishing) {
+      return;
+    }
     this.publishing = true;
     try {
       const overview = this.depot.overview();
-      for (const sensor of SENSORS) {
+      for (const sensor of this.options.publishSensors ? SENSORS : []) {
         const value = sensor.value(overview);
         if (value === null) continue;
         await this.client.setState(`sensor.ing_depot_${sensor.id}`, value, {
@@ -168,10 +222,51 @@ export class HomeAssistantSync {
           stand: overview.asOf,
         });
       }
+      if (this.options.publishPositionSensors) await this.publishPositionSensors(overview);
     } catch (error) {
       this.log(`Sensoren konnten nicht aktualisiert werden: ${String(error)}`);
     } finally {
       this.publishing = false;
+    }
+  }
+
+  /**
+   * Ein Sensor je gehaltener Position; Positionen mit derselben ISIN in mehreren Depots sind
+   * zusammengefasst (Attribut `depots`). Sensoren nicht mehr gehaltener Positionen – auch aus
+   * früheren Läufen vor einem Neustart – werden per Abgleich mit Home Assistant auf
+   * `unavailable` gesetzt.
+   */
+  private async publishPositionSensors(overview: Overview): Promise<void> {
+    const held = overview.positions.filter((p) => p.quantity > 0);
+    const depotsByIsin = new Map<string, string[]>();
+    for (const depot of this.depot.listDepots()) {
+      for (const position of this.depot.overview(undefined, depot.id).positions) {
+        if (position.quantity <= 0) continue;
+        const names = depotsByIsin.get(position.isin) ?? [];
+        names.push(depot.displayName);
+        depotsByIsin.set(position.isin, names);
+      }
+    }
+
+    const current = new Set<string>();
+    for (const position of held) {
+      const entity = positionSensorId(position.isin);
+      current.add(entity);
+      const { state, attributes } = positionSensorState(
+        position,
+        depotsByIsin.get(position.isin) ?? [],
+        overview.asOf,
+      );
+      await this.client.setState(entity, state, attributes);
+    }
+
+    for (const entity of await this.client.entityIds(POSITION_SENSOR_PREFIX)) {
+      if (current.has(entity)) continue;
+      await this.client.setState(entity, 'unavailable', {
+        friendly_name: `ING Depot ${entity.slice(POSITION_SENSOR_PREFIX.length).toUpperCase()}`,
+        icon: 'mdi:chart-line',
+        stand: overview.asOf,
+      });
     }
   }
 

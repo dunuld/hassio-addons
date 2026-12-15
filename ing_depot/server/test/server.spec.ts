@@ -69,6 +69,14 @@ describe('Konfiguration', () => {
       false,
     );
     expect(loadConfig({ INBOX_DIR: '/tmp/eingang' }).inboxDir).toBe('/tmp/eingang');
+
+    // Sensoren je Position nur auf ausdrücklichen Wunsch und mit Supervisor-Token
+    expect(config.publishPositionSensors).toBe(false);
+    expect(
+      loadConfig({ SUPERVISOR_TOKEN: 'abc' }, { publish_position_sensors: true })
+        .publishPositionSensors,
+    ).toBe(true);
+    expect(loadConfig({}, { publish_position_sensors: true }).publishPositionSensors).toBe(false);
   });
 
   it('liest Zeitplan und Abstand des Online-Kursabrufs', () => {
