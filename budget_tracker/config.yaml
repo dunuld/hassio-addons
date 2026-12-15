@@ -1,5 +1,5 @@
 name: Haushaltsbuch
-version: '1.7.0'
+version: '1.8.0'
 # Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
 # Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
 image: ghcr.io/dunuld/{arch}-addon-budget_tracker
@@ -20,6 +20,10 @@ watchdog: http://[HOST]:[PORT:8099]/api/health
 panel_icon: mdi:cash-multiple
 panel_title: Haushaltsbuch
 panel_admin: false
+# Kennzahlen als Sensoren an Home Assistant melden
+homeassistant_api: true
 # /data wird vom Supervisor immer persistent eingebunden (budget.db, uploads/)
-options: {}
-schema: {}
+options:
+  publish_sensors: true
+schema:
+  publish_sensors: bool

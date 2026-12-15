@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.8.0 (2026-12-15)
+
+### Neu
+
+- **Home-Assistant-Sensoren** (#66): Das Add-on meldet Ausgaben, Einnahmen und Saldo des jüngsten
+  importierten Monats (`sensor.haushaltsbuch_ausgaben_monat`, `…_einnahmen_monat`,
+  `…_saldo_monat`, Monat im Attribut `monat`) sowie den Kontostand je Konto
+  (`sensor.haushaltsbuch_kontostand_<letzte vier Ziffern der IBAN>`, Stand-Datum im Attribut
+  `stand`) an Home Assistant. Aktualisierung beim Start und nach jeder Änderung (Import, Löschen,
+  Regeln neu anwenden, Zuordnungen …); Sensoren gelöschter Konten werden entfernt. Abschaltbar
+  über die neue Option `publish_sensors` (Standard: an).
+
+### Technik
+
+- `homeassistant_api: true` in `config.yaml`; die Sensoren werden über die Core-API des
+  Supervisors gesetzt (`SUPERVISOR_TOKEN`). Mehrere Änderungen kurz hintereinander werden zu einer
+  Aktualisierung gebündelt.
+
 ## 1.7.0 (2026-12-12)
 
 ### Neu
