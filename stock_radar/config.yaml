@@ -1,9 +1,8 @@
 name: Aktienradar
 version: '0.1.0'
-# Fertiges Image aus GitHub Packages statt Build auf dem Gerät ({arch} setzt der Supervisor ein,
-# Tag = version; gebaut vom Release-Workflow). Erst zum ersten Release aktivieren (Checkliste in
-# CONTRIBUTING.md): Solange es zur Version kein Image gibt, schlägt die Installation fehl.
-# image: ghcr.io/dunuld/{arch}-addon-stock_radar
+# Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
+# Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
+image: ghcr.io/dunuld/{arch}-addon-stock_radar
 slug: stock_radar
 description: Überwacht eine Watchlist von Aktien und ETFs und meldet technische Kaufsignale
 arch:
