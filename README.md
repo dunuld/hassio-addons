@@ -13,6 +13,8 @@ Home Assistant Add-on Repository mit eigenen Add-ons, direkt in Home Assistant n
   das Überstundenkonto im Blick behalten, getrennt für jeden Home-Assistant-Benutzer.
 - **ING Depot** – Depot-PDFs der ING auswerten: investierter Betrag, realisierte Gewinne,
   Dividenden und Kursgewinne je Jahr.
+- **Aktienradar** – Überwacht eine Watchlist von Aktien und ETFs und meldet technische
+  Kaufsignale.
 
 [![Repository zu Home Assistant hinzufügen][repo-btn]][repo-add]
 
@@ -54,6 +56,17 @@ _Depotübersicht aus ING-PDFs: investierter Betrag, realisierte Gewinne, Dividen
 je Jahr._
 
 [Dokumentation](ing_depot/DOCS.md) · [Changelog](ing_depot/CHANGELOG.md)
+
+### [Aktienradar](./stock_radar)
+
+![Version][stock-radar-version-badge]
+[![GitHub Release][stock-radar-release-badge]][stock-radar-releases]
+![amd64][amd64-badge]
+![aarch64][aarch64-badge]
+
+_Überwacht eine Watchlist von Aktien und ETFs und meldet technische Kaufsignale._
+
+[Dokumentation](stock_radar/DOCS.md) · [Changelog](stock_radar/CHANGELOG.md)
 
 ## Installation
 
@@ -105,6 +118,9 @@ Dieses Projekt steht unter der [MIT-Lizenz](LICENSE).
 [ing-depot-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fing_depot%2Fconfig.yaml
 [ing-depot-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=ing_depot-v*&label=Release
 [ing-depot-releases]: https://github.com/dunuld/hassio-addons/releases?q=ing_depot-v&expanded=true
+[stock-radar-version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fstock_radar%2Fconfig.yaml
+[stock-radar-release-badge]: https://img.shields.io/github/v/release/dunuld/hassio-addons?filter=stock_radar-v*&label=Release
+[stock-radar-releases]: https://github.com/dunuld/hassio-addons/releases?q=stock_radar-v&expanded=true
 [amd64-badge]: https://img.shields.io/badge/amd64-yes-green
 [aarch64-badge]: https://img.shields.io/badge/aarch64-yes-green
 [repo-btn]: https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg

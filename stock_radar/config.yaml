@@ -1,0 +1,42 @@
+name: Aktienradar
+version: '0.1.0'
+# Fertiges Image aus GitHub Packages statt Build auf dem Gerät ({arch} setzt der Supervisor ein,
+# Tag = version; gebaut vom Release-Workflow). Erst zum ersten Release aktivieren (Checkliste in
+# CONTRIBUTING.md): Solange es zur Version kein Image gibt, schlägt die Installation fehl.
+# image: ghcr.io/dunuld/{arch}-addon-stock_radar
+slug: stock_radar
+description: Überwacht eine Watchlist von Aktien und ETFs und meldet technische Kaufsignale
+# Im Add-on Store als experimentell markiert bis zum ersten Release
+stage: experimental
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+# Zugriff ausschließlich über HA-Ingress, keine Ports nach außen
+ingress: true
+ingress_port: 8099
+ingress_stream: false
+# Startet das Add-on neu, wenn der Health-Check nicht mehr antwortet
+watchdog: http://[HOST]:[PORT:8099]/api/health
+panel_icon: mdi:radar
+panel_title: Aktienradar
+panel_admin: false
+# Benachrichtigungen, Ereignis stock_radar_opportunity und Sensor sensor.aktienradar_chancen
+homeassistant_api: true
+# /data wird vom Supervisor immer persistent eingebunden
+options:
+  scan_interval: 60
+  min_score: 70
+  alert_cooldown_days: 7
+  persistent_notification: true
+  notify_service: ''
+  publish_sensors: true
+schema:
+  scan_interval: int(15,1440)
+  min_score: int(50,100)
+  alert_cooldown_days: int(1,90)
+  persistent_notification: bool
+  notify_service: str?
+  publish_sensors: bool

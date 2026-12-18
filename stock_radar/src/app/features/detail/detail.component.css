@@ -1,0 +1,50 @@
+h2 {
+  margin: 0;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 1rem;
+}
+
+.kpi-value {
+  font-size: 1.5rem;
+  margin: 0.25rem 0;
+}
+
+.kpi .muted:last-child {
+  font-size: 0.8rem;
+}
+
+h3 {
+  margin-top: 0;
+}
+
+.signal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.signal-list li {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--app-border);
+}
+
+.signal-list li:first-child {
+  border-top: none;
+}
+
+.signal-list .chip {
+  min-width: 2.5rem;
+  text-align: center;
+}
+
+a {
+  color: var(--app-primary);
+  text-decoration: none;
+}
