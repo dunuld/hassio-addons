@@ -6,8 +6,6 @@ version: '0.1.0'
 # image: ghcr.io/dunuld/{arch}-addon-stock_radar
 slug: stock_radar
 description: Überwacht eine Watchlist von Aktien und ETFs und meldet technische Kaufsignale
-# Im Add-on Store als experimentell markiert bis zum ersten Release
-stage: experimental
 arch:
   - amd64
   - aarch64

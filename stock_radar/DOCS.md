@@ -12,7 +12,6 @@ Kaufsignale zusammenkommen.
 1. Das Repository `https://github.com/dunuld/hassio-addons` im Add-on Store hinzufügen
    (**Einstellungen → Add-ons → Add-on Store → ⋮ → Repositories**).
 2. Im Add-on Store nach **Aktienradar** suchen und auf **Installieren** klicken.
-   Da das Add-on als _experimentell_ markiert ist, wird es nur im erweiterten Modus angezeigt.
 3. Das Add-on **starten**. Optional **Watchdog** aktivieren – der Supervisor startet das
    Add-on dann neu, wenn es nicht mehr antwortet.
 4. Optional **In Seitenleiste anzeigen** aktivieren – das Add-on erscheint dann als Panel mit dem

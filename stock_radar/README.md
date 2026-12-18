@@ -3,7 +3,6 @@
 _Überwacht eine Watchlist von Aktien und ETFs und meldet technische Kaufsignale._
 
 ![Version][version-badge]
-![Stage][stage-badge]
 ![amd64][amd64-badge]
 ![aarch64][aarch64-badge]
 ![Ingress][ingress-badge]
@@ -30,7 +29,6 @@ Alle Details zu Installation, Konfiguration und Nutzung findest du im Tab **Doku
 bzw. in der [DOCS.md](DOCS.md).
 
 [version-badge]: https://img.shields.io/badge/dynamic/yaml?label=Version&query=%24.version&url=https%3A%2F%2Fraw.githubusercontent.com%2Fdunuld%2Fhassio-addons%2Fmain%2Fstock_radar%2Fconfig.yaml
-[stage-badge]: https://img.shields.io/badge/stage-experimental-orange
 [amd64-badge]: https://img.shields.io/badge/amd64-yes-green
 [aarch64-badge]: https://img.shields.io/badge/aarch64-yes-green
 [ingress-badge]: https://img.shields.io/badge/ingress-yes-green
