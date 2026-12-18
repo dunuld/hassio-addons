@@ -21,6 +21,7 @@ templates/addon/             # Grundgerüst für neue Add-ons (kein Add-on, glei
   config.yaml.template       # Vorlage der config.yaml – Endung verhindert die Store-Anzeige
 time_tracker/                # Add-on „Zeiterfassung“ (gleicher Aufbau)
 ing_depot/                   # Add-on „ING Depot“ (gleicher Aufbau)
+stock_radar/                 # Add-on „Aktienradar“ (gleicher Aufbau)
 budget_tracker/              # Add-on „Haushaltsbuch“
   config.yaml                # Add-on-Konfiguration (Version, Architekturen, Ingress)
   Dockerfile                 # Multi-Stage Build (node:24-alpine)
