@@ -20,7 +20,12 @@ Home Assistant Add-ons:
 
 ## Konfiguration
 
-Das Add-on benötigt keine Konfiguration – es gibt keine Optionen im Tab **Konfiguration**.
+Im Tab **Konfiguration**:
+
+| Option            | Standard | Beschreibung                                                                                   |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `publish_sensors` | `true`   | Ausgaben, Einnahmen, Saldo und Kontostände als [Sensoren](#sensoren) an Home Assistant melden. |
+
 Der Zugriff erfolgt ausschließlich über Home Assistant Ingress; es werden keine Ports nach außen
 geöffnet.
 
@@ -274,6 +279,27 @@ Zuordnungen siehst du im Tab Datensicherung; dort lassen sie sich auch verwerfen
    gelöschte Standardkategorien und -regeln nicht zurückkommen).
 4. Die Kontoauszüge erneut hochladen – manuelle Zuordnungen werden dabei wiederhergestellt.
 
+### Sensoren
+
+Mit `publish_sensors: true` stellt das Add-on diese Sensoren in Home Assistant bereit (Beträge in €):
+
+| Entität                                   | Inhalt                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------- |
+| `sensor.haushaltsbuch_ausgaben_monat`     | Ausgaben des jüngsten importierten Monats (positiver Betrag)      |
+| `sensor.haushaltsbuch_einnahmen_monat`    | Einnahmen des jüngsten importierten Monats                        |
+| `sensor.haushaltsbuch_saldo_monat`        | Saldo (Einnahmen minus Ausgaben) des jüngsten importierten Monats |
+| `sensor.haushaltsbuch_kontostand_<konto>` | Kontostand je Konto laut jüngstem Auszug                          |
+
+- Die Monatswerte entsprechen der **Monatsübersicht** mit „Alle Konten“: Umbuchungen zählen nicht,
+  Konten mit abgeschaltetem „In ‚Alle Konten‘“ fließen nicht ein. Der Monat steht im Attribut
+  `monat` (z. B. `2026-11`); maßgeblich ist der jüngste Auszug dieser Konten.
+- `<konto>` sind die letzten vier Ziffern der IBAN (z. B. `sensor.haushaltsbuch_kontostand_3000`),
+  bei gleichen Endziffern zweier Konten die ganze IBAN in Kleinbuchstaben. Das Attribut `stand`
+  nennt den letzten Tag des Auszugsmonats, `iban` die IBAN; der Anzeigename enthält den Kontonamen.
+- Aktualisiert wird beim Start des Add-ons und nach jeder Änderung in der Oberfläche (Import,
+  Löschen, **Regeln neu anwenden**, Zuordnungen, Datensicherung einspielen …). Sensoren gelöschter
+  Konten werden entfernt.
+
 ### Darstellung
 
 Über den Theme-Umschalter in der Navigation wählst du zwischen Hell, Dunkel und System. Im Modus
@@ -302,8 +328,9 @@ Zuordnungen stellst du über eine vorher erstellte [Datensicherung](#datensicher
 
 - Es werden **nur ING-Kontoauszüge** unterstützt. Das Parser-Interface ist für weitere Banken
   vorbereitet, diese sind aber noch nicht implementiert.
-- Das Add-on stellt **keine Sensoren oder Entitäten** bereit – es ist nur über die Weboberfläche
-  (Ingress) erreichbar.
+- Die [Sensoren](#sensoren) sind reine Anzeige-Entitäten ohne eindeutige ID; sie lassen sich in
+  Home Assistant nicht umbenennen oder einem Bereich zuordnen und erscheinen nach einem Neustart
+  von Home Assistant erst mit der nächsten Änderung oder dem nächsten Start des Add-ons wieder.
 - Die Kategorisierung ist **regelbasiert** (Keyword-/Regex-Abgleich), nicht KI-gestützt.
 - Unterstützte Architekturen: `amd64`, `aarch64`.
 
