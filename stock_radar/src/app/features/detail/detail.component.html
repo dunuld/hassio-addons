@@ -1,0 +1,129 @@
+<p><a routerLink="/">← Zurück zum Radar</a></p>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+
+@if (detail(); as d) {
+  <div class="toolbar">
+    <div>
+      <h2>{{ d.entry.name }}</h2>
+      <div class="muted">
+        {{ d.entry.symbol }}
+        @if (d.entry.exchange) {
+          · {{ d.entry.exchange }}
+        }
+        · geprüft {{ formatDateTime(d.entry.analyzedAt) }}
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn danger" type="button" (click)="remove()">Aus Watchlist entfernen</button>
+  </div>
+
+  @if (d.entry.error) {
+    <p class="alert error">Letzter Abruf fehlgeschlagen: {{ d.entry.error }}</p>
+  }
+
+  @if (d.entry.analysis; as a) {
+    <div class="summary-grid">
+      <div class="app-card kpi">
+        <div class="muted">Score</div>
+        <div class="kpi-value">
+          <span class="score {{ a.rating }}">{{ a.score }}</span>
+        </div>
+        <div class="muted">{{ ratingLabels[a.rating] }}</div>
+      </div>
+      <div class="app-card kpi">
+        <div class="muted">Kurs ({{ formatDate(a.date) }})</div>
+        <div class="kpi-value">{{ formatPrice(a.price, a.currency) }}</div>
+        <div class="{{ trendClass(a.indicators.change1dPct) }}">
+          {{ formatPct(a.indicators.change1dPct, 2) }} heute
+        </div>
+      </div>
+      <div class="app-card kpi">
+        <div class="muted">RSI (14)</div>
+        <div class="kpi-value">{{ formatNumber(a.indicators.rsi14) }}</div>
+        <div class="muted">unter 30 überverkauft, über 70 überkauft</div>
+      </div>
+      <div class="app-card kpi">
+        <div class="muted">52 Wochen</div>
+        <div class="kpi-value">{{ formatPct(a.indicators.fromHighPct) }}</div>
+        <div class="muted">
+          vom Hoch {{ formatPrice(a.indicators.high52w) }} (Tief
+          {{ formatPrice(a.indicators.low52w) }})
+        </div>
+      </div>
+    </div>
+
+    <section class="app-card">
+      <h3>Signale</h3>
+      @if (a.signals.length) {
+        <ul class="signal-list">
+          @for (s of a.signals; track s.id) {
+            <li>
+              <span class="chip {{ s.direction }}"
+                >{{ s.weight > 0 ? '+' : '' }}{{ s.weight }}</span
+              >
+              <div>
+                <strong>{{ s.label }}</strong>
+                <div class="muted">{{ s.detail }}</div>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Derzeit kein Signal – der Score bleibt neutral bei 50.</p>
+      }
+    </section>
+
+    <section class="app-card">
+      <h3>Kursverlauf (1 Jahr)</h3>
+      <app-price-chart [history]="d.history" [sma50]="d.sma50" [sma200]="d.sma200" />
+    </section>
+
+    <section class="app-card table-scroll">
+      <table class="data-table">
+        <tbody>
+          <tr>
+            <th>Veränderung 1 Monat / 1 Jahr</th>
+            <td class="num {{ trendClass(a.indicators.change1mPct) }}">
+              {{ formatPct(a.indicators.change1mPct) }}
+            </td>
+            <td class="num {{ trendClass(a.indicators.change1yPct) }}">
+              {{ formatPct(a.indicators.change1yPct) }}
+            </td>
+          </tr>
+          <tr>
+            <th>Gleitende Durchschnitte 50 / 200 Tage</th>
+            <td class="num">{{ formatPrice(a.indicators.sma50) }}</td>
+            <td class="num">{{ formatPrice(a.indicators.sma200) }}</td>
+          </tr>
+          <tr>
+            <th>Bollinger-Bänder unten / oben</th>
+            <td class="num">{{ formatPrice(a.indicators.bollingerLower) }}</td>
+            <td class="num">{{ formatPrice(a.indicators.bollingerUpper) }}</td>
+          </tr>
+          <tr>
+            <th>MACD / Signallinie</th>
+            <td class="num">{{ formatNumber(a.indicators.macd, 3) }}</td>
+            <td class="num">{{ formatNumber(a.indicators.macdSignal, 3) }}</td>
+          </tr>
+          <tr>
+            <th>Volumen ggü. 20-Tage-Schnitt</th>
+            <td class="num" colspan="2">
+              @if (a.indicators.volumeRatio !== null) {
+                {{ formatNumber(a.indicators.volumeRatio, 2) }}×
+              } @else {
+                –
+              }
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  } @else {
+    <p class="muted">Für diesen Wert liegt noch keine Analyse vor.</p>
+  }
+} @else if (!error()) {
+  <p class="muted">Lade …</p>
+}

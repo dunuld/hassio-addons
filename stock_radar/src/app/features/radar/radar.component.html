@@ -1,0 +1,153 @@
+<div class="toolbar">
+  <h2>Chancen-Radar</h2>
+  <span class="spacer"></span>
+  @if (status(); as s) {
+    <span class="muted status-line">
+      @if (s.running) {
+        Prüfung läuft …
+      } @else {
+        Letzte Prüfung: {{ formatDateTime(s.lastRunAt) }} · alle {{ s.intervalMinutes }} min
+      }
+    </span>
+  }
+  <button class="btn primary" type="button" (click)="scanNow()" [disabled]="status()?.running">
+    Jetzt prüfen
+  </button>
+</div>
+
+<p class="alert warning disclaimer">
+  Das Aktienradar wertet Kursverläufe mit technischen Standardindikatoren aus (Trend, RSI, MACD,
+  Bollinger-Bänder, Volumen). Das ist keine Anlageberatung: Die Signale beruhen nur auf vergangenen
+  Kursen und sagen die Zukunft nicht voraus.
+</p>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+@if (status()?.lastError; as lastError) {
+  <p class="alert error">{{ lastError }}</p>
+}
+@if (message()) {
+  <p class="alert success" role="status">{{ message() }}</p>
+}
+
+<section class="app-card add-card">
+  <form class="add-form" (ngSubmit)="search()">
+    <input
+      class="input"
+      name="query"
+      [ngModel]="query()"
+      (ngModelChange)="query.set($event)"
+      placeholder="Name, ISIN, WKN oder Kürzel (z. B. SAP.DE, AAPL)"
+      aria-label="Wertpapier suchen"
+    />
+    <button class="btn" type="submit" [disabled]="busy() || !query().trim()">Suchen</button>
+    <button
+      class="btn"
+      type="button"
+      (click)="addTyped()"
+      [disabled]="busy() || !query().trim()"
+      title="Eingabe direkt als Yahoo-Kürzel übernehmen (mehrere mit Komma getrennt)"
+    >
+      Als Kürzel hinzufügen
+    </button>
+  </form>
+  @if (results(); as list) {
+    @if (list.length === 0) {
+      <p class="muted">Keine Treffer.</p>
+    } @else {
+      <ul class="results">
+        @for (r of list; track r.symbol) {
+          <li>
+            <span>
+              <strong>{{ r.name }}</strong>
+              <span class="muted"> · {{ r.symbol }} · {{ r.exchange }} · {{ r.type }}</span>
+            </span>
+            @if (isWatched(r.symbol)) {
+              <span class="muted">in der Watchlist</span>
+            } @else {
+              <button class="btn" type="button" (click)="add([r.symbol])" [disabled]="busy()">
+                + Hinzufügen
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>
+
+@if (entries(); as list) {
+  @if (list.length === 0) {
+    <div class="app-card empty">
+      <p>Die Watchlist ist noch leer.</p>
+      <p class="muted">
+        Suche oben nach Aktien, ETFs oder Indizes und füge sie hinzu. Das Add-on prüft sie danach
+        regelmäßig und meldet Chancen in Home Assistant.
+      </p>
+    </div>
+  } @else {
+    <p class="muted summary">
+      {{ list.length }} Werte beobachtet · {{ opportunities() }} mit Score ab
+      {{ status()?.minScore ?? 70 }}
+    </p>
+    <div class="app-card table-scroll">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="num">Score</th>
+            <th>Wert</th>
+            <th class="num">Kurs</th>
+            <th class="num">1 Tag</th>
+            <th class="num">1 Monat</th>
+            <th class="num">RSI</th>
+            <th class="num">vom Hoch</th>
+            <th>Signale</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of list; track e.symbol) {
+            <tr class="clickable" (click)="open(e)">
+              @if (e.analysis; as a) {
+                <td class="num">
+                  <span class="score {{ a.rating }}" [title]="ratingLabels[a.rating]">{{
+                    a.score
+                  }}</span>
+                </td>
+                <td class="name">
+                  <strong>{{ e.name }}</strong>
+                  <div class="muted">{{ e.symbol }}</div>
+                </td>
+                <td class="num">{{ formatPrice(a.price, a.currency) }}</td>
+                <td class="num {{ trendClass(a.indicators.change1dPct) }}">
+                  {{ formatPct(a.indicators.change1dPct, 2) }}
+                </td>
+                <td class="num {{ trendClass(a.indicators.change1mPct) }}">
+                  {{ formatPct(a.indicators.change1mPct) }}
+                </td>
+                <td class="num">{{ formatNumber(a.indicators.rsi14) }}</td>
+                <td class="num">{{ formatPct(a.indicators.fromHighPct) }}</td>
+                <td class="signals">
+                  @for (s of topSignals(e); track s.id) {
+                    <span class="chip {{ s.direction }}" [title]="s.detail">{{ s.label }}</span>
+                  } @empty {
+                    <span class="muted">keine</span>
+                  }
+                </td>
+              } @else {
+                <td class="num"><span class="score">–</span></td>
+                <td class="name">
+                  <strong>{{ e.name }}</strong>
+                  <div class="muted">{{ e.symbol }}</div>
+                </td>
+                <td colspan="6" class="muted">{{ e.error ?? 'Noch nicht geprüft' }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+} @else if (!error()) {
+  <p class="muted">Lade Watchlist …</p>
+}

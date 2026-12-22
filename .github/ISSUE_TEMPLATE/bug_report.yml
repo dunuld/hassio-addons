@@ -23,6 +23,7 @@ body:
         - Haushaltsbuch (budget_tracker)
         - Zeiterfassung (time_tracker)
         - ING Depot (ing_depot)
+        - Aktienradar (stock_radar)
         - Add-on-Grundgerüst (templates/addon)
         - Repository allgemein (Installation, Workflows, Doku)
     validations:

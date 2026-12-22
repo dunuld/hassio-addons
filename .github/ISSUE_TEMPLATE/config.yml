@@ -9,6 +9,9 @@ contact_links:
   - name: 📖 Dokumentation ING Depot
     url: https://github.com/dunuld/hassio-addons/blob/main/ing_depot/DOCS.md
     about: Installation, Bedienung und häufige Fragen zum ING Depot.
+  - name: 📖 Dokumentation Aktienradar
+    url: https://github.com/dunuld/hassio-addons/blob/main/stock_radar/DOCS.md
+    about: Installation, Bedienung und häufige Fragen zum Add-on „Aktienradar“.
   - name: 🏠 Home Assistant Community
     url: https://community.home-assistant.io/
     about: Allgemeine Fragen zu Home Assistant, Supervisor und Add-ons.
