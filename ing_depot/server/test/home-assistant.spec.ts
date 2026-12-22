@@ -84,6 +84,10 @@ describe('HomeAssistantSync', () => {
       state: 3.88,
       attributes: { unit_of_measurement: '%' },
     });
+    expect(posted.get('sensor.ing_depot_interner_zinsfuss')).toMatchObject({
+      state: depot.overview().irr.total.pct,
+      attributes: { unit_of_measurement: '%', seit: expect.any(String), pro_jahr: false },
+    });
   });
 
   it('lässt Sensoren ohne Wert aus und veröffentlicht nichts, wenn abgeschaltet', async () => {
@@ -93,7 +97,7 @@ describe('HomeAssistantSync', () => {
 
     await new HomeAssistantSync(empty, client, { publishSensors: true }).publishSensors();
     // Prozentwerte sind bei leerem Depot nicht definiert
-    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 2);
+    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 3);
 
     fetchFn.mockClear();
     await new HomeAssistantSync(depot, client, { publishSensors: false }).sync();

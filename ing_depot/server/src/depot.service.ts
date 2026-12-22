@@ -26,16 +26,19 @@ import type {
 import { transaction, type Database, type Row } from './db/database.js';
 import { badRequest, notFound } from './http-error.js';
 import { DocumentParseError, parseIngDocument, type ParsedDocument } from './ing-parser.js';
+import { computeIrr } from './irr.js';
 import { extractLines } from './pdf-text.js';
 import type { DividendEvent } from './prices/yahoo.js';
 import {
   computeOverview,
   mergeOverviews,
+  type PortfolioInput,
   type PriceRow,
   type SecurityRow,
   type StartPoint,
   type StatementRow,
 } from './portfolio.js';
+import { daysBetween } from './trading-days.js';
 
 export interface DepotServiceOptions {
   /** Ablage der Original-PDFs; `null` = nicht speichern (Tests). */
@@ -111,11 +114,6 @@ export function shiftDate(iso: string, by: { days?: number; years?: number }): s
   if (by.years) date.setUTCFullYear(date.getUTCFullYear() + by.years);
   if (by.days) date.setUTCDate(date.getUTCDate() + by.days);
   return date.toISOString().slice(0, 10);
-}
-
-/** Tage von `from` bis `to` (ISO-Daten) */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 /** Aus so vielen der jüngsten eigenen Gutschriften wird der Abstand Ex-Tag → Zahltag gelernt */
@@ -1240,18 +1238,21 @@ export class DepotService {
     const transactions = this.listTransactions();
     const base = { year: selectedYear, today, exemptionCents: this.exemptionCents };
 
-    const compute = (depot: Depot): Overview =>
-      computeOverview({
-        ...base,
-        depotId: depot.id,
-        transactions: transactions.filter((tx) => tx.depotId === depot.id),
-        prices,
-        securities,
-        statement: this.statementRows(depot.id),
-        start: this.startPoint(depot),
-      });
+    const inputFor = (depot: Depot): PortfolioInput => ({
+      ...base,
+      depotId: depot.id,
+      transactions: transactions.filter((tx) => tx.depotId === depot.id),
+      prices,
+      securities,
+      statement: this.statementRows(depot.id),
+      start: this.startPoint(depot),
+    });
 
-    if (depotId) return compute(this.requireDepot(depotId));
+    if (depotId) {
+      const input = inputFor(this.requireDepot(depotId));
+      const overview = computeOverview(input);
+      return { ...overview, irr: computeIrr([input], overview) };
+    }
 
     const depots = this.listDepots();
     const startYear = (d: Depot): number | null =>
@@ -1259,10 +1260,20 @@ export class DepotService {
     // Depots, deren Startpunkt nach dem gewählten Jahr liegt, tragen zu diesem Jahr nichts bei
     const parts = depots
       .filter((d) => (startYear(d) ?? selectedYear) <= selectedYear)
-      .map((depot) => ({ name: depot.displayName, overview: compute(depot) }));
-    const merged = mergeOverviews(parts, base);
+      .map((depot) => ({ name: depot.displayName, input: inputFor(depot) }));
+    const merged = mergeOverviews(
+      parts.map(({ name, input }) => ({ name, overview: computeOverview(input) })),
+      base,
+    );
     const years = depots.flatMap((d) => (startYear(d) === null ? [] : [startYear(d)!]));
-    return { ...merged, years: [...new Set([...merged.years, ...years])].sort((a, b) => b - a) };
+    return {
+      ...merged,
+      years: [...new Set([...merged.years, ...years])].sort((a, b) => b - a),
+      irr: computeIrr(
+        parts.map((p) => p.input),
+        merged,
+      ),
+    };
   }
 
   /** Positionen aller Depotauszüge eines Depots (Plausibilitätsprüfung). */

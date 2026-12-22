@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.0 (2026-12-22)
+
+### Hinzugefügt
+
+- Interner Zinsfuß (#148): Die Übersicht zeigt die Rendite seit Beginn pro Jahr und die des
+  gewählten Jahres. Sie berücksichtigt, wann wie viel Geld angelegt war, samt Dividenden,
+  Verkäufen, Gebühren und Steuern. Zeiträume unter einem Jahr werden nicht hochgerechnet; fehlen
+  Käufe oder Kurse, steht dort „–“ mit dem Grund
+- Neuer Sensor `sensor.ing_depot_interner_zinsfuss` mit dem Wert seit Beginn
+
+### Technik
+
+- `GET /api/overview`: neues Feld `irr` (`total`, `year`) – ohne Schema-Änderung
+
 ## 1.6.0 (2026-12-12)
 
 ### Hinzugefügt

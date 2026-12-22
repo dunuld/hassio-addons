@@ -19,10 +19,10 @@ import {
   isValidDate,
   localToday,
   normalizeFileName,
-  daysBetween,
   paymentOffset,
   shiftDate,
 } from '../src/depot.service.js';
+import { daysBetween } from '../src/trading-days.js';
 import { FAILED_DIR, IMPORTED_DIR, scanInbox } from '../src/inbox.js';
 import {
   BUY_LINES,

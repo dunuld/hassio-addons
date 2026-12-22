@@ -239,6 +239,26 @@ export interface MonthlyFigures {
   realizedCents: number;
 }
 
+/** Interner Zinsfuß eines Zeitraums, nach Steuern und Gebühren. */
+export interface IrrFigure {
+  /** Rendite in %; `null` = nicht berechenbar, siehe `reason` */
+  pct: number | null;
+  /** `true` = pro Jahr; `false` = Zeitraum unter einem Jahr, nicht hochgerechnet */
+  annualized: boolean;
+  /** Erste und letzte Zahlung des Zeitraums (letzte: in der Regel der Depotwert) */
+  from: string | null;
+  to: string | null;
+  /** Grund, warum kein Wert vorliegt */
+  reason: string | null;
+}
+
+export interface Irr {
+  /** Seit der ersten Buchung bzw. dem Startpunkt bis zum Bewertungsstichtag */
+  total: IrrFigure;
+  /** Im gewählten Jahr */
+  year: IrrFigure;
+}
+
 export interface Overview {
   year: number;
   /** Gewähltes Depot; `null` = alle Depots zusammen */
@@ -280,6 +300,7 @@ export interface Overview {
   /** Kursgewinn seit Periodenbeginn (01.01. bzw. Startpunkt) */
   ytdGainCents: number;
   ytdGainPct: number | null;
+  irr: Irr;
   /** Freistellungsauftrag in Cent (0 = nicht konfiguriert) */
   exemptionCents: number;
   /** Davon rechnerisch verbraucht (Bruttoerträge + realisierte Gewinne + Vorabpauschalen, min. 0) */
