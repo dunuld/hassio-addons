@@ -17,6 +17,8 @@ import type {
   Settings,
   SettingsUpdate,
   Transaction,
+  ValueHistory,
+  ValueHistoryRange,
 } from '../../../shared/api-types';
 
 /** Zugriff auf die REST-API; Pfade relativ, damit sie unter dem HA-Ingress-Pfad funktionieren. */
@@ -33,6 +35,15 @@ export class ApiService {
     if (year) params['year'] = year;
     if (depot) params['depot'] = depot;
     return this.http.get<Overview>('api/overview', { params });
+  }
+
+  /** Verlauf des Depotwerts: ein Jahr oder (`all`) die gesamte Historie */
+  valueHistory(range: ValueHistoryRange, year?: number, depot?: number | null) {
+    const params: Record<string, number | string> = {};
+    if (range === 'all') params['range'] = 'all';
+    else if (year) params['year'] = year;
+    if (depot) params['depot'] = depot;
+    return this.http.get<ValueHistory>('api/value-history', { params });
   }
 
   dividends(year?: number, depot?: number | null) {

@@ -6,6 +6,8 @@ import type {
   PriceCheck,
   PriceSource,
   Transaction,
+  ValueHistory,
+  ValuePoint,
 } from '../../shared/api-types.js';
 import { tradingDaysBetween } from './trading-days.js';
 
@@ -79,6 +81,9 @@ interface State {
   inStart: boolean;
 }
 
+/** Übersicht ohne den internen Zinsfuß – ihn ergänzt der Service depotübergreifend (`irr.ts`). */
+export type PortfolioOverview = Omit<Overview, 'irr'>;
+
 const EPSILON = 1e-9;
 /** Bei mehreren Kursen desselben Tages gewinnt der höchste Rang. */
 const SOURCE_RANK: Record<PriceSource, number> = { document: 0, yahoo: 1, ha: 2, manual: 3 };
@@ -106,19 +111,101 @@ const costSourceOf = (lots: Lot[]): CostSource =>
     'transactions',
   );
 
+/**
+ * Entnimmt `quantity` Stück nach FIFO (zuerst gekaufte zuerst) und liefert deren Einstandswert
+ * sowie die Stückzahl, für die kein Bestand vorhanden war.
+ */
+function consumeLots(lots: Lot[], quantity: number): { costCents: number; remaining: number } {
+  let remaining = quantity;
+  let costCents = 0;
+  while (remaining > EPSILON && lots.length > 0) {
+    const lot = lots[0]!;
+    if (lot.quantity <= remaining + EPSILON) {
+      costCents += lot.costCents;
+      remaining -= lot.quantity;
+      lots.shift();
+    } else {
+      const part = Math.round(lot.costCents * (remaining / lot.quantity));
+      costCents += part;
+      lot.costCents -= part;
+      lot.quantity -= remaining;
+      remaining = 0;
+    }
+  }
+  return { costCents, remaining };
+}
+
+/** Posten aus dem Startpunkt; ein eingetragener Einstandskurs ersetzt den Kurswert des Auszugs. */
+function startLot(position: StartPoint['positions'][number]): Lot {
+  const costPrice = position.costPrice && position.costPrice > 0 ? position.costPrice : null;
+  return {
+    quantity: position.quantity,
+    // Eingetragener Einstandskurs (z. B. aus der ING-App) statt Kurswert zum Stichtag
+    costCents: costPrice ? Math.round(position.quantity * costPrice * 100) : position.costCents,
+    origin: costPrice ? 'manual' : 'start',
+  };
+}
+
 const quantityOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.quantity, 0);
 const costOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.costCents, 0);
 
 /** Buchungen, die Stücke zuführen bzw. abgeben */
-const isInflow = (tx: Transaction): boolean =>
+export const isInflow = (tx: Transaction): boolean =>
   tx.type === 'buy' || tx.type === 'opening' || tx.type === 'exchange_in';
-const isOutflow = (tx: Transaction): boolean => tx.type === 'sell' || tx.type === 'exchange_out';
+export const isOutflow = (tx: Transaction): boolean =>
+  tx.type === 'sell' || tx.type === 'exchange_out';
 
 const formatQuantity = (quantity: number): string =>
   quantity.toLocaleString('de-DE', { maximumFractionDigits: 6 });
 
 /** `2026-03-15` → `15.03.2026` */
 export const formatDate = (iso: string): string => iso.split('-').reverse().join('.');
+
+/** Sucht den jüngsten Kurs eines Wertpapiers bis einschließlich eines Tages. */
+export function priceLookup(rows: PriceRow[]): (isin: string, date: string) => PriceRow | null {
+  const prices = [...rows].sort(
+    (a, b) => a.date.localeCompare(b.date) || SOURCE_RANK[a.source] - SOURCE_RANK[b.source],
+  );
+  return (isin, date) => {
+    let found: PriceRow | null = null;
+    for (const price of prices) {
+      if (price.date > date) break;
+      if (price.isin === isin) found = price;
+    }
+    return found;
+  };
+}
+
+/**
+ * Vergleicht den jüngsten Depotauszug bis `asOf` (nach dem Startpunkt) mit dem Bestand aus
+ * Startpunkt und Buchungen; liefert die abweichenden Wertpapiere.
+ */
+export function statementMismatches(
+  input: Pick<PortfolioInput, 'statement' | 'start' | 'transactions'>,
+  asOf: string,
+): { date: string | null; rows: { isin: string; quantity: number; computed: number }[] } {
+  const start = input.start ?? null;
+  const date =
+    input.statement
+      .map((row) => row.date)
+      .filter((d) => d <= asOf && (!start || d > start.date))
+      .sort()
+      .at(-1) ?? null;
+  const rows: { isin: string; quantity: number; computed: number }[] = [];
+  for (const row of input.statement) {
+    if (row.date !== date) continue;
+    let computed = start?.positions.find((p) => p.isin === row.isin)?.quantity ?? 0;
+    for (const tx of input.transactions) {
+      if (tx.isin !== row.isin || tx.date > row.date || (start && tx.date <= start.date)) continue;
+      if (isInflow(tx)) computed += tx.quantity;
+      else if (isOutflow(tx)) computed -= tx.quantity;
+    }
+    if (Math.abs(computed - row.quantity) > 1e-4) {
+      rows.push({ isin: row.isin, quantity: row.quantity, computed });
+    }
+  }
+  return { date, rows };
+}
 
 function emptyMonthly(): MonthlyFigures[] {
   return Array.from({ length: 12 }, (_, i) => ({
@@ -136,7 +223,7 @@ function emptyMonthly(): MonthlyFigures[] {
  * Mit Startpunkt zählen nur Buchungen nach dessen Stichtag; die Bestände des Depotauszugs gehen
  * mit ihrem Kurswert als Einstandswert in die Rechnung ein.
  */
-export function computeOverview(input: PortfolioInput): Overview {
+export function computeOverview(input: PortfolioInput): PortfolioOverview {
   const currentYear = Number(input.today.slice(0, 4));
   const start = input.start ?? null;
   const startYear = start ? Number(start.date.slice(0, 4)) : null;
@@ -159,17 +246,7 @@ export function computeOverview(input: PortfolioInput): Overview {
   const names = new Map(input.securities.map((s) => [s.isin, s]));
   const nameOf = (isin: string): string => names.get(isin)?.name ?? isin;
 
-  const prices = [...input.prices].sort(
-    (a, b) => a.date.localeCompare(b.date) || SOURCE_RANK[a.source] - SOURCE_RANK[b.source],
-  );
-  const priceAt = (isin: string, date: string): PriceRow | null => {
-    let found: PriceRow | null = null;
-    for (const price of prices) {
-      if (price.date > date) break;
-      if (price.isin === isin) found = price;
-    }
-    return found;
-  };
+  const priceAt = priceLookup(input.prices);
 
   /** Kurs eines Tages aus genau einer Quelle */
   const exactPrices = new Map(input.prices.map((p) => [`${p.isin}|${p.date}|${p.source}`, p]));
@@ -229,12 +306,7 @@ export function computeOverview(input: PortfolioInput): Overview {
     state.inStart = true;
     state.costPrice = costPrice;
     state.startMarketCents = position.costCents;
-    state.lots.push({
-      quantity: position.quantity,
-      // Eingetragener Einstandskurs (z. B. aus der ING-App) statt Kurswert zum Stichtag
-      costCents: costPrice ? Math.round(position.quantity * costPrice * 100) : position.costCents,
-      origin: costPrice ? 'manual' : 'start',
-    });
+    state.lots.push(startLot(position));
     if (position.costCents === 0 && !costPrice) {
       warnings.push(
         `Startpunkt ${formatDate(start!.date)}: Für ${nameOf(position.isin)} enthält der ` +
@@ -289,22 +361,7 @@ export function computeOverview(input: PortfolioInput): Overview {
     } else if (isOutflow(tx)) {
       const exchange = tx.type === 'exchange_out';
       const proceedsCents = tx.grossCents - tx.feeCents;
-      let remaining = tx.quantity;
-      let costCents = 0;
-      while (remaining > EPSILON && state.lots.length > 0) {
-        const lot = state.lots[0]!;
-        if (lot.quantity <= remaining + EPSILON) {
-          costCents += lot.costCents;
-          remaining -= lot.quantity;
-          state.lots.shift();
-        } else {
-          const part = Math.round(lot.costCents * (remaining / lot.quantity));
-          costCents += part;
-          lot.costCents -= part;
-          lot.quantity -= remaining;
-          remaining = 0;
-        }
-      }
+      const { costCents, remaining } = consumeLots(state.lots, tx.quantity);
       const covered = remaining > EPSILON ? (tx.quantity - remaining) / tx.quantity : 1;
       // Die Bank kennt die vollständige Kaufhistorie – ihr Ergebnis hat Vorrang vor FIFO
       const reported = tx.gainCents ?? null;
@@ -414,32 +471,17 @@ export function computeOverview(input: PortfolioInput): Overview {
   sortPositions(positions);
 
   // Bestand laut Depotauszug mit dem aus Startpunkt und Buchungen berechneten vergleichen
-  const checkDate = input.statement
-    .map((row) => row.date)
-    .filter((date) => date <= asOf && (!start || date > start.date))
-    .sort()
-    .at(-1);
-  const mismatches: string[] = [];
-  for (const row of input.statement) {
-    if (row.date !== checkDate) continue;
-    let computed = start?.positions.find((p) => p.isin === row.isin)?.quantity ?? 0;
-    for (const tx of relevant) {
-      if (tx.isin !== row.isin || tx.date > row.date) continue;
-      if (isInflow(tx)) computed += tx.quantity;
-      else if (isOutflow(tx)) computed -= tx.quantity;
-    }
-    if (Math.abs(computed - row.quantity) > 1e-4) {
-      mismatches.push(
-        `${formatQuantity(row.quantity)} Stück ${nameOf(row.isin)} ` +
-          `(aus den Abrechnungen: ${formatQuantity(computed)})`,
-      );
-    }
-  }
+  const check = statementMismatches(input, asOf);
+  const mismatches = check.rows.map(
+    (row) =>
+      `${formatQuantity(row.quantity)} Stück ${nameOf(row.isin)} ` +
+      `(aus den Abrechnungen: ${formatQuantity(row.computed)})`,
+  );
   if (mismatches.length > 0) {
     const shown = mismatches.slice(0, 3).join(', ');
     const more = mismatches.length > 3 ? ` und ${mismatches.length - 3} weitere` : '';
     gapWarning(
-      `Depotauszug vom ${formatDate(checkDate!)}: Der Bestand passt bei ` +
+      `Depotauszug vom ${formatDate(check.date!)}: Der Bestand passt bei ` +
         `${mismatches.length === 1 ? 'einem Wertpapier' : `${mismatches.length} Wertpapieren`} ` +
         `nicht zu den Abrechnungen – ${shown}${more}. Es fehlen Abrechnungen oder ein ` +
         'Startbestand. Alternativ unter „Depots“ einen Depotauszug als Startpunkt wählen.',
@@ -494,7 +536,7 @@ interface Parts {
 }
 
 /** Bildet Depotwert, Kursgewinne und Freistellungsauftrag aus den Positionen. */
-function summarize(parts: Parts): Overview {
+function summarize(parts: Parts): PortfolioOverview {
   const sum = (pick: (p: Position) => number): number =>
     parts.positions.reduce((total, p) => total + pick(p), 0);
   const valueCents = sum((p) => p.valueCents);
@@ -533,9 +575,9 @@ function summarize(parts: Parts): Overview {
  * Hinweise erhalten den Depotnamen als Präfix.
  */
 export function mergeOverviews(
-  parts: { name: string; overview: Overview }[],
+  parts: { name: string; overview: PortfolioOverview }[],
   base: { year: number; today: string; exemptionCents: number },
-): Overview {
+): PortfolioOverview {
   if (parts.length === 1) return { ...parts[0]!.overview, depotId: null };
   if (parts.length === 0) {
     return computeOverview({
@@ -634,4 +676,199 @@ export function mergeOverviews(
     monthly,
     warnings: parts.flatMap(({ name, overview }) => overview.warnings.map((w) => `${name}: ${w}`)),
   });
+}
+
+// ---- Verlauf des Depotwerts ----
+
+/** Historischer Tagesschlusskurs (EUR) aus dem Nachladen bei Yahoo Finance */
+export interface CloseRow {
+  isin: string;
+  date: string;
+  price: number;
+}
+
+export interface HistoryInput {
+  /** Erster und letzter Tag des Verlaufs (ISO-Daten, einschließlich) */
+  from: string;
+  to: string;
+  transactions: Transaction[];
+  start?: StartPoint | null;
+  prices: PriceRow[];
+  closes: CloseRow[];
+}
+
+/** Nachgeladene Schlusskurse stehen hinter allen anderen Kursen desselben Tages zurück. */
+const CLOSE_RANK = -1;
+
+/** `2026-03-15` → `2026-03-16` */
+const nextDay = (iso: string): string => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const isWeekend = (iso: string): boolean => {
+  const weekday = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return weekday === 0 || weekday === 6;
+};
+
+/** Kurse je Wertpapier, nach Datum sortiert; je Tag gilt die Quelle mit dem höchsten Rang. */
+function priceSeries(
+  prices: PriceRow[],
+  closes: CloseRow[],
+): Map<string, { date: string; price: number }[]> {
+  const best = new Map<string, { isin: string; date: string; price: number; rank: number }>();
+  const add = (isin: string, date: string, price: number, rank: number): void => {
+    const key = `${isin}|${date}`;
+    const existing = best.get(key);
+    if (!existing || rank >= existing.rank) best.set(key, { isin, date, price, rank });
+  };
+  for (const close of closes) add(close.isin, close.date, close.price, CLOSE_RANK);
+  for (const price of prices) add(price.isin, price.date, price.price, SOURCE_RANK[price.source]);
+
+  const series = new Map<string, { date: string; price: number }[]>();
+  for (const entry of best.values()) {
+    let list = series.get(entry.isin);
+    if (!list) {
+      list = [];
+      series.set(entry.isin, list);
+    }
+    list.push({ date: entry.date, price: entry.price });
+  }
+  for (const list of series.values()) list.sort((a, b) => a.date.localeCompare(b.date));
+  return series;
+}
+
+/**
+ * Depotwert und investiertes Kapital (Einstandswert des Bestands, FIFO) für jeden Kalendertag von
+ * `from` bis `to`. Bewertet wird mit dem letzten bekannten Kurs bis zu diesem Tag – nachgeladene
+ * Schlusskurse, Online-Kurse, Kurse aus Dokumenten usw.; ohne Kurs mit dem Einstandswert (wie die
+ * Übersicht). Mit Startpunkt beginnt der Bestand an dessen Stichtag.
+ */
+export function computeValueHistory(input: HistoryInput): ValuePoint[] {
+  const start = input.start ?? null;
+  const transactions = input.transactions
+    .filter((tx) => (!start || tx.date > start.date) && tx.date <= input.to)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const series = priceSeries(input.prices, input.closes);
+
+  const holdings = new Map<string, Lot[]>();
+  const lotsOf = (isin: string): Lot[] => {
+    let lots = holdings.get(isin);
+    if (!lots) {
+      lots = [];
+      holdings.set(isin, lots);
+    }
+    return lots;
+  };
+  /** Index des letzten Kurses bis zum aktuellen Tag je Wertpapier (Tage laufen nur vorwärts) */
+  const cursors = new Map<string, number>();
+  const priceOn = (isin: string, day: string): number | null => {
+    const list = series.get(isin);
+    if (!list) return null;
+    let index = cursors.get(isin) ?? -1;
+    while (index + 1 < list.length && list[index + 1]!.date <= day) index++;
+    cursors.set(isin, index);
+    return index >= 0 ? list[index]!.price : null;
+  };
+
+  let startApplied = start === null;
+  let next = 0;
+  const points: ValuePoint[] = [];
+  for (let day = input.from; day <= input.to; day = nextDay(day)) {
+    if (!startApplied && start!.date <= day) {
+      startApplied = true;
+      for (const position of start!.positions) {
+        if (position.quantity > EPSILON) lotsOf(position.isin).push(startLot(position));
+      }
+    }
+    while (next < transactions.length && transactions[next]!.date <= day) {
+      const tx = transactions[next++]!;
+      if (isInflow(tx)) {
+        lotsOf(tx.isin).push({
+          quantity: tx.quantity,
+          costCents: tx.totalCents,
+          origin: 'transactions',
+        });
+      } else if (isOutflow(tx)) {
+        consumeLots(lotsOf(tx.isin), tx.quantity);
+      }
+    }
+
+    let valueCents = 0;
+    let costCents = 0;
+    for (const [isin, lots] of holdings) {
+      const quantity = quantityOf(lots);
+      if (quantity <= EPSILON) continue;
+      const cost = costOf(lots);
+      const price = priceOn(isin, day);
+      costCents += cost;
+      valueCents += price === null ? cost : Math.round(quantity * price * 100);
+    }
+    points.push({ date: day, valueCents, costCents });
+  }
+  return points;
+}
+
+/** Ab so vielen Tagen zeigt der Verlauf nur noch einen Punkt je Woche */
+export const WEEKLY_AFTER_DAYS = 400;
+
+/**
+ * Bereitet Tageswerte für das Chart auf: Tage vor dem ersten Bestand entfallen, ebenso
+ * Wochenenden (ohne Handel); lange Zeiträume werden auf einen Punkt je Woche ausgedünnt. Der
+ * letzte Tag (Stichtag) bleibt immer erhalten.
+ */
+export function samplePoints(points: ValuePoint[]): Pick<ValueHistory, 'interval' | 'points'> {
+  const first = points.findIndex((p) => p.valueCents !== 0 || p.costCents !== 0);
+  if (first < 0) return { interval: 'day', points: [] };
+  const relevant = points.slice(first);
+  const last = relevant.length - 1;
+  const weekly = relevant.length > WEEKLY_AFTER_DAYS;
+  return {
+    interval: weekly ? 'week' : 'day',
+    points: relevant.filter(
+      (p, i) => i === last || (weekly ? (last - i) % 7 === 0 : !isWeekend(p.date)),
+    ),
+  };
+}
+
+/** Zeitraum, in dem ein Wertpapier im Bestand war; `to = null` = noch im Bestand. */
+export interface HoldingPeriod {
+  from: string;
+  to: string | null;
+}
+
+/**
+ * Erster und letzter Tag im Bestand je Wertpapier (aus Startpunkt und Buchungen) – dafür werden
+ * historische Schlusskurse nachgeladen. Zwischenzeitliche Lücken zählen mit.
+ */
+export function holdingPeriods(
+  transactions: Transaction[],
+  start?: StartPoint | null,
+): Map<string, HoldingPeriod> {
+  const quantities = new Map<string, number>();
+  const periods = new Map<string, HoldingPeriod>();
+  const change = (isin: string, date: string, delta: number): void => {
+    const before = quantities.get(isin) ?? 0;
+    const after = before + delta;
+    quantities.set(isin, after);
+    const period = periods.get(isin);
+    if (after > EPSILON) {
+      if (period) period.to = null;
+      else periods.set(isin, { from: date, to: null });
+    } else if (before > EPSILON && period) {
+      period.to = date;
+    }
+  };
+  for (const position of start?.positions ?? []) {
+    if (position.quantity > EPSILON) change(position.isin, start!.date, position.quantity);
+  }
+  const relevant = transactions
+    .filter((tx) => !start || tx.date > start.date)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  for (const tx of relevant) {
+    if (isInflow(tx)) change(tx.isin, tx.date, tx.quantity);
+    else if (isOutflow(tx)) change(tx.isin, tx.date, -tx.quantity);
+  }
+  return periods;
 }

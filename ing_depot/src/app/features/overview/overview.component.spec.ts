@@ -2,7 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { Overview, Position, PriceUpdateStatus } from '../../../../shared/api-types';
+import type {
+  Overview,
+  Position,
+  PriceUpdateStatus,
+  ValueHistory,
+} from '../../../../shared/api-types';
 import { depotFixture, flushDepots, flushSettings } from '../../testing';
 import OverviewComponent from './overview.component';
 
@@ -55,6 +60,10 @@ function overview(patch: Partial<Overview> = {}): Overview {
     gainPct: 32.23,
     ytdGainCents: -2850,
     ytdGainPct: -2.5,
+    irr: {
+      total: { pct: 6.52, annualized: true, from: '2025-03-01', to: '2026-07-01', reason: null },
+      year: { pct: -1.2, annualized: false, from: '2025-12-31', to: '2026-07-01', reason: null },
+    },
     exemptionCents: 100000,
     exemptionUsedCents: 24250,
     advanceLumpSumCents: 0,
@@ -85,6 +94,8 @@ describe('OverviewComponent', () => {
   });
 
   afterEach(() => {
+    // Der Verlauf wird nach jeder Übersicht geladen – nur eigene Tests prüfen ihn
+    http.match((req) => req.url === 'api/value-history');
     http.verify();
     localStorage.clear();
   });
@@ -122,6 +133,29 @@ describe('OverviewComponent', () => {
     };
     return { fixture, el, text, component: fixture.componentInstance };
   }
+
+  it('zeigt den internen Zinsfuß seit Beginn und im Jahr', () => {
+    const { text } = render();
+    expect(text()).toContain(sq('Interner Zinsfuß +6,52 % pro Jahr seit 01.03.2025 2026: -1,20 %'));
+  });
+
+  it('kennzeichnet kurze Zeiträume und begründet fehlende Werte', () => {
+    const { text, component } = render();
+    const none = { pct: null, annualized: false, from: null, to: null };
+    const short = { ...overview().irr.year, pct: 5, from: '2026-05-01' };
+    component.overview.set(
+      overview({ irr: { total: short, year: { ...none, reason: 'Kurs fehlt: MSCI World.' } } }),
+    );
+    expect(text()).toContain(
+      sq(
+        '+5,00 % seit 01.05.2026, nicht aufs Jahr hochgerechnet 2026: – (Kurs fehlt: MSCI World.)',
+      ),
+    );
+
+    const missing = { ...none, reason: 'Käufe fehlen: MSCI World.' };
+    component.overview.set(overview({ irr: { total: missing, year: missing } }));
+    expect(text()).toContain(sq('Interner Zinsfuß – Käufe fehlen: MSCI World. 2026: – Depotwert'));
+  });
 
   it('zeigt Kennzahlen, Hinweise, Monatsverlauf und Positionen', () => {
     const { el, text } = render();
@@ -549,5 +583,77 @@ describe('OverviewComponent', () => {
     fixture.detectChanges();
     expect(el.querySelector('input[name=cost]')).toBeNull();
     expect(el.querySelector('.edit-row')?.textContent).toContain('einzelnes Depot wählen');
+  });
+
+  describe('Verlauf des Depotwerts', () => {
+    const history = (patch: Partial<ValueHistory> = {}): ValueHistory => ({
+      depotId: null,
+      range: 'year',
+      year: 2026,
+      interval: 'day',
+      points: [
+        { date: '2026-02-02', valueCents: 60000, costCents: 60500 },
+        { date: '2026-04-01', valueCents: 45000, costCents: 60500 },
+        { date: '2026-07-01', valueCents: 40000, costCents: 30250 },
+      ],
+      ...patch,
+    });
+
+    it('zeigt den Verlauf des Jahres samt investiertem Kapital', () => {
+      const { el, text, fixture } = render();
+      http.expectOne('api/value-history?year=2026').flush(history());
+      fixture.detectChanges();
+      expect(text()).toContain(sq('Depotwert 2026'));
+      expect(el.querySelector('app-value-chart')).toBeTruthy();
+      expect(el.querySelector('path.line.cost')).toBeTruthy();
+      expect(text()).toContain(sq('01.07.2026 Depotwert 400,00 € Investiert 302,50 €'));
+      expect(text()).toContain(sq('Werte je Börsentag'));
+
+      // Zweite Linie ausblenden
+      const toggle = el.querySelector<HTMLInputElement>('.history input[type=checkbox]')!;
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(el.querySelector('path.line.cost')).toBeNull();
+      expect(text()).not.toContain('Investiert302,50');
+    });
+
+    it('wechselt zur gesamten Historie und lädt mit dem Depot neu', () => {
+      const { el, text, fixture, component } = render();
+      http.expectOne('api/value-history?year=2026').flush(history());
+      const select = el.querySelector<HTMLSelectElement>('.history select')!;
+      select.value = 'all';
+      select.dispatchEvent(new Event('change'));
+      expect(component.historyRange()).toBe('all');
+      http
+        .expectOne('api/value-history?range=all')
+        .flush(history({ range: 'all', year: null, interval: 'week' }));
+      fixture.detectChanges();
+      expect(text()).toContain(sq('Depotwert gesamte Historie'));
+      expect(text()).toContain(sq('wöchentliche Werte'));
+
+      // Jahreswechsel behält den Zeitraum bei
+      component.selectYear('2025');
+      http.expectOne('api/overview?year=2025').flush(overview({ year: 2025 }));
+      http.expectOne('api/value-history?range=all').flush(history({ range: 'all' }));
+
+      component.selectHistoryRange('year');
+      http.expectOne('api/value-history?year=2025').flush(history({ year: 2025 }));
+    });
+
+    it('meldet einen fehlenden Verlauf und Ladefehler', () => {
+      const { text, fixture, component } = render();
+      http.expectOne('api/value-history?year=2026').flush(history({ points: [] }));
+      fixture.detectChanges();
+      expect(text()).toContain(sq('Für diesen Zeitraum liegt noch kein Verlauf vor.'));
+
+      component.loadHistory();
+      http
+        .expectOne('api/value-history?year=2026')
+        .flush({ error: 'Kaputt' }, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(component.history()).toBeNull();
+      expect(text()).toContain('Kaputt');
+    });
   });
 });

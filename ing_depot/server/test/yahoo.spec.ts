@@ -277,6 +277,81 @@ describe('YahooClient.closeOn', () => {
   });
 });
 
+describe('YahooClient.history', () => {
+  it('liefert alle Tagesschlusskurse des Zeitraums mit einer Anfrage', async () => {
+    const { fn, calls } = fakeFetch({
+      '/chart/SIE.DE': () =>
+        json(
+          chartHistory('EUR', [
+            ['2025-12-29', 237.05],
+            ['2025-12-30', 239.15],
+            ['2025-12-31', null], // kein Handel
+            ['2026-01-02', 241.123456],
+            ['2026-01-05', 1], // nach dem Zeitraum
+          ]),
+        ),
+    });
+    expect(
+      await new YahooClient({ fetchFn: fn }).history('SIE.DE', '2025-12-30', '2026-01-02'),
+    ).toEqual([
+      { price: 239.15, date: '2025-12-30', currency: 'EUR' },
+      { price: 241.1235, date: '2026-01-02', currency: 'EUR' },
+    ]);
+    const start = Date.parse('2025-12-30T00:00:00Z') / 1000;
+    const end = Date.parse('2026-01-03T00:00:00Z') / 1000;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(`interval=1d&period1=${start}&period2=${end}`);
+  });
+
+  it('rechnet Fremdwährungen mit dem Devisenkurs des Tages bzw. des letzten davor um', async () => {
+    const { fn, calls } = fakeFetch({
+      '/chart/USDEUR%3DX': () =>
+        json(
+          chartHistory('EUR', [
+            ['2025-12-29', 0.8],
+            ['2025-12-31', 0.85],
+          ]),
+        ),
+      '/chart/MSFT': () =>
+        json(
+          chartHistory('USD', [
+            ['2025-12-30', 400],
+            ['2025-12-31', 480],
+            ['2026-01-02', 500],
+          ]),
+        ),
+      '/chart/VOD.L': () => json(chartHistory('GBp', [['2025-12-30', 7000]])),
+      '/chart/GBPEUR%3DX': () => json(chartHistory('EUR', [['2025-12-30', 1.15]])),
+    });
+    const client = new YahooClient({ fetchFn: fn });
+    expect(await client.history('MSFT', '2025-12-30', '2026-01-02')).toEqual([
+      { price: 320, date: '2025-12-30', currency: 'USD' },
+      { price: 408, date: '2025-12-31', currency: 'USD' },
+      { price: 425, date: '2026-01-02', currency: 'USD' },
+    ]);
+    // Devisenkurse ab 10 Tage vor Beginn
+    const start = Date.parse('2025-12-30T00:00:00Z') / 1000;
+    expect(calls[1]).toContain(`/chart/USDEUR%3DX?interval=1d&period1=${start - 10 * 86400}`);
+    // Pence über GBP
+    expect(await client.history('VOD.L', '2025-12-30', '2025-12-30')).toEqual([
+      { price: 80.5, date: '2025-12-30', currency: 'GBp' },
+    ]);
+  });
+
+  it('liefert null für unbekannte Kürzel, sonst eine leere Liste, und meldet fehlende Devisenkurse', async () => {
+    const { fn } = fakeFetch({
+      '/chart/LEER': () => json({ chart: { result: [{ meta: { currency: 'USD' } }] } }),
+      '/chart/MSFT': () => json(chartHistory('USD', [['2025-12-30', 400]])),
+    });
+    const client = new YahooClient({ fetchFn: fn });
+    expect(await client.history('GIBTSNICHT', '2025-12-30', '2025-12-31')).toBeNull();
+    expect(await client.history('LEER', '2025-12-30', '2025-12-31')).toEqual([]);
+    await expect(client.history('MSFT', '2025-12-30', '2025-12-31')).rejects.toThrow(
+      'Kein Devisenkurs USD→EUR verfügbar',
+    );
+  });
+});
+
 describe('YahooClient.dividends', () => {
   const dividends = (currency: string, events: [string, unknown][]) => ({
     chart: {
