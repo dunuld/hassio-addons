@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type {
+  AbsencePreview,
   Balance,
   DaySummary,
   SummaryResponse,
@@ -21,6 +22,7 @@ import {
   localIsoDate,
 } from '../../core/format';
 import { VacationSummaryComponent } from '../../shared/vacation-summary.component';
+import { AbsenceComponent } from './absence.component';
 
 interface Week {
   start: string;
@@ -33,7 +35,7 @@ interface Week {
 /** Monatsübersicht mit Wochensummen, Soll/Ist, Home-Office-Quote, Saldo und Urlaubskonto. */
 @Component({
   selector: 'app-calendar',
-  imports: [VacationSummaryComponent],
+  imports: [AbsenceComponent, VacationSummaryComponent],
   templateUrl: './calendar.component.html',
   styleUrl: './calendar.component.css',
 })
@@ -55,6 +57,10 @@ export default class CalendarComponent {
   /** Urlaubskonto des Jahres, in dem der angezeigte Monat liegt */
   readonly vacation = signal<VacationAccount | null>(null);
   readonly error = signal<string | null>(null);
+  /** Dialog „Abwesenheit eintragen“ geöffnet */
+  readonly absenceOpen = signal(false);
+  /** Rückmeldung nach dem Eintragen einer Abwesenheit */
+  readonly notice = signal<string | null>(null);
 
   readonly title = computed(() => formatMonth(this.month()));
   readonly weeks = computed<Week[]>(() => {
@@ -79,13 +85,41 @@ export default class CalendarComponent {
     return t && days ? Math.round((t.homeDays / days) * 100) : null;
   });
 
+  /** Vorbelegung des Dialogs: heute im aktuellen Monat, sonst der Monatserste */
+  readonly absenceStart = computed(() =>
+    this.today >= this.month() && this.today <= endOfMonth(this.month())
+      ? this.today
+      : this.month(),
+  );
+
   constructor() {
     this.load();
+    this.loadBalance();
+  }
+
+  private loadBalance(): void {
     this.api.balance().subscribe((b) => this.balance.set(b));
   }
 
   private year(): number {
     return Number(this.month().slice(0, 4));
+  }
+
+  openAbsence(): void {
+    this.notice.set(null);
+    this.absenceOpen.set(true);
+  }
+
+  /** Nach dem Eintragen: Monat, Saldo und Urlaubskonto neu laden. */
+  absenceSaved(result: AbsencePreview): void {
+    this.absenceOpen.set(false);
+    const n = result.days.length;
+    this.notice.set(
+      `${DAY_TYPE_LABELS[result.dayType]} für ${n === 1 ? '1 Arbeitstag' : `${n} Arbeitstage`} eingetragen`,
+    );
+    this.vacation.set(null);
+    this.load();
+    this.loadBalance();
   }
 
   load(): void {

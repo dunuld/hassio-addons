@@ -5,6 +5,14 @@
   margin-bottom: 1rem;
 }
 
+.absence-btn {
+  margin-left: auto;
+}
+
+app-absence {
+  display: block;
+}
+
 .month-header h2 {
   margin: 0;
   min-width: 12rem;
@@ -85,4 +93,9 @@ tr.week-sum td {
 td.date {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.alert.ok {
+  background: var(--app-success-bg);
+  color: var(--app-success-text);
 }

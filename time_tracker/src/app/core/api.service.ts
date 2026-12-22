@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  AbsenceInput,
+  AbsencePreview,
   Balance,
   BookingInput,
   DatedBooking,
@@ -120,6 +122,14 @@ export class ApiService {
   }
   deleteStamp(id: number) {
     return this.http.delete<DayDetail>(`api/stamps/${id}`);
+  }
+
+  // --- Abwesenheit für einen Zeitraum ---
+  absencePreview(input: AbsenceInput) {
+    return this.http.post<AbsencePreview>('api/absences/preview', input);
+  }
+  saveAbsence(input: AbsenceInput) {
+    return this.http.post<AbsencePreview>('api/absences', input);
   }
 
   // --- Buchungen ---

@@ -69,6 +69,18 @@ describe('ApiService', () => {
       [api.updateStamp(4, { start: '08:00', end: '09:00' }), 'PUT', 'api/stamps/4'],
       [api.deleteStamp(4), 'DELETE', 'api/stamps/4'],
       [
+        api.absencePreview({ from: '2026-11-02', to: '2026-11-06', dayType: 'sick' }),
+        'POST',
+        'api/absences/preview',
+        { from: '2026-11-02', to: '2026-11-06', dayType: 'sick' },
+      ],
+      [
+        api.saveAbsence({ from: '2026-11-02', to: '2026-11-06', dayType: 'sick', overwrite: true }),
+        'POST',
+        'api/absences',
+        { from: '2026-11-02', to: '2026-11-06', dayType: 'sick', overwrite: true },
+      ],
+      [
         api.addBooking('2026-11-10', { workPackageId: 1, quarters: 2 }),
         'POST',
         'api/days/2026-11-10/bookings',

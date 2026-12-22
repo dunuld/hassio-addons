@@ -1,0 +1,56 @@
+<h3>Abwesenheit eintragen</h3>
+<div class="form-row">
+  <label class="field">
+    Von
+    <input class="input" type="date" [(ngModel)]="from" (ngModelChange)="refresh()" />
+  </label>
+  <label class="field">
+    Bis
+    <input class="input" type="date" [(ngModel)]="to" (ngModelChange)="refresh()" />
+  </label>
+  <label class="field">
+    Tagesart
+    <select class="input" [(ngModel)]="dayType" (ngModelChange)="refresh()">
+      @for (t of types; track t) {
+        <option [value]="t">{{ labels[t] }}</option>
+      }
+    </select>
+  </label>
+</div>
+
+@if (error()) {
+  <p class="alert error" role="alert">{{ error() }}</p>
+}
+
+@if (preview(); as p) {
+  <p class="preview">
+    {{ labels[p.dayType] }} belegt <strong>{{ workdays(p.days.length) }}</strong>.
+    <span class="muted"
+      >Wochenenden, arbeitsfreie Tage laut Arbeitszeitmodell und Feiertage bleiben
+      unverändert.</span
+    >
+  </p>
+  @if (p.conflicts.length) {
+    <div class="alert warn conflicts">
+      An diesen Tagen ist bereits etwas erfasst:
+      <ul>
+        @for (c of p.conflicts; track c.date) {
+          <li>
+            <strong>{{ fmtDate(c.date) }}</strong>: {{ describe(c) }}
+          </li>
+        }
+      </ul>
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="overwrite" />
+        Diese Tage überschreiben – ihre Stempel und Buchungen werden gelöscht
+      </label>
+    </div>
+  }
+}
+
+<div class="form-row actions">
+  <button class="btn primary" type="button" (click)="save()" [disabled]="!canSave()">
+    Eintragen
+  </button>
+  <button class="btn" type="button" (click)="closed.emit()">Abbrechen</button>
+</div>

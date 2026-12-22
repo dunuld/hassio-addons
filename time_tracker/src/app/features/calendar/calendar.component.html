@@ -6,7 +6,25 @@
   <button class="btn icon" type="button" (click)="shiftMonth(1)" aria-label="Nächster Monat">
     ▶
   </button>
+  @if (!absenceOpen()) {
+    <button class="btn absence-btn" type="button" (click)="openAbsence()">
+      Abwesenheit eintragen
+    </button>
+  }
 </div>
+
+@if (absenceOpen()) {
+  <app-absence
+    class="app-card"
+    [start]="absenceStart()"
+    (saved)="absenceSaved($event)"
+    (closed)="absenceOpen.set(false)"
+  />
+}
+
+@if (notice()) {
+  <p class="alert ok" role="status">{{ notice() }}</p>
+}
 
 @if (error()) {
   <p class="alert error" role="alert">{{ error() }}</p>
