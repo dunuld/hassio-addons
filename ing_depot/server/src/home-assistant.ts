@@ -60,6 +60,8 @@ interface SensorDefinition {
   icon: string;
   unit: '€' | '%';
   value: (overview: Overview) => number | null;
+  /** Zusätzliche Attribute des Sensors */
+  attributes?: (overview: Overview) => Record<string, unknown>;
 }
 
 /** Sensoren, die das Add-on in Home Assistant bereitstellt (`sensor.ing_depot_<id>`). */
@@ -120,6 +122,15 @@ export const SENSORS: SensorDefinition[] = [
     icon: 'mdi:percent',
     unit: '%',
     value: (o) => o.ytdGainPct,
+  },
+  {
+    id: 'interner_zinsfuss',
+    name: 'Interner Zinsfuß',
+    icon: 'mdi:finance',
+    unit: '%',
+    value: (o) => o.irr.total.pct,
+    // Unter einem Jahr gilt der Wert für den Zeitraum und nicht pro Jahr
+    attributes: (o) => ({ seit: o.irr.total.from, pro_jahr: o.irr.total.annualized }),
   },
 ];
 
@@ -220,6 +231,7 @@ export class HomeAssistantSync {
           icon: sensor.icon,
           ...(sensor.unit === '€' ? { device_class: 'monetary' } : {}),
           stand: overview.asOf,
+          ...sensor.attributes?.(overview),
         });
       }
       if (this.options.publishPositionSensors) await this.publishPositionSensors(overview);

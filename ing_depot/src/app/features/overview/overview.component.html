@@ -69,6 +69,14 @@
         }
       </div>
       <div class="tile">
+        <span class="tile-label" [title]="irrTitle">Interner Zinsfuß</span>
+        <span class="tile-value" [class]="sign(o.irr.total.pct ?? 0)">{{
+          percent(o.irr.total.pct)
+        }}</span>
+        <span class="tile-sub">{{ irrTotalLabel(o.irr.total) }}</span>
+        <span class="tile-sub">{{ irrYearLabel(o.irr.year) }}</span>
+      </div>
+      <div class="tile">
         <span class="tile-label">Depotwert</span>
         <span class="tile-value">{{ euro(o.valueCents) }}</span>
         <span class="tile-sub">Einstand {{ euro(o.costCents) }} · Stand {{ date(o.asOf) }}</span>

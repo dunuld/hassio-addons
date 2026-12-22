@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { concat, type Observable } from 'rxjs';
 import type {
   CostSource,
+  IrrFigure,
   Overview,
   Position,
   PriceUpdateStatus,
@@ -88,6 +89,10 @@ export default class OverviewComponent {
   symbolInput = '';
   onlineInput = true;
   costInput = '';
+
+  readonly irrTitle =
+    'Rendite unter Berücksichtigung, wann wie viel Geld angelegt war – mit Dividenden und ' +
+    'Verkäufen, nach Gebühren und Steuern';
 
   readonly months = MONTHS;
   readonly euro = formatEuro;
@@ -224,6 +229,20 @@ export default class OverviewComponent {
 
   selectYear(value: string): void {
     this.load(Number(value));
+  }
+
+  /** Zeitraum des Zinsfußes seit Beginn oder der Grund, warum er fehlt */
+  irrTotalLabel(irr: IrrFigure): string {
+    if (irr.pct === null) return irr.reason ?? '';
+    const since = `seit ${formatDate(irr.from!)}`;
+    return irr.annualized ? `pro Jahr ${since}` : `${since}, nicht aufs Jahr hochgerechnet`;
+  }
+
+  /** Zinsfuß im gewählten Jahr; der Grund für „–“ steht nur da, wenn er oben noch nicht steht */
+  irrYearLabel(irr: IrrFigure): string {
+    const label = `${this.periodLabel()}: ${formatPercent(irr.pct)}`;
+    if (irr.pct !== null || irr.reason === this.overview()?.irr.total.reason) return label;
+    return `${label} (${irr.reason})`;
   }
 
   barHeight(cents: number): number {

@@ -141,6 +141,18 @@ Startpunkt in diesem Jahr).
   Vorjahres und minus Käufe des Jahres. Den Kurs zum 31.12. liefert der Jahresdepotauszug oder der
   Online-Abruf; fehlt beides, wird ersatzweise mit dem Einstandswert gerechnet. Verkäufe von Stücken ohne bekannten Kauf
   zählen hier nicht mit.
+- **Interner Zinsfuß**: Rendite, die berücksichtigt, wann wie viel Geld angelegt war (taggenau wie
+  `XINTZINSFUSS` in Excel). Es zählen Käufe samt Gebühren, Verkaufserlöse und Dividenden nach
+  Steuern, die Steuer auf Vorabpauschalen und der Depotwert zum Stichtag. Steuern auf noch nicht
+  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert **seit Beginn** pro Jahr, darunter
+  der des **gewählten Jahres**.
+  - Zeiträume unter einem Jahr werden nicht auf ein Jahr hochgerechnet.
+  - Unter **Alle Depots** werden die Zahlungen aller Depots gemeinsam gerechnet.
+  - Mit Startpunkt beginnt die Rechnung an dessen Stichtag mit dem Kurswert des Auszugs; ein
+    eingetragener Einstandskurs zählt nicht, da das Kaufdatum fehlt. Ein **Startbestand** zählt
+    mit seinem Einstandswert ab dem eingetragenen Datum – trage dort das Kaufdatum ein.
+  - Fehlen Käufe oder Kurse, weicht der Bestand vom jüngsten Depotauszug ab oder gibt es keine
+    eindeutige Lösung, steht dort „–“ mit dem Grund.
 - **Freistellungsauftrag**: rechnerische Nutzung aus Bruttoerträgen plus realisierten Gewinnen –
   eine Näherung, maßgeblich ist die Abrechnung der Bank.
 
@@ -269,6 +281,11 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 | `sensor.ing_depot_kursgewinn_prozent`       | Kursgewinn seit Kauf in %           |
 | `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
 | `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
+| `sensor.ing_depot_interner_zinsfuss`        | Interner Zinsfuß seit Beginn in %   |
+
+Beim internen Zinsfuß nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
+Zeitraum unter einem Jahr liegt und der Wert daher nicht hochgerechnet ist. Lässt sich ein
+Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert.
 
 #### Sensoren je Position
 

@@ -18,6 +18,11 @@
   gehaltenen Wertpapiere die Tagesschlusskurse bei Yahoo Finance nach – einmal für den gesamten
   Zeitraum im Bestand, danach nur noch fehlende Tage (höchstens einmal täglich je Wertpapier).
   Fremdwährungen werden mit dem Devisenkurs des jeweiligen Tages umgerechnet.
+- Interner Zinsfuß (#148): Die Übersicht zeigt die Rendite seit Beginn pro Jahr und die des
+  gewählten Jahres. Sie berücksichtigt, wann wie viel Geld angelegt war, samt Dividenden,
+  Verkäufen, Gebühren und Steuern. Zeiträume unter einem Jahr werden nicht hochgerechnet; fehlen
+  Käufe oder Kurse, steht dort „–“ mit dem Grund
+- Neuer Sensor `sensor.ing_depot_interner_zinsfuss` mit dem Wert seit Beginn
 
 ### Technik
 
@@ -27,6 +32,7 @@
 - Datenbank-Schema v9: neue Tabelle `price_history` für die nachgeladenen Schlusskurse – getrennt
   von den übrigen Kursen, Bewertung und Kürzelprüfung der Übersicht bleiben unverändert. Ein neues
   Yahoo-Kürzel verwirft auch diesen Verlauf
+- `GET /api/overview`: neues Feld `irr` (`total`, `year`) – ohne Schema-Änderung
 
 ## 1.6.0 (2026-12-12)
 

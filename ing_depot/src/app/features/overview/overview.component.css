@@ -16,6 +16,11 @@
   box-shadow: var(--app-shadow);
 }
 
+/* Depotwert: schließt die letzte Reihe über die volle Breite ab */
+.tile:last-child {
+  grid-column: 1 / -1;
+}
+
 .tile-label {
   font-size: 0.85rem;
   color: var(--app-text-secondary);

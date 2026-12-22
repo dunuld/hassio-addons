@@ -81,6 +81,9 @@ interface State {
   inStart: boolean;
 }
 
+/** Übersicht ohne den internen Zinsfuß – ihn ergänzt der Service depotübergreifend (`irr.ts`). */
+export type PortfolioOverview = Omit<Overview, 'irr'>;
+
 const EPSILON = 1e-9;
 /** Bei mehreren Kursen desselben Tages gewinnt der höchste Rang. */
 const SOURCE_RANK: Record<PriceSource, number> = { document: 0, yahoo: 1, ha: 2, manual: 3 };
@@ -147,15 +150,62 @@ const quantityOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.
 const costOf = (lots: Lot[]): number => lots.reduce((sum, lot) => sum + lot.costCents, 0);
 
 /** Buchungen, die Stücke zuführen bzw. abgeben */
-const isInflow = (tx: Transaction): boolean =>
+export const isInflow = (tx: Transaction): boolean =>
   tx.type === 'buy' || tx.type === 'opening' || tx.type === 'exchange_in';
-const isOutflow = (tx: Transaction): boolean => tx.type === 'sell' || tx.type === 'exchange_out';
+export const isOutflow = (tx: Transaction): boolean =>
+  tx.type === 'sell' || tx.type === 'exchange_out';
 
 const formatQuantity = (quantity: number): string =>
   quantity.toLocaleString('de-DE', { maximumFractionDigits: 6 });
 
 /** `2026-03-15` → `15.03.2026` */
 export const formatDate = (iso: string): string => iso.split('-').reverse().join('.');
+
+/** Sucht den jüngsten Kurs eines Wertpapiers bis einschließlich eines Tages. */
+export function priceLookup(rows: PriceRow[]): (isin: string, date: string) => PriceRow | null {
+  const prices = [...rows].sort(
+    (a, b) => a.date.localeCompare(b.date) || SOURCE_RANK[a.source] - SOURCE_RANK[b.source],
+  );
+  return (isin, date) => {
+    let found: PriceRow | null = null;
+    for (const price of prices) {
+      if (price.date > date) break;
+      if (price.isin === isin) found = price;
+    }
+    return found;
+  };
+}
+
+/**
+ * Vergleicht den jüngsten Depotauszug bis `asOf` (nach dem Startpunkt) mit dem Bestand aus
+ * Startpunkt und Buchungen; liefert die abweichenden Wertpapiere.
+ */
+export function statementMismatches(
+  input: Pick<PortfolioInput, 'statement' | 'start' | 'transactions'>,
+  asOf: string,
+): { date: string | null; rows: { isin: string; quantity: number; computed: number }[] } {
+  const start = input.start ?? null;
+  const date =
+    input.statement
+      .map((row) => row.date)
+      .filter((d) => d <= asOf && (!start || d > start.date))
+      .sort()
+      .at(-1) ?? null;
+  const rows: { isin: string; quantity: number; computed: number }[] = [];
+  for (const row of input.statement) {
+    if (row.date !== date) continue;
+    let computed = start?.positions.find((p) => p.isin === row.isin)?.quantity ?? 0;
+    for (const tx of input.transactions) {
+      if (tx.isin !== row.isin || tx.date > row.date || (start && tx.date <= start.date)) continue;
+      if (isInflow(tx)) computed += tx.quantity;
+      else if (isOutflow(tx)) computed -= tx.quantity;
+    }
+    if (Math.abs(computed - row.quantity) > 1e-4) {
+      rows.push({ isin: row.isin, quantity: row.quantity, computed });
+    }
+  }
+  return { date, rows };
+}
 
 function emptyMonthly(): MonthlyFigures[] {
   return Array.from({ length: 12 }, (_, i) => ({
@@ -173,7 +223,7 @@ function emptyMonthly(): MonthlyFigures[] {
  * Mit Startpunkt zählen nur Buchungen nach dessen Stichtag; die Bestände des Depotauszugs gehen
  * mit ihrem Kurswert als Einstandswert in die Rechnung ein.
  */
-export function computeOverview(input: PortfolioInput): Overview {
+export function computeOverview(input: PortfolioInput): PortfolioOverview {
   const currentYear = Number(input.today.slice(0, 4));
   const start = input.start ?? null;
   const startYear = start ? Number(start.date.slice(0, 4)) : null;
@@ -196,17 +246,7 @@ export function computeOverview(input: PortfolioInput): Overview {
   const names = new Map(input.securities.map((s) => [s.isin, s]));
   const nameOf = (isin: string): string => names.get(isin)?.name ?? isin;
 
-  const prices = [...input.prices].sort(
-    (a, b) => a.date.localeCompare(b.date) || SOURCE_RANK[a.source] - SOURCE_RANK[b.source],
-  );
-  const priceAt = (isin: string, date: string): PriceRow | null => {
-    let found: PriceRow | null = null;
-    for (const price of prices) {
-      if (price.date > date) break;
-      if (price.isin === isin) found = price;
-    }
-    return found;
-  };
+  const priceAt = priceLookup(input.prices);
 
   /** Kurs eines Tages aus genau einer Quelle */
   const exactPrices = new Map(input.prices.map((p) => [`${p.isin}|${p.date}|${p.source}`, p]));
@@ -431,32 +471,17 @@ export function computeOverview(input: PortfolioInput): Overview {
   sortPositions(positions);
 
   // Bestand laut Depotauszug mit dem aus Startpunkt und Buchungen berechneten vergleichen
-  const checkDate = input.statement
-    .map((row) => row.date)
-    .filter((date) => date <= asOf && (!start || date > start.date))
-    .sort()
-    .at(-1);
-  const mismatches: string[] = [];
-  for (const row of input.statement) {
-    if (row.date !== checkDate) continue;
-    let computed = start?.positions.find((p) => p.isin === row.isin)?.quantity ?? 0;
-    for (const tx of relevant) {
-      if (tx.isin !== row.isin || tx.date > row.date) continue;
-      if (isInflow(tx)) computed += tx.quantity;
-      else if (isOutflow(tx)) computed -= tx.quantity;
-    }
-    if (Math.abs(computed - row.quantity) > 1e-4) {
-      mismatches.push(
-        `${formatQuantity(row.quantity)} Stück ${nameOf(row.isin)} ` +
-          `(aus den Abrechnungen: ${formatQuantity(computed)})`,
-      );
-    }
-  }
+  const check = statementMismatches(input, asOf);
+  const mismatches = check.rows.map(
+    (row) =>
+      `${formatQuantity(row.quantity)} Stück ${nameOf(row.isin)} ` +
+      `(aus den Abrechnungen: ${formatQuantity(row.computed)})`,
+  );
   if (mismatches.length > 0) {
     const shown = mismatches.slice(0, 3).join(', ');
     const more = mismatches.length > 3 ? ` und ${mismatches.length - 3} weitere` : '';
     gapWarning(
-      `Depotauszug vom ${formatDate(checkDate!)}: Der Bestand passt bei ` +
+      `Depotauszug vom ${formatDate(check.date!)}: Der Bestand passt bei ` +
         `${mismatches.length === 1 ? 'einem Wertpapier' : `${mismatches.length} Wertpapieren`} ` +
         `nicht zu den Abrechnungen – ${shown}${more}. Es fehlen Abrechnungen oder ein ` +
         'Startbestand. Alternativ unter „Depots“ einen Depotauszug als Startpunkt wählen.',
@@ -511,7 +536,7 @@ interface Parts {
 }
 
 /** Bildet Depotwert, Kursgewinne und Freistellungsauftrag aus den Positionen. */
-function summarize(parts: Parts): Overview {
+function summarize(parts: Parts): PortfolioOverview {
   const sum = (pick: (p: Position) => number): number =>
     parts.positions.reduce((total, p) => total + pick(p), 0);
   const valueCents = sum((p) => p.valueCents);
@@ -550,9 +575,9 @@ function summarize(parts: Parts): Overview {
  * Hinweise erhalten den Depotnamen als Präfix.
  */
 export function mergeOverviews(
-  parts: { name: string; overview: Overview }[],
+  parts: { name: string; overview: PortfolioOverview }[],
   base: { year: number; today: string; exemptionCents: number },
-): Overview {
+): PortfolioOverview {
   if (parts.length === 1) return { ...parts[0]!.overview, depotId: null };
   if (parts.length === 0) {
     return computeOverview({

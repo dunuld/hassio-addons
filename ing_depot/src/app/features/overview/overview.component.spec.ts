@@ -60,6 +60,10 @@ function overview(patch: Partial<Overview> = {}): Overview {
     gainPct: 32.23,
     ytdGainCents: -2850,
     ytdGainPct: -2.5,
+    irr: {
+      total: { pct: 6.52, annualized: true, from: '2025-03-01', to: '2026-07-01', reason: null },
+      year: { pct: -1.2, annualized: false, from: '2025-12-31', to: '2026-07-01', reason: null },
+    },
     exemptionCents: 100000,
     exemptionUsedCents: 24250,
     advanceLumpSumCents: 0,
@@ -129,6 +133,29 @@ describe('OverviewComponent', () => {
     };
     return { fixture, el, text, component: fixture.componentInstance };
   }
+
+  it('zeigt den internen Zinsfuß seit Beginn und im Jahr', () => {
+    const { text } = render();
+    expect(text()).toContain(sq('Interner Zinsfuß +6,52 % pro Jahr seit 01.03.2025 2026: -1,20 %'));
+  });
+
+  it('kennzeichnet kurze Zeiträume und begründet fehlende Werte', () => {
+    const { text, component } = render();
+    const none = { pct: null, annualized: false, from: null, to: null };
+    const short = { ...overview().irr.year, pct: 5, from: '2026-05-01' };
+    component.overview.set(
+      overview({ irr: { total: short, year: { ...none, reason: 'Kurs fehlt: MSCI World.' } } }),
+    );
+    expect(text()).toContain(
+      sq(
+        '+5,00 % seit 01.05.2026, nicht aufs Jahr hochgerechnet 2026: – (Kurs fehlt: MSCI World.)',
+      ),
+    );
+
+    const missing = { ...none, reason: 'Käufe fehlen: MSCI World.' };
+    component.overview.set(overview({ irr: { total: missing, year: missing } }));
+    expect(text()).toContain(sq('Interner Zinsfuß – Käufe fehlen: MSCI World. 2026: – Depotwert'));
+  });
 
   it('zeigt Kennzahlen, Hinweise, Monatsverlauf und Positionen', () => {
     const { el, text } = render();
