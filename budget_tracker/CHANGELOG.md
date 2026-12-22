@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.8.0 (2026-12-22)
+
+### Neu
+
+- **Home-Assistant-Sensoren** (#66): Das Add-on meldet Ausgaben, Einnahmen und Saldo des jüngsten
+  importierten Monats (`sensor.haushaltsbuch_ausgaben_monat`, `…_einnahmen_monat`,
+  `…_saldo_monat`, Monat im Attribut `monat`) sowie den Kontostand je Konto
+  (`sensor.haushaltsbuch_kontostand_<letzte vier Ziffern der IBAN>`, Stand-Datum im Attribut
+  `stand`) an Home Assistant. Aktualisierung beim Start und nach jeder Änderung (Import, Löschen,
+  Regeln neu anwenden, Zuordnungen …); Sensoren gelöschter Konten werden entfernt. Abschaltbar
+  über die neue Option `publish_sensors` (Standard: an).
+- **Sparen & Anlegen** (#65): Neuer Kategorie-Typ **Sparen** neben Ausgabe, Einnahme und
+  Umbuchung. Lastschriften für Sparpläne und Überweisungen aufs Depot-Verrechnungskonto zählen
+  damit nicht mehr als Ausgabe, verschwinden aber auch nicht wie Umbuchungen aus der Auswertung.
+  Neue Standardkategorie „Sparen & Anlegen“ mit Standardregeln für Abbuchungen mit `SPARPLAN`,
+  `WERTPAPIER`, `VERRECHNUNGSKONTO` oder `DEPOT`.
+- **Sparquote und frei verfügbarer Rest** (#65): Die Monatsübersicht zeigt neben Einnahmen und
+  Ausgaben das Sparen samt Sparquote (gespart ÷ Einnahmen) und den frei verfügbaren Rest
+  (Einnahmen − Ausgaben − Sparen) sowie die Sparkategorien des Monats.
+- **Verlauf** (#65): Sparen erscheint je Monat als eigener Balken neben den Ausgaben und als eigener
+  Abschnitt in der Tabelle.
+- **Jahresübersicht** (#65): Sparen und Sparquote als eigene Karte und Spalten der Monatstabelle,
+  Sparkategorien als eigene Gruppe (mehr gespart als im Vorjahr = grün). Der CSV-Export enthält
+  die Spalten „Sparen“ und „Sparquote (%)“, der Buchungsexport den Kategorietyp „Sparen“.
+
+### Geändert
+
+- Der **Saldo** in Übersicht, Jahresübersicht und API zieht das Sparen ab („frei verfügbar“).
+  Bisher als Ausgabe gezählte Sparbuchungen ändern ihn nicht, bisher als Umbuchung zugeordnete
+  verringern ihn, sobald sie einer Sparkategorie zugeordnet sind.
+
+### Technik
+
+- `homeassistant_api: true` in `config.yaml`; die Sensoren werden über die Core-API des
+  Supervisors gesetzt (`SUPERVISOR_TOKEN`). Mehrere Änderungen kurz hintereinander werden zu einer
+  Aktualisierung gebündelt.
+- Bestehende Datenbanken: Die Tabelle `categories` wird beim ersten Start einmalig mit dem
+  erweiterten Typ (`savings`) neu aufgebaut – gleiche IDs und Inhalte, ohne Datenverlust. Die
+  Kategorie „Sparen & Anlegen“ samt Regeln wird einmalig ergänzt, sofern es noch keine Kategorie
+  dieses Namens gibt; vorhandene Kategorien und Regeln bleiben unverändert, eine gelöschte kommt
+  nicht zurück. Bereits importierte Buchungen ordnet **Regeln neu anwenden** zu.
+- `MonthlyReport`, `PeriodTotals` (Jahresübersicht) um `savingsCents` und `savingsRate` (Prozent,
+  eine Nachkommastelle, `null` ohne Einnahmen) erweitert; `balanceCents` = Einnahmen + Ausgaben +
+  Sparen. `api/categories` und Datensicherungen akzeptieren den Typ `savings`.
+
 ## 1.7.0 (2026-12-12)
 
 ### Neu

@@ -15,6 +15,14 @@ import type {
   YearlyReport,
 } from '../../../shared/api-types.js';
 
+/** Typ einer Kategorie im CSV-Export */
+export const KIND_LABELS: Record<CategoryKind, string> = {
+  expense: 'Ausgabe',
+  income: 'Einnahme',
+  transfer: 'Umbuchung',
+  savings: 'Sparen',
+};
+
 const MONTH_NAMES = [
   'Januar',
   'Februar',
@@ -31,17 +39,36 @@ const MONTH_NAMES = [
 ];
 
 /**
+ * Sparquote in Prozent der Einnahmen (eine Nachkommastelle); `null` ohne Einnahmen.
+ * Gespart = Betrag der Sparen-Kategorien ohne Vorzeichen umgekehrt (Abbuchungen sind negativ).
+ */
+export function savingsRate(incomeCents: number, savingsCents: number): number | null {
+  if (incomeCents <= 0) return null;
+  return Math.round((-savingsCents / incomeCents) * 1000) / 10;
+}
+
+/**
  * Einnahmen = Summe der Kategorien vom Typ `income`, Ausgaben = Summe der Kategorien vom Typ
- * `expense` (Erstattungen mindern sie), Saldo = beides zusammen. Umbuchungen zählen nicht.
+ * `expense` (Erstattungen mindern sie), Sparen = Summe der Kategorien vom Typ `savings`,
+ * Saldo = alles zusammen (Einnahmen − Ausgaben − Sparen = frei verfügbarer Rest).
+ * Umbuchungen zählen nicht.
  */
 function periodTotals(rows: { kind: CategoryKind; totalCents: number }[]): PeriodTotals {
   let incomeCents = 0;
   let expenseCents = 0;
+  let savingsCents = 0;
   for (const row of rows) {
     if (row.kind === 'income') incomeCents += row.totalCents;
     else if (row.kind === 'expense') expenseCents += row.totalCents;
+    else if (row.kind === 'savings') savingsCents += row.totalCents;
   }
-  return { incomeCents, expenseCents, balanceCents: incomeCents + expenseCents };
+  return {
+    incomeCents,
+    expenseCents,
+    savingsCents,
+    balanceCents: incomeCents + expenseCents + savingsCents,
+    savingsRate: savingsRate(incomeCents, savingsCents),
+  };
 }
 
 /**
@@ -52,7 +79,7 @@ function periodTotals(rows: { kind: CategoryKind; totalCents: number }[]): Perio
 export class ReportService {
   constructor(private readonly db: DatabaseSync) {}
 
-  /** Monatsübersicht: Einnahmen, Ausgaben, Saldo und Summen je Kategorie. */
+  /** Monatsübersicht: Einnahmen, Ausgaben, Sparen, Saldo, Sparquote und Summen je Kategorie. */
   monthly(year: number, month: number, accountId?: number): MonthlyReport {
     const scope = accountScope(accountId);
     const categories = this.db
@@ -127,7 +154,7 @@ export class ReportService {
   }
 
   /**
-   * Trend über mehrere Monate: gestapelte Ausgaben je Kategorie.
+   * Trend über mehrere Monate: Summen je Kategorie (Ausgaben, Sparen und Einnahmen).
    * from/to im Format `YYYY-MM`.
    */
   trend(from: string, to: string, accountId?: number): TrendReport {
@@ -172,7 +199,7 @@ export class ReportService {
   }
 
   /**
-   * Jahresübersicht: Einnahmen, Ausgaben und Saldo je Monat, Summen und Monatsdurchschnitt je
+   * Jahresübersicht: Einnahmen, Ausgaben, Sparen und Saldo je Monat, Summen und Monatsdurchschnitt je
    * Kategorie und die Summen des Vorjahres. Gezählt wird wie in {@link monthly}.
    */
   yearly(year: number, accountId?: number): YearlyReport {
@@ -181,7 +208,7 @@ export class ReportService {
       .prepare(
         "SELECT id, name, color, kind FROM categories WHERE kind != 'transfer' ORDER BY sort, name",
       )
-      .all() as { id: number; name: string; color: string; kind: 'expense' | 'income' }[];
+      .all() as { id: number; name: string; color: string; kind: YearlyCategory['kind'] }[];
 
     // Summen je Kategorie und Monat für Vorjahr und Jahr in einer Abfrage
     const totals = this.db
@@ -257,37 +284,35 @@ export class ReportService {
   }
 
   /**
-   * Jahresübersicht als Tabelle für den CSV-Export: Monate mit Einnahmen, Ausgaben und Saldo,
+   * Jahresübersicht als Tabelle für den CSV-Export: Monate mit Einnahmen, Ausgaben, Sparen, Saldo
+   * und Sparquote,
    * darunter die Kategorien mit Monatswerten, Summe, Durchschnitt und Vorjahr.
    * Kategorien ohne Buchungen in beiden Jahren entfallen.
    */
   yearlyCsvRows(year: number, accountId?: number): CsvCell[][] {
     const report = this.yearly(year, accountId);
     const change = (current: number, previous: number) => amount(current - previous);
+    // Sparquote mit zwei Nachkommastellen und Dezimalkomma wie die Beträge (z. B. `12,50`)
+    const rate = (value: number | null): CsvCell =>
+      value === null ? null : amount(Math.round(value * 100));
+    const totalsRow = (label: string, t: PeriodTotals): CsvCell[] => [
+      label,
+      amount(t.incomeCents),
+      amount(t.expenseCents),
+      amount(t.savingsCents),
+      amount(t.balanceCents),
+      rate(t.savingsRate),
+    ];
     const rows: CsvCell[][] = [
-      ['Monat', 'Einnahmen', 'Ausgaben', 'Saldo'],
-      ...report.months.map((m) => [
-        `${MONTH_NAMES[m.month - 1]} ${year}`,
-        amount(m.incomeCents),
-        amount(m.expenseCents),
-        amount(m.balanceCents),
-      ]),
-      [
-        'Summe',
-        amount(report.incomeCents),
-        amount(report.expenseCents),
-        amount(report.balanceCents),
-      ],
-      [
-        `Vorjahr ${year - 1}`,
-        amount(report.previous.incomeCents),
-        amount(report.previous.expenseCents),
-        amount(report.previous.balanceCents),
-      ],
+      ['Monat', 'Einnahmen', 'Ausgaben', 'Sparen', 'Saldo', 'Sparquote (%)'],
+      ...report.months.map((m) => totalsRow(`${MONTH_NAMES[m.month - 1]} ${year}`, m)),
+      totalsRow('Summe', report),
+      totalsRow(`Vorjahr ${year - 1}`, report.previous),
       [
         'Veränderung zum Vorjahr',
         change(report.incomeCents, report.previous.incomeCents),
         change(report.expenseCents, report.previous.expenseCents),
+        change(report.savingsCents, report.previous.savingsCents),
         change(report.balanceCents, report.previous.balanceCents),
       ],
       [],
@@ -305,7 +330,7 @@ export class ReportService {
       if (c.totalCents === 0 && c.previousTotalCents === 0) continue;
       rows.push([
         c.name,
-        c.kind === 'income' ? 'Einnahme' : 'Ausgabe',
+        KIND_LABELS[c.kind],
         ...c.months.map(amount),
         amount(c.totalCents),
         amount(c.averageCents),

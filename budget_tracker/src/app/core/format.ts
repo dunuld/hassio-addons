@@ -15,3 +15,9 @@ export function formatMonthYear(year: number, month: number): string {
   const date = new Date(Date.UTC(year, month - 1, 1));
   return date.toLocaleString('de-DE', { month: 'long', year: 'numeric' });
 }
+
+/** Prozentwert mit höchstens einer Nachkommastelle, z. B. `12,5 %`; `null` → `–`. */
+export function formatPercent(value: number | null): string {
+  if (value === null) return '–';
+  return `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(value)} %`;
+}

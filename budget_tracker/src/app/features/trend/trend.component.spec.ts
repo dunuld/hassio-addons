@@ -186,6 +186,41 @@ describe('TrendComponent', () => {
     expect(datasets[0].data.length).toBe(3);
   });
 
+  it('zeigt Sparen als eigene Reihe neben den Ausgaben (#65)', async () => {
+    const fixture = TestBed.createComponent(TrendComponent);
+    fixture.detectChanges();
+
+    const report = createMockTrendReport();
+    report.categories.push(
+      { id: 3, name: 'Sparen & Anlegen', color: '#009688', kind: 'savings' },
+      { id: 4, name: 'Bausparen', color: '#00796b', kind: 'savings' },
+      { id: 5, name: 'Gehalt', color: '#2e7d32', kind: 'income' },
+    );
+    report.months[0]!.totals.push({ categoryId: 3, totalCents: -30000 });
+    httpMock.expectOne((req) => req.url.includes('api/reports/trend')).flush(report);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const datasets = fixture.componentInstance.chartDatasets();
+    expect(datasets.map((d) => [d.label, d.stack])).toEqual([
+      ['Lebensmittel', 'Ausgaben'],
+      ['Miete', 'Ausgaben'],
+      // Sparkategorien ohne Buchungen im Zeitraum entfallen im Diagramm
+      ['Sparen & Anlegen', 'Sparen'],
+    ]);
+    expect(datasets[2]!.data).toEqual([30000, 0, 0]);
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('tr.group')?.textContent).toContain('Sparen & Anlegen');
+    const savingsRows = Array.from(el.querySelectorAll('tr.savings'));
+    expect(savingsRows.map((r) => r.querySelector('td')?.textContent?.trim())).toEqual([
+      'Sparen & Anlegen',
+      'Bausparen',
+    ]);
+    expect(savingsRows[0]!.textContent).toContain('-300,00');
+    expect(el.textContent).not.toContain('Gehalt');
+  });
+
   describe('Zeitraum und Diagramm', () => {
     afterEach(() => vi.useRealTimers());
 
