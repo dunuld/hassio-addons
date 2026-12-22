@@ -11,6 +11,8 @@ import { openDatabase, SCHEMA_VERSION, type Database } from '../src/db/database.
 import {
   DEFAULT_CATEGORY_NAME,
   DEFAULT_INCOME_CATEGORY_NAME,
+  SAVINGS_CATEGORY_NAME,
+  SAVINGS_SEEDED_KEY,
   SEED_CATEGORIES,
 } from '../src/db/seed.js';
 import { accountId, insertTransactions } from './helpers.js';
@@ -166,6 +168,118 @@ describe('Datenbank', () => {
     await request(createApp(db))
       .get('/api/settings')
       .expect(200, { initialMonth: 'previous', defaultAccountId: null });
+  });
+
+  /** Stand bis 1.7.0: `categories.kind` ohne `savings`, keine Kategorie „Sparen & Anlegen“. */
+  function downgradeToV17(db: Database): void {
+    db.prepare('DELETE FROM categories WHERE name = ?').run(SAVINGS_CATEGORY_NAME);
+    db.prepare('DELETE FROM settings WHERE key = ?').run(SAVINGS_SEEDED_KEY);
+    const sql = String(
+      db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'categories'").get()?.['sql'],
+    );
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec('BEGIN');
+    db.exec(
+      sql
+        .replace('CREATE TABLE categories', 'CREATE TABLE categories_old')
+        .replace("'transfer', 'savings'", "'transfer'"),
+    );
+    db.exec('INSERT INTO categories_old SELECT * FROM categories');
+    db.exec('DROP TABLE categories');
+    db.exec('ALTER TABLE categories_old RENAME TO categories');
+    db.exec('COMMIT');
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+
+  it('ergänzt den Typ Sparen und „Sparen & Anlegen“ in einer Datenbank bis 1.7.0 ohne Datenverlust', async () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    const food = Number(
+      db.prepare("SELECT id FROM categories WHERE name = 'Lebensmittel & Einkäufe'").get()?.['id'],
+    );
+    const [txId] = insertTransactions(db, [
+      { date: '2026-10-01', counterparty: 'REWE', amountCents: -100, categoryId: food },
+    ]);
+    db.prepare("UPDATE categories SET color = '#123456' WHERE id = ?").run(food);
+    downgradeToV17(db);
+    expect(() =>
+      db.prepare("INSERT INTO categories (name, kind) VALUES ('X', 'savings')").run(),
+    ).toThrow(/CHECK/);
+    const categoriesBefore = db.prepare('SELECT * FROM categories ORDER BY id').all();
+    const rulesBefore = db.prepare('SELECT * FROM rules ORDER BY id').all();
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(db.prepare('PRAGMA foreign_keys').get()?.['foreign_keys']).toBe(1);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    // Vorhandene Kategorien, Regeln und Zuordnungen unverändert (gleiche IDs)
+    const savings = db
+      .prepare('SELECT * FROM categories WHERE name = ?')
+      .get(SAVINGS_CATEGORY_NAME);
+    expect(savings).toMatchObject({ kind: 'savings', is_default: 0 });
+    expect(
+      db.prepare('SELECT * FROM categories WHERE id != ? ORDER BY id').all(savings!['id']!),
+    ).toEqual(categoriesBefore);
+    expect(Number(savings!['sort'])).toBeGreaterThan(
+      Math.max(
+        ...categoriesBefore.filter((c) => c['is_default'] === 0).map((c) => Number(c['sort'])),
+      ),
+    );
+    expect(
+      db.prepare('SELECT * FROM rules WHERE category_id != ? ORDER BY id').all(savings!['id']!),
+    ).toEqual(rulesBefore);
+    const savingsRules = db
+      .prepare('SELECT pattern, direction FROM rules WHERE category_id = ?')
+      .all(savings!['id']!);
+    expect(savingsRules).toHaveLength(
+      SEED_CATEGORIES.find((c) => c.name === SAVINGS_CATEGORY_NAME)!.rules.length,
+    );
+    expect(savingsRules.every((r) => r['direction'] === 'out')).toBe(true);
+    expect(
+      db.prepare('SELECT category_id FROM transactions WHERE id = ?').get(txId!)?.['category_id'],
+    ).toBe(food);
+    // Index und Trigger der Fallback-Kategorien gelten wieder
+    expect(() =>
+      db.prepare("DELETE FROM categories WHERE is_default = 1 AND kind = 'expense'").run(),
+    ).toThrow(/Standardkategorie/);
+    expect(() =>
+      db.prepare("UPDATE categories SET is_default = 1 WHERE name = 'Drogerie'").run(),
+    ).toThrow(/UNIQUE/);
+    const created = await request(createApp(db))
+      .post('/api/categories')
+      .send({ name: 'Bausparen', color: '#00796b', kind: 'savings' })
+      .expect(201);
+    expect((created.body as { kind: string }).kind).toBe('savings');
+
+    // Gelöscht bleibt gelöscht: kein erneutes Anlegen beim nächsten Start
+    await request(createApp(db))
+      .delete(`/api/categories/${String(savings!['id'])}`)
+      .expect(204);
+    db.close();
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare('SELECT 1 FROM categories WHERE name = ?').get(SAVINGS_CATEGORY_NAME),
+    ).toBeUndefined();
+  });
+
+  it('überschreibt eine eigene Kategorie „Sparen & Anlegen“ nicht', () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    downgradeToV17(db);
+    db.prepare(
+      "INSERT INTO categories (name, color, kind, sort) VALUES (?, '#000000', 'expense', 1)",
+    ).run(SAVINGS_CATEGORY_NAME.toUpperCase());
+    const ruleCount = Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n']);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare('SELECT name, kind FROM categories WHERE name = ?').all(SAVINGS_CATEGORY_NAME),
+    ).toEqual([{ name: SAVINGS_CATEGORY_NAME.toUpperCase(), kind: 'expense' }]);
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n'])).toBe(ruleCount);
   });
 
   it.each([1, 2, SCHEMA_VERSION + 1])('lehnt eine Datenbank mit Schema v%i ab', (version) => {

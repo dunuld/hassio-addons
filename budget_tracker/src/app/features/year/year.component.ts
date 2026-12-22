@@ -4,7 +4,7 @@ import { AccountService } from '../../core/account.service.js';
 import { apiErrorMessage } from '../../core/api-error.js';
 import { ApiService } from '../../core/api.service.js';
 import { downloadBlob } from '../../core/download.js';
-import { formatEuro, formatMonthYear } from '../../core/format.js';
+import { formatEuro, formatMonthYear, formatPercent } from '../../core/format.js';
 import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
 import type { YearlyCategory, YearlyReport } from '../../../../shared/api-types';
@@ -81,8 +81,16 @@ export function formatChange(cents: number): string {
               {{ formatChange(r.expenseCents - r.previous.expenseCents) }}</span
             >
           </div>
+          <div class="card savings">
+            <span class="card-label">Sparen · Sparquote {{ formatPercent(r.savingsRate) }}</span>
+            <span class="card-value">{{ formatEuro(r.savingsCents) }}</span>
+            <span class="card-previous"
+              >Vorjahr {{ formatEuro(r.previous.savingsCents) }} ·
+              {{ formatChange(r.savingsCents - r.previous.savingsCents) }}</span
+            >
+          </div>
           <div class="card balance">
-            <span class="card-label">Saldo</span>
+            <span class="card-label">Frei verfügbar</span>
             <span class="card-value">{{ formatEuro(r.balanceCents) }}</span>
             <span class="card-previous"
               >Vorjahr {{ formatEuro(r.previous.balanceCents) }} ·
@@ -99,7 +107,9 @@ export function formatChange(cents: number): string {
                 <th>Monat</th>
                 <th class="text-right">Einnahmen</th>
                 <th class="text-right">Ausgaben</th>
-                <th class="text-right">Saldo</th>
+                <th class="text-right">Sparen</th>
+                <th class="text-right">Frei verfügbar</th>
+                <th class="text-right">Sparquote</th>
               </tr>
             </thead>
             <tbody>
@@ -108,9 +118,11 @@ export function formatChange(cents: number): string {
                   <td>{{ monthName(m.month) }}</td>
                   <td class="text-right">{{ formatEuro(m.incomeCents) }}</td>
                   <td class="text-right">{{ formatEuro(m.expenseCents) }}</td>
+                  <td class="text-right">{{ formatEuro(m.savingsCents) }}</td>
                   <td class="text-right" [class.negative]="m.balanceCents < 0">
                     {{ formatEuro(m.balanceCents) }}
                   </td>
+                  <td class="text-right">{{ formatPercent(m.savingsRate) }}</td>
                 </tr>
               }
             </tbody>
@@ -119,15 +131,19 @@ export function formatChange(cents: number): string {
                 <td>Summe</td>
                 <td class="text-right">{{ formatEuro(r.incomeCents) }}</td>
                 <td class="text-right">{{ formatEuro(r.expenseCents) }}</td>
+                <td class="text-right">{{ formatEuro(r.savingsCents) }}</td>
                 <td class="text-right" [class.negative]="r.balanceCents < 0">
                   {{ formatEuro(r.balanceCents) }}
                 </td>
+                <td class="text-right">{{ formatPercent(r.savingsRate) }}</td>
               </tr>
               <tr class="previous">
                 <td>Vorjahr {{ r.year - 1 }}</td>
                 <td class="text-right">{{ formatEuro(r.previous.incomeCents) }}</td>
                 <td class="text-right">{{ formatEuro(r.previous.expenseCents) }}</td>
+                <td class="text-right">{{ formatEuro(r.previous.savingsCents) }}</td>
                 <td class="text-right">{{ formatEuro(r.previous.balanceCents) }}</td>
+                <td class="text-right">{{ formatPercent(r.previous.savingsRate) }}</td>
               </tr>
             </tfoot>
           </table>
@@ -165,8 +181,8 @@ export function formatChange(cents: number): string {
                     <td class="text-right">{{ formatEuro(c.previousTotalCents) }}</td>
                     <td
                       class="text-right"
-                      [class.positive]="c.totalCents > c.previousTotalCents"
-                      [class.negative]="c.totalCents < c.previousTotalCents"
+                      [class.positive]="changeTrend(c) > 0"
+                      [class.negative]="changeTrend(c) < 0"
                     >
                       {{ formatChange(c.totalCents - c.previousTotalCents) }}
                     </td>
@@ -279,6 +295,9 @@ export function formatChange(cents: number): string {
     }
     .card.balance {
       background: var(--bt-card-balance-bg);
+    }
+    .card.savings {
+      background: var(--bt-card-savings-bg);
     }
     .card-label,
     .card-previous {
@@ -393,7 +412,9 @@ export default class YearComponent {
     return !!r && r.categories.some((c) => c.totalCents !== 0 || c.previousTotalCents !== 0);
   });
 
-  /** Einnahmen und Ausgaben getrennt; Kategorien ohne Buchungen in beiden Jahren entfallen. */
+  /**
+   * Einnahmen, Ausgaben und Sparen getrennt; Kategorien ohne Buchungen in beiden Jahren entfallen.
+   */
   readonly categoryGroups = computed(() => {
     const used = (this.report()?.categories ?? []).filter(
       (c) => c.totalCents !== 0 || c.previousTotalCents !== 0,
@@ -401,12 +422,23 @@ export default class YearComponent {
     const groups: { label: string; categories: YearlyCategory[] }[] = [
       { label: 'Einnahmen', categories: used.filter((c) => c.kind === 'income') },
       { label: 'Ausgaben', categories: used.filter((c) => c.kind === 'expense') },
+      { label: 'Sparen & Anlegen', categories: used.filter((c) => c.kind === 'savings') },
     ];
     return groups.filter((g) => g.categories.length > 0);
   });
 
   readonly formatEuro = formatEuro;
   readonly formatChange = formatChange;
+  readonly formatPercent = formatPercent;
+
+  /**
+   * Bewertung der Veränderung zum Vorjahr: > 0 = besser (grün), < 0 = schlechter (rot).
+   * Einnahmen und Ausgaben: besser für den Saldo; Sparen: mehr gespart ist besser.
+   */
+  changeTrend(c: YearlyCategory): number {
+    const diff = c.totalCents - c.previousTotalCents;
+    return c.kind === 'savings' ? -diff : diff;
+  }
 
   constructor() {
     this.load();

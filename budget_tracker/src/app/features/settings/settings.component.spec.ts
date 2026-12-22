@@ -269,6 +269,13 @@ describe('SettingsComponent', () => {
     fixture.detectChanges();
     const component = fixture.componentInstance;
     expect(component.kindLabel('transfer')).toBe('Umbuchung');
+    expect(component.kindLabel('savings')).toBe('Sparen');
+    const kinds = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptionElement>(
+        '.form-row select option',
+      ),
+    ).map((o) => [o.value, o.textContent?.trim()]);
+    expect(kinds).toContainEqual(['savings', 'Sparen']);
     httpMock.expectOne((req) => req.url.includes('api/categories')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/rules')).flush([]);
     httpMock.expectOne((req) => req.url.includes('api/statements')).flush([]);

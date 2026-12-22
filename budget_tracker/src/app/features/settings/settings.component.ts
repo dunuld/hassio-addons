@@ -77,6 +77,7 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
           <select #kind [(ngModel)]="newCatKind" class="input">
             <option value="expense">Ausgabe</option>
             <option value="income">Einnahme</option>
+            <option value="savings">Sparen</option>
             <option value="transfer">Umbuchung</option>
           </select>
           <button class="btn-primary" (click)="addCategory(name, color, kind)">Hinzufügen</button>
@@ -1115,6 +1116,8 @@ export default class SettingsComponent {
         return 'Einnahme';
       case 'transfer':
         return 'Umbuchung';
+      case 'savings':
+        return 'Sparen';
     }
   }
 
