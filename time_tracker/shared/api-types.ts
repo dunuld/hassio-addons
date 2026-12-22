@@ -172,6 +172,45 @@ export interface DayInput {
   note?: string | null;
 }
 
+// ---------- Abwesenheit für einen Zeitraum ----------
+
+/** Tagesarten, die sich für einen Zeitraum eintragen lassen */
+export type AbsenceType = Extract<DayType, 'vacation' | 'sick' | 'flex'>;
+export const ABSENCE_TYPES: readonly AbsenceType[] = ['vacation', 'sick', 'flex'];
+
+export interface AbsenceInput {
+  from: IsoDate;
+  to: IsoDate;
+  dayType: AbsenceType;
+  /**
+   * true = Tage mit Stempeln oder Buchungen ebenfalls eintragen; deren Stempel und Buchungen
+   * werden gelöscht. Ohne Bestätigung antwortet der Server mit 409 (`ABSENCE_CONFLICT`).
+   */
+  overwrite?: boolean;
+}
+
+/** Belegter Tag, an dem bereits Stempel oder Buchungen erfasst sind */
+export interface AbsenceConflict {
+  date: IsoDate;
+  stamps: TimeStamp[];
+  bookedQuarters: number;
+}
+
+/**
+ * Vorschau (bzw. Ergebnis) einer Abwesenheit: Belegt werden nur Arbeitstage laut
+ * Arbeitszeitmodell ab „Zeiterfassung ab“; Wochenenden, arbeitsfreie Tage und Feiertage bleiben
+ * unverändert.
+ */
+export interface AbsencePreview {
+  from: IsoDate;
+  to: IsoDate;
+  dayType: AbsenceType;
+  /** Belegte Arbeitstage */
+  days: IsoDate[];
+  /** Davon Tage mit Stempeln oder Buchungen */
+  conflicts: AbsenceConflict[];
+}
+
 export interface Balance {
   /** Saldo inkl. Anfangssaldo bis einschließlich `asOf` */
   balanceMinutes: number;

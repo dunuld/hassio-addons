@@ -89,6 +89,23 @@ Gesetzliche Feiertage werden nach deinem Bundesland automatisch erkannt (Tagesar
 „Automatisch“ stellt die Erkennung wieder her. Manuell gesetzte Tage sind im Kalender mit ✎
 markiert.
 
+### Abwesenheit für einen Zeitraum
+
+Für Urlaub, Krankheit oder Gleittage über mehrere Tage musst du nicht jeden Tag einzeln öffnen:
+Im **Kalender** öffnet **Abwesenheit eintragen** einen Dialog mit **Von**, **Bis** und
+**Tagesart** (Urlaub, Krank oder Gleittag). Die Vorschau zeigt, wie viele Arbeitstage der
+Zeitraum belegt, z. B. „Urlaub belegt 9 Arbeitstage“:
+
+- Belegt werden nur Arbeitstage laut Arbeitszeitmodell ab „Zeiterfassung ab“. Wochenenden,
+  arbeitsfreie Tage laut Modell und gesetzliche Feiertage bleiben unverändert – sie zählen also
+  auch nicht als Urlaubstage.
+- Tage, an denen schon Stempel oder Buchungen erfasst sind, werden mit ihren Zeiten aufgelistet.
+  Eingetragen wird erst, wenn du **Diese Tage überschreiben** bestätigst; ihre Stempel und
+  Buchungen werden dabei gelöscht.
+- Ort und Notiz der Tage bleiben erhalten. Einzelne Tage lassen sich danach wie gewohnt in der
+  Tagesansicht ändern („Automatisch“ stellt die Erkennung wieder her).
+- Ein Zeitraum darf höchstens ein Jahr (366 Tage) umfassen.
+
 ### Pausen (Arbeitszeitgesetz)
 
 | Arbeitszeit | Mindestpause |
@@ -146,7 +163,9 @@ nicht ob es bis zu einem Termin reicht. Ohne Buchung bis heute gibt es keine Pro
 
 Die Monatsübersicht zeigt pro Tag Nettozeit, Soll, Differenz, Ort und Tagesart, dazu
 Wochensummen, die Home-Office-Quote, den Saldo und das Urlaubskonto des Jahres. Tage mit offener Verteilung, Warnungen oder
-vergessenem Ausstempeln sind markiert. Ein Klick auf einen Tag öffnet ihn.
+vergessenem Ausstempeln sind markiert. Ein Klick auf einen Tag öffnet ihn. Über
+**Abwesenheit eintragen** trägst du Urlaub, Krankheit oder Gleittage für einen ganzen Zeitraum
+ein (siehe [Abwesenheit für einen Zeitraum](#abwesenheit-für-einen-zeitraum)).
 
 ### Überstundenkonto
 

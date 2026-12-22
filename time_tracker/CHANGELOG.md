@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+### Hinzugefügt
+
+- Abwesenheit für einen Zeitraum eintragen (#82): Im Kalender trägt der Dialog **Abwesenheit
+  eintragen** Urlaub, Krankheit oder Gleittage von–bis in einem Schritt ein, statt jeden Tag
+  einzeln zu öffnen
+- Belegt werden nur Arbeitstage laut Arbeitszeitmodell; Wochenenden, arbeitsfreie Tage und
+  Feiertage bleiben unverändert. Die Vorschau zeigt vorab, wie viele Arbeitstage belegt werden
+- Tage mit vorhandenen Stempeln oder Buchungen werden aufgelistet und nur nach Bestätigung
+  überschrieben (deren Stempel und Buchungen werden dabei gelöscht)
+
+### Technik
+
+- Neue Endpunkte `POST /api/absences/preview` (Vorschau, ändert nichts) und `POST /api/absences`
+  (antwortet ohne Bestätigung bei belegten Tagen mit 409 `ABSENCE_CONFLICT`); keine Änderung am
+  Datenbank-Schema
+
 ## 0.4.0 (2026-12-08)
 
 ### Hinzugefügt
