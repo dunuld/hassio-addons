@@ -22,6 +22,9 @@ import type {
   SecurityUpdate,
   Transaction,
   TransactionType,
+  ValueHistory,
+  ValueHistoryRange,
+  ValuePoint,
 } from '../../shared/api-types.js';
 import { transaction, type Database, type Row } from './db/database.js';
 import { badRequest, notFound } from './http-error.js';
@@ -31,7 +34,11 @@ import { extractLines } from './pdf-text.js';
 import type { DividendEvent } from './prices/yahoo.js';
 import {
   computeOverview,
+  computeValueHistory,
+  holdingPeriods,
   mergeOverviews,
+  samplePoints,
+  type HoldingPeriod,
   type PortfolioInput,
   type PriceRow,
   type SecurityRow,
@@ -905,7 +912,7 @@ export class DepotService {
   /**
    * Ändert die Kurs-Einstellungen eines Wertpapiers. Nur übergebene Felder werden geändert;
    * ein neues Yahoo-Kürzel verwirft das automatisch ermittelte samt den damit abgerufenen
-   * Online-Kursen – der nächste Abruf holt sie mit dem neuen Kürzel.
+   * Online-Kursen und Schlusskursen des Verlaufs – der nächste Abruf holt sie mit dem neuen Kürzel.
    */
   updateSecurity(isin: string, update: Partial<SecurityUpdate>): void {
     this.requireSecurity(isin);
@@ -932,6 +939,7 @@ export class DepotService {
           .get(isin)?.['price_symbol'];
         if ((current ?? null) !== symbol) {
           this.db.prepare("DELETE FROM prices WHERE isin = ? AND source = 'yahoo'").run(isin);
+          this.db.prepare('DELETE FROM price_history WHERE isin = ?').run(isin);
         }
         this.db
           .prepare('UPDATE securities SET price_symbol = ?, resolved_symbol = NULL WHERE isin = ?')
@@ -1226,15 +1234,7 @@ export class DepotService {
         priceSymbol: (row['price_symbol'] as string | null) ?? null,
         resolvedSymbol: (row['resolved_symbol'] as string | null) ?? null,
       }));
-    const prices: PriceRow[] = this.db
-      .prepare('SELECT isin, date, price, source FROM prices')
-      .all()
-      .map((row) => ({
-        isin: String(row['isin']),
-        date: String(row['date']),
-        price: Number(row['price']),
-        source: row['source'] as PriceSource,
-      }));
+    const prices = this.allPrices();
     const transactions = this.listTransactions();
     const base = { year: selectedYear, today, exemptionCents: this.exemptionCents };
 
@@ -1274,6 +1274,137 @@ export class DepotService {
         merged,
       ),
     };
+  }
+
+  private allPrices(): PriceRow[] {
+    return this.db
+      .prepare('SELECT isin, date, price, source FROM prices')
+      .all()
+      .map((row) => ({
+        isin: String(row['isin']),
+        date: String(row['date']),
+        price: Number(row['price']),
+        source: row['source'] as PriceSource,
+      }));
+  }
+
+  // ---- Verlauf des Depotwerts ----
+
+  /**
+   * Verlauf des Depotwerts samt investiertem Kapital für ein Jahr (bis heute bzw. 31.12.) oder
+   * die gesamte Historie – je Depot oder, ohne `depotId`, für alle Depots zusammen. Berechnet aus
+   * Buchungen, Startpunkten und den gespeicherten Kursen; so bleibt der Verlauf auch nach
+   * nachträglich importierten Abrechnungen stimmig.
+   */
+  valueHistory(range: ValueHistoryRange, year?: number, depotId?: number): ValueHistory {
+    const today = this.today();
+    const currentYear = Number(today.slice(0, 4));
+    const depots = depotId ? [this.requireDepot(depotId)] : this.listDepots();
+    const transactions = this.listTransactions().filter((tx) =>
+      depots.some((d) => d.id === tx.depotId),
+    );
+    const starts = new Map(depots.map((d) => [d.id, this.startPoint(d)]));
+    const selectedYear = year ?? currentYear;
+
+    let from: string;
+    let to = today;
+    if (range === 'year') {
+      from = `${selectedYear}-01-01`;
+      if (selectedYear < currentYear) to = `${selectedYear}-12-31`;
+    } else {
+      const dates = [
+        ...transactions.map((tx) => tx.date),
+        ...[...starts.values()].flatMap((s) => (s ? [s.date] : [])),
+      ].sort();
+      from = dates[0] ?? today;
+    }
+    const result: ValueHistory = {
+      depotId: depotId ?? null,
+      range,
+      year: range === 'year' ? selectedYear : null,
+      interval: 'day',
+      points: [],
+    };
+    if (from > to) return result;
+
+    const prices = this.allPrices();
+    const closes = this.db
+      .prepare('SELECT isin, date, price FROM price_history WHERE date <= ?')
+      .all(to)
+      .map((row) => ({
+        isin: String(row['isin']),
+        date: String(row['date']),
+        price: Number(row['price']),
+      }));
+    // Jedes Depot für sich (FIFO und Startpunkt je Depot), dann tageweise addieren
+    let total: ValuePoint[] | null = null;
+    for (const depot of depots) {
+      const points = computeValueHistory({
+        from,
+        to,
+        transactions: transactions.filter((tx) => tx.depotId === depot.id),
+        start: starts.get(depot.id) ?? null,
+        prices,
+        closes,
+      });
+      total = total
+        ? total.map((p, i) => ({
+            date: p.date,
+            valueCents: p.valueCents + points[i]!.valueCents,
+            costCents: p.costCents + points[i]!.costCents,
+          }))
+        : points;
+    }
+    return { ...result, ...samplePoints(total ?? []) };
+  }
+
+  /**
+   * Zeitraum im Bestand je Wertpapier über alle Depots (frühester Zugang bis letzter Abgang,
+   * `to = null` = noch im Bestand) – für das Nachladen historischer Schlusskurse.
+   */
+  holdingPeriods(): { isin: string; from: string; to: string | null }[] {
+    const transactions = this.listTransactions();
+    const merged = new Map<string, HoldingPeriod>();
+    for (const depot of this.listDepots()) {
+      const periods = holdingPeriods(
+        transactions.filter((tx) => tx.depotId === depot.id),
+        this.startPoint(depot),
+      );
+      for (const [isin, period] of periods) {
+        const existing = merged.get(isin);
+        if (!existing) {
+          merged.set(isin, { ...period });
+          continue;
+        }
+        if (period.from < existing.from) existing.from = period.from;
+        if (existing.to !== null && (period.to === null || period.to > existing.to)) {
+          existing.to = period.to;
+        }
+      }
+    }
+    return [...merged].map(([isin, period]) => ({ isin, ...period }));
+  }
+
+  /** Erster und letzter Tag mit nachgeladenem Schlusskurs; `null` = noch keiner. */
+  priceHistoryRange(isin: string): { first: string; last: string } | null {
+    const row = this.db
+      .prepare('SELECT MIN(date) AS first, MAX(date) AS last FROM price_history WHERE isin = ?')
+      .get(isin);
+    return row?.['first'] ? { first: String(row['first']), last: String(row['last']) } : null;
+  }
+
+  /**
+   * Speichert historische Schlusskurse (EUR), ohne Zuhörer zu benachrichtigen – der Abruf meldet
+   * Änderungen gesammelt über `notifyChanged()`.
+   */
+  storePriceHistory(isin: string, closes: { date: string; price: number }[]): void {
+    transaction(this.db, () => {
+      const insert = this.db.prepare(
+        `INSERT INTO price_history (isin, date, price) VALUES (?, ?, ?)
+           ON CONFLICT (isin, date) DO UPDATE SET price = excluded.price`,
+      );
+      for (const close of closes) insert.run(isin, close.date, close.price);
+    });
   }
 
   /** Positionen aller Depotauszüge eines Depots (Plausibilitätsprüfung). */

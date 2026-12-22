@@ -161,3 +161,24 @@
 .price-check {
   font-size: 0.8rem;
 }
+
+/* Verlauf des Depotwerts */
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.history-head h3 {
+  margin: 0;
+}
+
+.history-head .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}

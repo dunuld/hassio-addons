@@ -4,6 +4,20 @@
 
 ### Hinzugefügt
 
+- Sensoren je Position (#57): Mit der neuen Option `publish_position_sensors` (Standard: aus)
+  meldet das Add-on je gehaltener Position einen Sensor `sensor.ing_depot_kurs_<isin>` mit dem
+  Kurs in Euro als Zustand sowie Stück, Wert, Einstand, Gewinn (€ und %), Kursdatum und Depots als
+  Attributen – z. B. für Kurs-Alarme in Automationen. Dieselbe ISIN in mehreren Depots ergibt
+  einen gemeinsamen Sensor. Sensoren nicht mehr gehaltener Positionen werden auf `unavailable`
+  gesetzt, auch nach einem Neustart des Add-ons
+- Verlauf des Depotwerts (#53): Die Übersicht zeigt unter dem Monatsverlauf ein Linien-Chart des
+  Depotwerts – für das gewählte Jahr oder die gesamte Historie, je Depot oder für alle Depots
+  zusammen. Als zweite Linie lässt sich das investierte Kapital (Einstandswert des Bestands)
+  einblenden. Beim Überfahren nennt das Chart Datum, Depotwert und investiertes Kapital des Tages.
+- Historische Schlusskurse (#53): Der Online-Kursabruf lädt für alle gehaltenen und früher
+  gehaltenen Wertpapiere die Tagesschlusskurse bei Yahoo Finance nach – einmal für den gesamten
+  Zeitraum im Bestand, danach nur noch fehlende Tage (höchstens einmal täglich je Wertpapier).
+  Fremdwährungen werden mit dem Devisenkurs des jeweiligen Tages umgerechnet.
 - Interner Zinsfuß (#148): Die Übersicht zeigt die Rendite seit Beginn pro Jahr und die des
   gewählten Jahres. Sie berücksichtigt, wann wie viel Geld angelegt war, samt Dividenden,
   Verkäufen, Gebühren und Steuern. Zeiträume unter einem Jahr werden nicht hochgerechnet; fehlen
@@ -12,6 +26,12 @@
 
 ### Technik
 
+- `GET /api/value-history?year=…&depot=…` bzw. `?range=all`: Depotwert und investiertes Kapital je
+  Börsentag, bei mehr als 400 Tagen wöchentlich. Der Verlauf wird aus Buchungen, Startpunkten und
+  gespeicherten Kursen berechnet, nachträglich importierte Abrechnungen sind so sofort enthalten
+- Datenbank-Schema v9: neue Tabelle `price_history` für die nachgeladenen Schlusskurse – getrennt
+  von den übrigen Kursen, Bewertung und Kürzelprüfung der Übersicht bleiben unverändert. Ein neues
+  Yahoo-Kürzel verwirft auch diesen Verlauf
 - `GET /api/overview`: neues Feld `irr` (`total`, `year`) – ohne Schema-Änderung
 
 ## 1.6.0 (2026-12-12)

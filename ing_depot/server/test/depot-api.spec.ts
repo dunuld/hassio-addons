@@ -227,6 +227,57 @@ describe('Übersicht', () => {
   });
 });
 
+describe('Verlauf des Depotwerts (API)', () => {
+  it('liefert ohne Bestand keine Punkte', async () => {
+    const { body } = await request(app).get('/api/value-history').expect(200);
+    expect(body).toEqual({ depotId: null, range: 'year', year: 2026, interval: 'day', points: [] });
+  });
+
+  it('rechnet je Depot und für alle Depots, für ein Jahr oder die gesamte Historie', async () => {
+    await uploadFiles(
+      ['kauf.pdf', fakePdf(BUY_LINES)],
+      ['kauf-b.pdf', fakePdf(tradeLines({ depot: DEPOT_B, order: '9.001', date: '10.03.2026' }))],
+    ).expect(200);
+    depot.storePriceHistory('IE00B4L5Y983', [
+      { date: '2026-06-29', price: 59 },
+      { date: '2026-06-30', price: 60 },
+    ]);
+    depot.storePriceHistory('IE00B4L5Y983', [{ date: '2026-06-30', price: 61 }]);
+    expect(depot.priceHistoryRange('IE00B4L5Y983')).toEqual({
+      first: '2026-06-29',
+      last: '2026-06-30',
+    });
+    expect(depot.holdingPeriods()).toEqual([
+      { isin: 'IE00B4L5Y983', from: '2026-03-10', to: null },
+    ]);
+
+    const all = (await request(app).get('/api/value-history').expect(200)).body;
+    expect(all).toMatchObject({ depotId: null, range: 'year', year: 2026, interval: 'day' });
+    // Kauf in Depot B am 10.03.: 3 × 56,768 € laut Abrechnung
+    expect(all.points[0]).toEqual({ date: '2026-03-10', valueCents: 17030, costCents: 17328 });
+    expect(all.points.at(-1)).toEqual({
+      date: '2026-07-01',
+      valueCents: 6 * 6100,
+      costCents: 2 * 17328,
+    });
+
+    const [a] = (await request(app).get('/api/depots').expect(200)).body;
+    const single = (await request(app).get(`/api/value-history?depot=${a.id}`).expect(200)).body;
+    // Kauf am Sonntag, 15.03. – Wochenenden entfallen
+    expect(single.depotId).toBe(a.id);
+    expect(single.points[0]).toEqual({ date: '2026-03-16', valueCents: 17030, costCents: 17328 });
+
+    const past = (await request(app).get('/api/value-history?year=2025').expect(200)).body;
+    expect(past).toMatchObject({ year: 2025, points: [] });
+    const total = (await request(app).get('/api/value-history?range=all').expect(200)).body;
+    expect(total).toMatchObject({ range: 'all', year: null });
+    expect(total.points[0].date).toBe('2026-03-10');
+
+    await request(app).get('/api/value-history?range=week').expect(400);
+    await request(app).get('/api/value-history?depot=999').expect(404);
+  });
+});
+
 describe('Startbestand', () => {
   const opening = {
     depotNumber: ' 1234 567 890 ',
@@ -804,6 +855,30 @@ describe('Migration', () => {
     migrated.close();
   });
 
+  it('ergänzt in Schema v8 die Tabelle für den Kursverlauf, ohne Daten zu verlieren', async () => {
+    const file = join(tmp, 'v8.db');
+    const v8 = openDatabase(file);
+    const before = new DepotService(v8, { today: () => '2026-07-01', readPdf: textReader });
+    await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
+    before.storeOnlinePrice('IE00B4L5Y983', '2026-06-30', 60);
+    const overview = before.overview(2026);
+    v8.exec('DROP TABLE price_history; PRAGMA user_version = 8;');
+    v8.close();
+
+    const migrated = openDatabase(file);
+    const service = new DepotService(migrated, { today: () => '2026-07-01' });
+    expect(migrated.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+    expect(service.overview(2026)).toEqual(overview);
+    expect(service.priceHistoryRange('IE00B4L5Y983')).toBeNull();
+    service.storePriceHistory('IE00B4L5Y983', [{ date: '2026-06-29', price: 59 }]);
+    expect(service.valueHistory('year').points.at(-1)).toEqual({
+      date: '2026-07-01',
+      valueCents: 18000,
+      costCents: 17328,
+    });
+    migrated.close();
+  });
+
   it('ergänzt in Schema v6 die Einstellungen, ohne Daten zu verlieren', async () => {
     const file = join(tmp, 'v6.db');
     const v6 = openDatabase(file);
@@ -814,7 +889,8 @@ describe('Migration', () => {
     });
     await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
     v6.exec(
-      'ALTER TABLE transactions DROP COLUMN ex_date; DROP TABLE settings; PRAGMA user_version = 6;',
+      'ALTER TABLE transactions DROP COLUMN ex_date; DROP TABLE settings; DROP TABLE price_history; ' +
+        'PRAGMA user_version = 6;',
     );
     v6.close();
 
@@ -842,7 +918,9 @@ describe('Migration', () => {
     await before.importPdf(fakePdf(BUY_LINES), 'kauf.pdf');
     await before.importPdf(fakePdf(DIVIDEND_LINES), 'dividende.pdf');
     const transactions = before.listTransactions();
-    v7.exec('ALTER TABLE transactions DROP COLUMN ex_date; PRAGMA user_version = 7;');
+    v7.exec(
+      'ALTER TABLE transactions DROP COLUMN ex_date; DROP TABLE price_history; PRAGMA user_version = 7;',
+    );
     v7.close();
 
     const migrated = openDatabase(file);
