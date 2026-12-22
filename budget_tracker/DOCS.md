@@ -76,14 +76,36 @@ fälschlich erkannt, ordne sie einfach manuell einer anderen Kategorie zu – ma
 werden nie überschrieben. Die Erkennung läuft beim Import, beim Löschen von Auszügen oder Konten
 und bei **Regeln neu anwenden**.
 
+#### Sparen & Anlegen
+
+Lastschriften für Sparpläne und Überweisungen aufs Depot-Verrechnungskonto sind kein Konsum,
+sondern Vermögensaufbau. Dafür gibt es den Kategorie-Typ **Sparen** mit der Standardkategorie
+**Sparen & Anlegen**. Buchungen dieses Typs zählen nicht zu den Ausgaben, verschwinden aber auch
+nicht wie Umbuchungen aus der Auswertung: Übersicht, Verlauf und Jahr zeigen sie getrennt, dazu
+die **Sparquote** (gespart ÷ Einnahmen in Prozent).
+
+Die Standardregeln ordnen Abbuchungen mit `SPARPLAN`, `WERTPAPIER`, `VERRECHNUNGSKONTO` oder dem
+Wort `DEPOT` in Empfänger oder Verwendungszweck zu (Priorität 25, „Nur Ausgang“). Gutschriften aus
+dem Depot, z. B. Erträge oder Verkäufe, bleiben davon unberührt; soll eine Entnahme das Sparen
+mindern, lege dafür eine eigene Regel mit „Nur Eingang“ an. Weitere Sparkategorien, z. B.
+„Bausparen“, legst du unter **Einstellungen → Kategorien** mit dem Typ „Sparen“ an.
+
+Bei einem Update von einer Version vor 1.8.0 wird „Sparen & Anlegen“ samt Regeln einmalig
+ergänzt; vorhandene Kategorien und Regeln bleiben unverändert. Gibt es schon eine Kategorie mit
+diesem Namen, wird nichts angelegt. Bereits importierte Buchungen ordnet **Einstellungen → Regeln →
+Regeln neu anwenden** zu – Buchungen, die du bisher manuell z. B. „Umbuchungen“ zugeordnet hast,
+ordnest du von Hand um. Löschst du die Kategorie, bleibt sie gelöscht.
+
 ### Monatsübersicht
 
-- Die Startseite zeigt Einnahmen, Ausgaben und Saldo des gewählten Monats.
+- Die Startseite zeigt Einnahmen, Ausgaben, **Sparen** samt Sparquote und den **frei verfügbaren
+  Rest** (Einnahmen − Ausgaben − Sparen) des gewählten Monats.
 - Unter **Kontostände zum Monatsende** steht für jedes Konto der neue Saldo seines Auszugs aus
   diesem Monat, bei mehreren Konten auch die Gesamtsumme. Fehlt der Auszug eines Kontos für den
   Monat, wird der letzte frühere Saldo mit dem Hinweis „Stand <Monat>“ angezeigt. Es zählen die
   Konten der aktuellen Kontoauswahl.
-- Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie.
+- Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie; darunter stehen die Kategorien
+  vom Typ „Sparen“ mit Buchungen in diesem Monat.
 - Ein Klick auf eine Kategorie öffnet die gefilterte Transaktionsliste.
 - Mit den Pfeilen navigierst du zwischen den Monaten.
 - Beim Öffnen zeigt die Übersicht den aktuellen oder den letzten Monat – je nach
@@ -108,7 +130,9 @@ und bei **Regeln neu anwenden**.
 
 ### Verlauf
 
-- Mehrere Monate lassen sich in einem gestapelten Balkendiagramm vergleichen.
+- Mehrere Monate lassen sich in einem gestapelten Balkendiagramm vergleichen. Neben den Ausgaben
+  steht je Monat ein eigener Balken für **Sparen**; die Tabelle führt die Sparkategorien unter
+  „Sparen & Anlegen“ getrennt auf.
 - Der Zeitraum wird über die Monatsauswahl festgelegt (maximal 120 Monate).
 - Voreingestellt sind die letzten 6 Monate bis zum aktuellen bzw. – bei **Monat beim Öffnen**
   „Letzter Monat“ – bis zum letzten Monat.
@@ -119,12 +143,13 @@ Die Seite **Jahr** fasst ein Kalenderjahr zusammen, z. B. für die Jahresplanung
 Steuererklärung. Mit den Pfeilen wechselst du das Jahr; beim Öffnen ist das Jahr des Startmonats
 gewählt (**Monat beim Öffnen**).
 
-- **Einnahmen, Ausgaben und Saldo** des Jahres, jeweils mit dem Wert des Vorjahres und der
-  Veränderung.
-- **Monate**: Einnahmen, Ausgaben und Saldo je Monat als Tabelle mit Jahressumme und Vorjahr.
-- **Kategorien**: getrennt nach Einnahmen und Ausgaben je Kategorie die Jahressumme, der
-  **Monatsdurchschnitt**, die Summe im Vorjahr und die Veränderung (grün = besser für den Saldo,
-  also mehr Einnahmen oder weniger Ausgaben). Der Durchschnitt teilt durch die Zahl der Monate mit
+- **Einnahmen, Ausgaben, Sparen (mit Sparquote) und frei verfügbar** des Jahres, jeweils mit dem
+  Wert des Vorjahres und der Veränderung.
+- **Monate**: Einnahmen, Ausgaben, Sparen, frei verfügbarer Rest und Sparquote je Monat als
+  Tabelle mit Jahressumme und Vorjahr.
+- **Kategorien**: getrennt nach Einnahmen, Ausgaben und Sparen je Kategorie die Jahressumme, der
+  **Monatsdurchschnitt**, die Summe im Vorjahr und die Veränderung (grün = besser, also mehr
+  Einnahmen, weniger Ausgaben oder mehr gespart). Der Durchschnitt teilt durch die Zahl der Monate mit
   Buchungen – im laufenden Jahr oder im ersten Jahr mit Auszügen also nicht durch 12. Kategorien
   ohne Buchungen in beiden Jahren werden ausgeblendet.
 
@@ -139,7 +164,8 @@ CSV-Dateien lassen sich in Excel, LibreOffice oder Numbers öffnen und weiter au
   IBAN, Art, Empfänger, Verwendungszweck, Betrag, Kategorie und Kategorietyp. Für die
   Steuererklärung z. B. Kategorie „Versicherungen“ wählen und Monat für Monat exportieren – oder
   in der Jahresübersicht alle Buchungen des Jahres auf einmal.
-- **Jahr → Jahresübersicht als CSV**: die Monatstabelle (mit Summe, Vorjahr und Veränderung) und
+- **Jahr → Jahresübersicht als CSV**: die Monatstabelle mit Einnahmen, Ausgaben, Sparen, Saldo
+  (frei verfügbar) und Sparquote in Prozent (mit Summe, Vorjahr und Veränderung) und
   darunter je Kategorie die zwölf Monatswerte, Summe, Monatsdurchschnitt, Vorjahr und Veränderung.
 - **Jahr → Buchungen <Jahr> als CSV**: alle Buchungen des Jahres im gewählten Konto, Spalten wie
   oben.
@@ -151,7 +177,8 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
 
 ### Einstellungen
 
-- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ) oder bestehende löschen. Buchungen
+- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ: Ausgabe, Einnahme, Sparen oder
+  Umbuchung) oder bestehende löschen. Buchungen
   ohne passende Regel landen in einer der beiden Standardkategorien: Abbuchungen in „Sonstiges“,
   Gutschriften in „Sonstige Einnahmen“. Beide sind mit „Standard“ markiert und können nicht
   gelöscht werden; Buchungen einer gelöschten Kategorie fallen ebenso je nach Vorzeichen auf eine

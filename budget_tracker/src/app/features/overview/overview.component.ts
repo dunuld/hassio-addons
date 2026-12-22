@@ -2,7 +2,11 @@ import { Component, computed, signal, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AccountService } from '../../core/account.service.js';
 import { ApiService } from '../../core/api.service.js';
-import { formatEuro as fmtEuro, formatMonthYear as fmtMonthYear } from '../../core/format.js';
+import {
+  formatEuro as fmtEuro,
+  formatMonthYear as fmtMonthYear,
+  formatPercent,
+} from '../../core/format.js';
 import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
 import ChartComponent from '../../shared/chart.component.js';
@@ -49,9 +53,15 @@ import type { MonthlyReport } from '../../../../shared/api-types';
           <span class="card-label">Ausgaben</span>
           <span class="card-value">{{ formatEuro(report()!.expenseCents) }}</span>
         </div>
+        <div class="card savings">
+          <span class="card-label">Sparen</span>
+          <span class="card-value">{{ formatEuro(report()!.savingsCents) }}</span>
+          <span class="card-hint">Sparquote {{ formatPercent(report()!.savingsRate) }}</span>
+        </div>
         <div class="card balance">
-          <span class="card-label">Saldo</span>
+          <span class="card-label">Frei verfügbar</span>
           <span class="card-value">{{ formatEuro(report()!.balanceCents) }}</span>
+          <span class="card-hint">Einnahmen − Ausgaben − Sparen</span>
         </div>
       </div>
 
@@ -137,6 +147,41 @@ import type { MonthlyReport } from '../../../../shared/api-types';
       } @else {
         <p class="empty">Keine Ausgaben für diesen Monat.</p>
       }
+
+      @if (savingsCategories().length > 0) {
+        <div class="category-table savings-table bt-card table-scroll">
+          <h3>Sparen &amp; Anlegen</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Kategorie</th>
+                <th class="text-right">Betrag</th>
+                <th class="text-right">Buchungen</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (cat of savingsCategories(); track cat.categoryId) {
+                <tr
+                  class="clickable"
+                  routerLink="transactions"
+                  [queryParams]="{
+                    year: currentYear(),
+                    month: currentMonth(),
+                    categoryId: cat.categoryId,
+                  }"
+                >
+                  <td>
+                    <span class="color-dot" [style.background]="cat.color"></span>
+                    {{ cat.name }}
+                  </td>
+                  <td class="text-right">{{ formatEuro(cat.totalCents) }}</td>
+                  <td class="text-right">{{ cat.count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
     } @else {
       <p class="empty">Keine Daten verfügbar. Laden Sie einen Kontoauszug hoch.</p>
     }
@@ -208,7 +253,11 @@ import type { MonthlyReport } from '../../../../shared/api-types';
     .card.balance {
       background: var(--bt-card-balance-bg);
     }
-    .card-label {
+    .card.savings {
+      background: var(--bt-card-savings-bg);
+    }
+    .card-label,
+    .card-hint {
       font-size: 0.85rem;
       color: var(--bt-text-secondary);
     }
@@ -221,6 +270,7 @@ import type { MonthlyReport } from '../../../../shared/api-types';
     }
 
     .chart-section h3,
+    .savings-table h3,
     .balances h3 {
       margin: 0 0 1rem;
     }
@@ -321,14 +371,15 @@ import type { MonthlyReport } from '../../../../shared/api-types';
         min-width: 0;
       }
       .summary-cards {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.5rem;
       }
       .card {
         padding: 0.75rem 0.5rem;
         text-align: center;
       }
-      .card-label {
+      .card-label,
+      .card-hint {
         font-size: 0.75rem;
       }
       .card-value {
@@ -359,6 +410,15 @@ export default class OverviewComponent {
     if (!r) return [];
     return r.categories.filter((c) => c.kind === 'expense' && c.totalCents !== 0);
   });
+
+  /** Kategorien vom Typ „Sparen“ mit Buchungen im Monat */
+  readonly savingsCategories = computed(() => {
+    const r = this.report();
+    if (!r) return [];
+    return r.categories.filter((c) => c.kind === 'savings' && c.totalCents !== 0);
+  });
+
+  readonly formatPercent = formatPercent;
 
   readonly abs = Math.abs;
 

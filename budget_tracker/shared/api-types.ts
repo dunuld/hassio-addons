@@ -5,7 +5,11 @@
  * Datumswerte sind ISO-Strings `yyyy-mm-dd`, Zeitstempel ISO-8601.
  */
 
-export type CategoryKind = 'expense' | 'income' | 'transfer';
+/**
+ * `savings` = Sparen & Anlegen (Sparpläne, Überweisungen aufs Depot): kein Konsum, sondern
+ * Vermögensaufbau – zählt getrennt von den Ausgaben (seit 1.8.0).
+ */
+export type CategoryKind = 'expense' | 'income' | 'transfer' | 'savings';
 
 export interface Category {
   id: number;
@@ -333,13 +337,9 @@ export interface AccountBalance {
   asOf: string;
 }
 
-export interface MonthlyReport {
+export interface MonthlyReport extends PeriodTotals {
   year: number;
   month: number;
-  incomeCents: number;
-  /** negativ */
-  expenseCents: number;
-  balanceCents: number;
   categories: CategoryTotal[];
   /** Kontostände zum Monatsende (gleiche Kontoauswahl wie der Bericht); Konten ohne Auszug fehlen */
   accountBalances: AccountBalance[];
@@ -360,12 +360,22 @@ export interface TrendReport {
   months: TrendMonth[];
 }
 
-/** Einnahmen, Ausgaben und Saldo eines Monats bzw. Jahres (wie in {@link MonthlyReport}) */
+/**
+ * Einnahmen, Ausgaben, Sparen und Saldo eines Monats bzw. Jahres. Umbuchungen zählen nicht.
+ * Saldo = Einnahmen − Ausgaben − Sparen = frei verfügbarer Rest.
+ */
 export interface PeriodTotals {
   incomeCents: number;
   /** negativ */
   expenseCents: number;
+  /** Summe der Kategorien vom Typ `savings`; negativ = gespart (Entnahmen mindern sie) */
+  savingsCents: number;
   balanceCents: number;
+  /**
+   * Sparquote in Prozent der Einnahmen (gespart ÷ Einnahmen × 100, auf eine Nachkommastelle
+   * gerundet); `null` ohne Einnahmen
+   */
+  savingsRate: number | null;
 }
 
 export interface YearlyMonth extends PeriodTotals {

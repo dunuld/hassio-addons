@@ -74,6 +74,8 @@ export default class ChartComponent implements OnDestroy {
       backgroundColor: d.backgroundColor,
       borderColor: d.borderColor,
       borderWidth: d.borderWidth ?? 1,
+      // Gestapelte Balken: Datensätze mit gleichem `stack` bilden einen Balken je Label
+      ...(d.stack !== undefined && { stack: d.stack }),
     }));
 
     const theme = getThemeColors();
@@ -121,4 +123,6 @@ interface ChartDataset {
   backgroundColor: string | string[];
   borderColor?: string | string[];
   borderWidth?: number;
+  /** Gruppe bei gestapelten Balken (z. B. Ausgaben und Sparen nebeneinander) */
+  stack?: string;
 }

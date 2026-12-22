@@ -12,7 +12,11 @@ import type {
 } from '../../shared/api-types.js';
 import { createApp } from '../src/app.js';
 import { openDatabase, type Database } from '../src/db/database.js';
-import { DEFAULT_CATEGORY_NAME, DEFAULT_INCOME_CATEGORY_NAME } from '../src/db/seed.js';
+import {
+  DEFAULT_CATEGORY_NAME,
+  DEFAULT_INCOME_CATEGORY_NAME,
+  SAVINGS_CATEGORY_NAME,
+} from '../src/db/seed.js';
 import { MAX_TREND_MONTHS } from '../src/routes/reports.js';
 import { accountId, categoryId, insertTransactions } from './helpers.js';
 
@@ -457,13 +461,17 @@ describe('api/reports/yearly', () => {
       month: 1,
       incomeCents: 300000,
       expenseCents: -2000,
+      savingsCents: 0,
       balanceCents: 298000,
+      savingsRate: 0,
     });
     expect(report.months[1]).toEqual({
       month: 2,
       incomeCents: 0,
       expenseCents: 0,
+      savingsCents: 0,
       balanceCents: 0,
+      savingsRate: null,
     });
     expect(report.months[2]).toMatchObject({ expenseCents: -500, balanceCents: -500 });
     expect(report.categories.some((c) => (c.kind as string) === 'transfer')).toBe(false);
@@ -486,7 +494,9 @@ describe('api/reports/yearly', () => {
         month,
         incomeCents: monthly.incomeCents,
         expenseCents: monthly.expenseCents,
+        savingsCents: monthly.savingsCents,
         balanceCents: monthly.balanceCents,
+        savingsRate: monthly.savingsRate,
       });
     }
   });
@@ -521,12 +531,13 @@ describe('api/reports/yearly', () => {
     const body = res.body as Buffer;
     expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = body.toString('utf8').slice(1).split('\r\n');
-    expect(lines[0]).toBe('Monat;Einnahmen;Ausgaben;Saldo');
-    expect(lines[1]).toBe('Januar 2026;3000,00;-20,00;2980,00');
-    expect(lines[2]).toBe('Februar 2026;0,00;0,00;0,00');
-    expect(lines[13]).toBe('Summe;3000,00;-25,00;2975,00');
-    expect(lines[14]).toBe('Vorjahr 2025;2000,00;-60,00;1940,00');
-    expect(lines[15]).toBe('Veränderung zum Vorjahr;1000,00;35,00;1035,00');
+    expect(lines[0]).toBe('Monat;Einnahmen;Ausgaben;Sparen;Saldo;Sparquote (%)');
+    expect(lines[1]).toBe('Januar 2026;3000,00;-20,00;0,00;2980,00;0,00');
+    // Ohne Einnahmen keine Sparquote
+    expect(lines[2]).toBe('Februar 2026;0,00;0,00;0,00;0,00;');
+    expect(lines[13]).toBe('Summe;3000,00;-25,00;0,00;2975,00;0,00');
+    expect(lines[14]).toBe('Vorjahr 2025;2000,00;-60,00;0,00;1940,00;0,00');
+    expect(lines[15]).toBe('Veränderung zum Vorjahr;1000,00;35,00;0,00;1035,00');
     expect(lines[16]).toBe('');
     expect(lines[17]).toBe(
       'Kategorie;Typ;Januar;Februar;März;April;Mai;Juni;Juli;August;September;Oktober;November;' +
@@ -553,6 +564,161 @@ describe('api/reports/yearly', () => {
     ['/api/reports/yearly', { year: 2026, accountId: 0 }],
   ])('validiert %s %o', async (url, query) => {
     await api().get(url).query(query).expect(400);
+  });
+});
+
+describe('Sparen & Anlegen (#65)', () => {
+  let food: number;
+  let income: number;
+  let savings: number;
+
+  beforeEach(() => {
+    food = categoryId(db, 'Lebensmittel & Einkäufe');
+    income = categoryId(db, 'Einnahmen');
+    savings = categoryId(db, SAVINGS_CATEGORY_NAME);
+    insertTransactions(db, [
+      { date: '2026-11-01', counterparty: 'Arbeitgeber', amountCents: 300000, categoryId: income },
+      { date: '2026-11-03', counterparty: 'REWE', amountCents: -4000, categoryId: food },
+      {
+        date: '2026-11-02',
+        counterparty: 'ING',
+        purpose: 'Wertpapier-Sparplan',
+        amountCents: -30000,
+        categoryId: savings,
+      },
+      {
+        date: '2026-11-15',
+        counterparty: 'Max Mustermann',
+        purpose: 'Depot-Verrechnungskonto',
+        amountCents: -7345,
+        categoryId: savings,
+      },
+    ]);
+    insertTransactions(
+      db,
+      [
+        {
+          date: '2025-11-01',
+          counterparty: 'Arbeitgeber',
+          amountCents: 200000,
+          categoryId: income,
+        },
+        { date: '2025-11-02', counterparty: 'ING', amountCents: -10000, categoryId: savings },
+      ],
+      'DE00PREV',
+    );
+  });
+
+  it('zählt Sparen getrennt von den Ausgaben und berechnet die Sparquote', async () => {
+    const report = (
+      await api().get('/api/reports/monthly').query({ year: 2026, month: 11 }).expect(200)
+    ).body as MonthlyReport;
+    expect(report).toMatchObject({
+      incomeCents: 300000,
+      expenseCents: -4000,
+      savingsCents: -37345,
+      // Einnahmen − Ausgaben − Sparen
+      balanceCents: 258655,
+      // 373,45 € von 3.000 € = 12,448 % → eine Nachkommastelle
+      savingsRate: 12.4,
+    });
+    expect(report.categories.find((c) => c.categoryId === savings)).toMatchObject({
+      name: SAVINGS_CATEGORY_NAME,
+      kind: 'savings',
+      totalCents: -37345,
+      count: 2,
+    });
+
+    // Ohne Einnahmen keine Sparquote
+    const empty = (
+      await api().get('/api/reports/monthly').query({ year: 2026, month: 10 }).expect(200)
+    ).body as MonthlyReport;
+    expect(empty).toMatchObject({ savingsCents: 0, balanceCents: 0, savingsRate: null });
+  });
+
+  it('liefert Sparen im Verlauf als eigene Kategorie', async () => {
+    const report = (
+      await api().get('/api/reports/trend').query({ from: '2026-10', to: '2026-11' }).expect(200)
+    ).body as TrendReport;
+    expect(report.categories.find((c) => c.id === savings)?.kind).toBe('savings');
+    expect(report.months[1]!.totals).toContainEqual({ categoryId: savings, totalCents: -37345 });
+  });
+
+  it('zeigt Sparen in Jahresübersicht und CSV-Export', async () => {
+    const report = (await api().get('/api/reports/yearly').query({ year: 2026 }).expect(200))
+      .body as YearlyReport;
+    expect(report).toMatchObject({
+      savingsCents: -37345,
+      balanceCents: 258655,
+      savingsRate: 12.4,
+      previous: { savingsCents: -10000, balanceCents: 190000, savingsRate: 5 },
+    });
+    expect(report.months[10]).toMatchObject({ savingsCents: -37345, savingsRate: 12.4 });
+    expect(report.categories.find((c) => c.categoryId === savings)).toMatchObject({
+      kind: 'savings',
+      totalCents: -37345,
+      previousTotalCents: -10000,
+    });
+
+    const lines = (
+      await api().get('/api/reports/yearly/csv').query({ year: 2026 }).expect(200)
+    ).text.split('\r\n');
+    expect(lines[11]).toBe('November 2026;3000,00;-40,00;-373,45;2586,55;12,40');
+    expect(lines[15]).toBe('Veränderung zum Vorjahr;1000,00;-40,00;-273,45;686,55');
+    expect(lines.find((l) => l.startsWith(`${SAVINGS_CATEGORY_NAME};`))).toMatch(
+      /^Sparen & Anlegen;Sparen;0,00;.*;-373,45;0,00;-373,45;-373,45;-100,00;-273,45$/,
+    );
+
+    const tx = (
+      await api().get('/api/transactions/csv').query({ year: 2026, month: 11 }).expect(200)
+    ).text.split('\r\n');
+    expect(tx.find((l) => l.includes('Wertpapier-Sparplan'))).toMatch(
+      /;-300,00;Sparen & Anlegen;Sparen$/,
+    );
+  });
+
+  it('legt Kategorien vom Typ Sparen an und lehnt unbekannte Typen ab', async () => {
+    const created = (
+      await api()
+        .post('/api/categories')
+        .send({ name: 'Bausparvertrag', color: '#00796b', kind: 'savings' })
+        .expect(201)
+    ).body as Category;
+    expect(created).toMatchObject({ kind: 'savings', isDefault: false });
+    await api()
+      .patch(`/api/categories/${food}`)
+      .send({ kind: 'savings' })
+      .expect(200)
+      .expect((res) => expect((res.body as Category).kind).toBe('savings'));
+    await api()
+      .post('/api/categories')
+      .send({ name: 'X', color: '#000000', kind: 'invest' })
+      .expect(400);
+  });
+
+  it('ordnet Sparpläne und Depot-Überweisungen per Standardregel zu, Gutschriften nicht', async () => {
+    const ids = insertTransactions(
+      db,
+      [
+        { date: '2026-12-01', counterparty: 'ING', purpose: 'Sparplan ETF', amountCents: -5000 },
+        {
+          date: '2026-12-02',
+          counterparty: 'Max Mustermann',
+          purpose: 'Überweisung Depot',
+          amountCents: -20000,
+        },
+        { date: '2026-12-03', counterparty: 'ING', purpose: 'Wertpapierertrag', amountCents: 1234 },
+      ],
+      'DE00DEC',
+    );
+    await api().post('/api/rules/reapply').expect(200);
+    const kindOf = (id: number) =>
+      db
+        .prepare(
+          'SELECT c.kind FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.id = ?',
+        )
+        .get(id)?.['kind'];
+    expect(ids.map(kindOf)).toEqual(['savings', 'savings', 'income']);
   });
 });
 

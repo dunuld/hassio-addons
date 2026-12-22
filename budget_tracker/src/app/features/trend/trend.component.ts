@@ -64,6 +64,22 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
                 }
               </tr>
             }
+            @if (savingsCategories().length > 0) {
+              <tr class="group">
+                <th [attr.colspan]="report()!.months.length + 1">Sparen &amp; Anlegen</th>
+              </tr>
+              @for (cat of savingsCategories(); track cat.id) {
+                <tr class="savings">
+                  <td>
+                    <span class="color-dot" [style.background]="cat.color"></span>
+                    {{ cat.name }}
+                  </td>
+                  @for (month of report()!.months; track month.month) {
+                    <td class="text-right">{{ formatMonthCategoryTotal(month, cat.id) }}</td>
+                  }
+                </tr>
+              }
+            }
           </tbody>
         </table>
       </div>
@@ -132,6 +148,10 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
+    tr.group th {
+      padding-top: 1rem;
+      color: var(--bt-text);
+    }
     td:first-child,
     th:first-child {
       position: sticky;
@@ -192,19 +212,33 @@ export default class TrendComponent {
     return r.categories.filter((c) => c.kind === 'expense');
   });
 
+  /** Kategorien vom Typ „Sparen“: eigene Reihe neben den Ausgaben */
+  readonly savingsCategories = computed(() => {
+    const r = this.report();
+    if (!r) return [];
+    return r.categories.filter((c) => c.kind === 'savings');
+  });
+
+  /** Je Monat ein Balken für die Ausgaben und – falls vorhanden – einer für das Sparen. */
   readonly chartDatasets = computed(() => {
-    const cats = this.expenseCategories();
     const months = this.report()?.months ?? [];
     if (months.length === 0) return [];
 
-    return cats.map((cat) => ({
-      label: cat.name,
-      data: months.map((m) => {
-        const total = m.totals.find((t) => t.categoryId === cat.id);
-        return total ? Math.abs(total.totalCents) : 0;
-      }),
-      backgroundColor: cat.color,
-    }));
+    const series = (cats: TrendReport['categories'], stack: string) =>
+      cats.map((cat) => ({
+        label: cat.name,
+        data: months.map((m) => {
+          const total = m.totals.find((t) => t.categoryId === cat.id);
+          return total ? Math.abs(total.totalCents) : 0;
+        }),
+        backgroundColor: cat.color,
+        stack,
+      }));
+    return [
+      ...series(this.expenseCategories(), 'Ausgaben'),
+      // Sparkategorien ohne Buchungen im Zeitraum würden nur einen leeren Balken belegen
+      ...series(this.savingsCategories(), 'Sparen').filter((d) => d.data.some((v) => v !== 0)),
+    ];
   });
 
   readonly chartOptions = computed(() => ({

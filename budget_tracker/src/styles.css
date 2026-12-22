@@ -30,6 +30,7 @@
   --bt-card-income-bg: #e8f5e9;
   --bt-card-expense-bg: #ffebee;
   --bt-card-balance-bg: #e3f2fd;
+  --bt-card-savings-bg: #e0f2f1;
 
   /* Alerts */
   --bt-error-bg: #ffebee;
@@ -68,6 +69,7 @@
   --bt-card-income-bg: #1b3a1b;
   --bt-card-expense-bg: #3a1b1b;
   --bt-card-balance-bg: #1b2a3a;
+  --bt-card-savings-bg: #1b3a36;
 
   /* Alerts */
   --bt-error-bg: #3a1b1b;
@@ -105,6 +107,7 @@
     --bt-card-income-bg: #1b3a1b;
     --bt-card-expense-bg: #3a1b1b;
     --bt-card-balance-bg: #1b2a3a;
+    --bt-card-savings-bg: #1b3a36;
     --bt-error-bg: #3a1b1b;
     --bt-error-text: #ef9a9a;
     --bt-success-bg: #1b3a1b;

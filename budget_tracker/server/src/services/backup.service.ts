@@ -26,7 +26,7 @@ import { badRequest } from '../http-error.js';
 export const BACKUP_FORMAT = 'haushaltsbuch-datensicherung';
 export const BACKUP_VERSION = 1;
 
-const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer'];
+const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer', 'savings'];
 const DEFAULT_KINDS: readonly DefaultCategoryKind[] = ['expense', 'income'];
 const FIELDS: readonly RuleField[] = ['counterparty', 'purpose', 'any'];
 const MATCH_TYPES: readonly RuleMatchType[] = ['contains', 'regex'];
@@ -115,9 +115,11 @@ export function parseBackup(input: unknown): Backup {
       isDefault: field(c, 'isDefault', where, bool),
     };
   });
-  // Umbuchungen haben keine Fallback-Kategorie (siehe ensureDefaultCategories) → normal importieren.
+  // Umbuchungen und Sparen haben keine Fallback-Kategorie (siehe ensureDefaultCategories) →
+  // normal importieren.
   for (const category of categories) {
-    if (category.isDefault && category.kind === 'transfer') category.isDefault = false;
+    if (category.isDefault && !DEFAULT_KINDS.includes(category.kind as DefaultCategoryKind))
+      category.isDefault = false;
   }
   const names = new Set<string>();
   for (const category of categories) {
