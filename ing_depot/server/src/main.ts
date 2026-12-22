@@ -64,6 +64,7 @@ if (config.inboxDir) {
 if (config.supervisorToken) {
   const sync = new HomeAssistantSync(depot, new HomeAssistantClient(config.supervisorToken), {
     publishSensors: config.publishSensors,
+    publishPositionSensors: config.publishPositionSensors,
   });
   let pending: NodeJS.Timeout | null = null;
   depot.onChange(() => {
@@ -101,6 +102,7 @@ const server = app.listen(config.port, config.host, () => {
       `IP-Filter: ${config.allowedIps?.join(', ') ?? 'aus'}, ` +
       `Eingangsordner: ${config.inboxDir ?? 'aus'}, ` +
       `HA-Sensoren: ${config.publishSensors ? 'an' : 'aus'}, ` +
+      `Positions-Sensoren: ${config.publishPositionSensors ? 'an' : 'aus'}, ` +
       `Online-Kurse: ${config.priceUpdate})`,
   );
 });
