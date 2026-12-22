@@ -8,12 +8,15 @@ import type {
   Position,
   PriceUpdateStatus,
   SecurityUpdate,
+  ValueHistory,
+  ValueHistoryRange,
 } from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { DepotSelectionService } from '../../core/depot-selection.service';
 import { SettingsService, yearOptions } from '../../core/settings.service';
 import { DepotSelectComponent } from '../../shared/depot-select.component';
+import { ValueChartComponent } from './value-chart.component';
 import {
   MONTHS,
   formatDate,
@@ -58,7 +61,7 @@ const TIME = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 
 /** Jahresübersicht: Kennzahlen, Monatsverlauf und Positionen. */
 @Component({
   selector: 'app-overview',
-  imports: [FormsModule, RouterLink, DepotSelectComponent],
+  imports: [FormsModule, RouterLink, DepotSelectComponent, ValueChartComponent],
   templateUrl: './overview.component.html',
   styleUrl: './overview.component.css',
 })
@@ -74,6 +77,12 @@ export default class OverviewComponent {
   readonly editError = signal<string | null>(null);
   readonly priceStatus = signal<PriceUpdateStatus | null>(null);
   readonly refreshing = signal(false);
+  /** Verlauf des Depotwerts (Chart unter dem Monatsverlauf) */
+  readonly history = signal<ValueHistory | null>(null);
+  readonly historyRange = signal<ValueHistoryRange>('year');
+  readonly historyError = signal<string | null>(null);
+  /** Investiertes Kapital als zweite Linie im Verlauf */
+  readonly showCost = signal(true);
   priceInput = '';
   entityInput = '';
   symbolInput = '';
@@ -186,10 +195,31 @@ export default class OverviewComponent {
       next: (overview) => {
         this.overview.set(overview);
         this.error.set(null);
+        this.loadHistory();
       },
       error: (err: unknown) =>
         this.error.set(apiErrorMessage(err, 'Die Übersicht konnte nicht geladen werden')),
     });
+  }
+
+  /** Lädt den Verlauf für das angezeigte Jahr bzw. die gesamte Historie. */
+  loadHistory(): void {
+    const range = this.historyRange();
+    this.api.valueHistory(range, this.overview()?.year, this.selection.selected()).subscribe({
+      next: (history) => {
+        this.history.set(history);
+        this.historyError.set(null);
+      },
+      error: (err: unknown) => {
+        this.history.set(null);
+        this.historyError.set(apiErrorMessage(err, 'Der Verlauf konnte nicht geladen werden'));
+      },
+    });
+  }
+
+  selectHistoryRange(value: string): void {
+    this.historyRange.set(value === 'all' ? 'all' : 'year');
+    this.loadHistory();
   }
 
   selectYear(value: string): void {

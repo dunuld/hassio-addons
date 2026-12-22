@@ -151,6 +151,49 @@
       </section>
     }
 
+    <section class="app-card history">
+      <div class="history-head">
+        <h3>
+          Depotwert
+          {{ historyRange() === 'all' ? 'gesamte Historie' : o.year }}
+        </h3>
+        <div class="filters">
+          <label class="year-select">
+            Zeitraum
+            <select #range (change)="selectHistoryRange(range.value)">
+              <option value="year" [selected]="historyRange() === 'year'">Jahr {{ o.year }}</option>
+              <option value="all" [selected]="historyRange() === 'all'">Gesamte Historie</option>
+            </select>
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              [checked]="showCost()"
+              (change)="showCost.set(costToggle.checked)"
+              #costToggle
+            />
+            Investiertes Kapital
+          </label>
+        </div>
+      </div>
+      @if (historyError()) {
+        <p class="muted">{{ historyError() }}</p>
+      } @else if (history(); as h) {
+        @if (h.points.length > 1) {
+          <app-value-chart [points]="h.points" [showCost]="showCost()" />
+          <p class="legend">
+            Depotwert: Bestand × Schlusskurs des Tages
+            @if (showCost()) {
+              · Investiert: Einstandswert des Bestands
+            }
+            · {{ h.interval === 'week' ? 'wöchentliche Werte' : 'Werte je Börsentag' }}
+          </p>
+        } @else {
+          <p class="muted">Für diesen Zeitraum liegt noch kein Verlauf vor.</p>
+        }
+      }
+    </section>
+
     <h3>Positionen</h3>
     <div class="app-card table-scroll">
       <table class="data-table">

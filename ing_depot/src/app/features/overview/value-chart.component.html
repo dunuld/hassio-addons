@@ -1,0 +1,54 @@
+@if (current(); as c) {
+  <p class="readout" aria-live="polite">
+    <span class="readout-date">{{ date(c.date) }}</span>
+    <span><span class="swatch value"></span> Depotwert {{ euro(c.valueCents) }}</span>
+    @if (showCost()) {
+      <span><span class="swatch cost"></span> Investiert {{ euro(c.costCents) }}</span>
+    }
+  </p>
+}
+<div class="chart">
+  <div class="y-axis" aria-hidden="true">
+    @for (tick of ticks(); track $index) {
+      <span>{{ tick }}</span>
+    }
+  </div>
+  <div class="plot">
+    <svg
+      [attr.viewBox]="'0 0 ' + width + ' ' + height"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Verlauf des Depotwerts"
+      (mousemove)="onMove($event)"
+      (mouseleave)="leave()"
+    >
+      <line class="grid" x1="0" [attr.x2]="width" y1="0.5" y2="0.5" />
+      <line class="grid" x1="0" [attr.x2]="width" [attr.y1]="height / 2" [attr.y2]="height / 2" />
+      <line
+        class="grid"
+        x1="0"
+        [attr.x2]="width"
+        [attr.y1]="height - 0.5"
+        [attr.y2]="height - 0.5"
+      />
+      @if (showCost()) {
+        <path class="line cost" [attr.d]="costPath()" />
+      }
+      <path class="line value" [attr.d]="valuePath()" />
+      @if (markerX() !== null) {
+        <line
+          class="marker"
+          [attr.x1]="markerX()"
+          [attr.x2]="markerX()"
+          y1="0"
+          [attr.y2]="height"
+        />
+      }
+    </svg>
+    <div class="x-axis" aria-hidden="true">
+      @for (label of xLabels(); track $index) {
+        <span>{{ label }}</span>
+      }
+    </div>
+  </div>
+</div>

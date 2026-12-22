@@ -290,6 +290,35 @@ export interface Overview {
   warnings: string[];
 }
 
+/** Depotwert an einem Tag (Verlaufs-Chart der Übersicht). */
+export interface ValuePoint {
+  /** ISO-Datum */
+  date: string;
+  /** Bestand des Tages × letzter bekannter Schlusskurs (ohne Kurs: Einstandswert) */
+  valueCents: number;
+  /** Investiertes Kapital: Einstandswert des Bestands an diesem Tag (FIFO) */
+  costCents: number;
+}
+
+/** Zeitraum des Verlaufs: ein Jahr oder die gesamte Historie */
+export type ValueHistoryRange = 'year' | 'all';
+
+/** Verlauf des Depotwerts – je Depot bzw. für alle Depots zusammen. */
+export interface ValueHistory {
+  /** Gewähltes Depot; `null` = alle Depots zusammen */
+  depotId: number | null;
+  range: ValueHistoryRange;
+  /** Jahr bei `range = year`, sonst `null` */
+  year: number | null;
+  /**
+   * Abstand der Punkte: Börsentage (Montag–Freitag) bzw. bei mehr als 400 Tagen wöchentlich.
+   * Der letzte Punkt ist immer der Stichtag (heute bzw. 31.12.).
+   */
+  interval: 'day' | 'week';
+  /** Leer, solange im Zeitraum nichts im Bestand war */
+  points: ValuePoint[];
+}
+
 export interface SecurityUpdate {
   /** HA-Entität mit dem aktuellen Kurs in EUR; leer/`null` = keine */
   priceEntity?: string | null;
