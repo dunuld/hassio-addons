@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.0 (2026-12-15)
+## 1.7.0 (2026-12-22)
 
 ### Hinzugefügt
 
@@ -10,6 +10,23 @@
   Attributen – z. B. für Kurs-Alarme in Automationen. Dieselbe ISIN in mehreren Depots ergibt
   einen gemeinsamen Sensor. Sensoren nicht mehr gehaltener Positionen werden auf `unavailable`
   gesetzt, auch nach einem Neustart des Add-ons
+- Verlauf des Depotwerts (#53): Die Übersicht zeigt unter dem Monatsverlauf ein Linien-Chart des
+  Depotwerts – für das gewählte Jahr oder die gesamte Historie, je Depot oder für alle Depots
+  zusammen. Als zweite Linie lässt sich das investierte Kapital (Einstandswert des Bestands)
+  einblenden. Beim Überfahren nennt das Chart Datum, Depotwert und investiertes Kapital des Tages.
+- Historische Schlusskurse (#53): Der Online-Kursabruf lädt für alle gehaltenen und früher
+  gehaltenen Wertpapiere die Tagesschlusskurse bei Yahoo Finance nach – einmal für den gesamten
+  Zeitraum im Bestand, danach nur noch fehlende Tage (höchstens einmal täglich je Wertpapier).
+  Fremdwährungen werden mit dem Devisenkurs des jeweiligen Tages umgerechnet.
+
+### Technik
+
+- `GET /api/value-history?year=…&depot=…` bzw. `?range=all`: Depotwert und investiertes Kapital je
+  Börsentag, bei mehr als 400 Tagen wöchentlich. Der Verlauf wird aus Buchungen, Startpunkten und
+  gespeicherten Kursen berechnet, nachträglich importierte Abrechnungen sind so sofort enthalten
+- Datenbank-Schema v9: neue Tabelle `price_history` für die nachgeladenen Schlusskurse – getrennt
+  von den übrigen Kursen, Bewertung und Kürzelprüfung der Übersicht bleiben unverändert. Ein neues
+  Yahoo-Kürzel verwirft auch diesen Verlauf
 
 ## 1.6.0 (2026-12-12)
 

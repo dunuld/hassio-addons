@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction, TransactionType } from '../../shared/api-types.js';
-import { computeOverview, mergeOverviews, type PortfolioInput } from '../src/portfolio.js';
+import {
+  computeOverview,
+  computeValueHistory,
+  holdingPeriods,
+  mergeOverviews,
+  samplePoints,
+  type HistoryInput,
+  type PortfolioInput,
+} from '../src/portfolio.js';
 
 const WORLD = 'IE00B4L5Y983';
 const MSFT = 'US5949181045';
@@ -821,5 +829,116 @@ describe('Kursalter und Kürzelprüfung', () => {
       priceStale: false,
       priceCheck: { date: '2026-06-30', deviationPct: 23.8 },
     });
+  });
+});
+
+describe('Verlauf des Depotwerts', () => {
+  const history = (overrides: Partial<HistoryInput>) =>
+    computeValueHistory({
+      from: '2026-03-02',
+      to: '2026-03-06',
+      transactions: [],
+      prices: [],
+      closes: [],
+      ...overrides,
+    });
+
+  it('bewertet den Bestand je Tag mit dem letzten bekannten Kurs', () => {
+    const points = history({
+      transactions: [
+        tx('buy', '2026-03-03', WORLD, 10, { grossCents: 100000, feeCents: 500 }),
+        tx('sell', '2026-03-05', WORLD, 4, { grossCents: 44000 }),
+      ],
+      closes: [
+        { isin: WORLD, date: '2026-03-03', price: 101 },
+        { isin: WORLD, date: '2026-03-04', price: 95 },
+        // Gleicher Tag: der Online-Kurs hat Vorrang vor dem nachgeladenen Schlusskurs
+        { isin: WORLD, date: '2026-03-06', price: 1 },
+      ],
+      prices: [{ isin: WORLD, date: '2026-03-06', price: 110, source: 'yahoo' }],
+    });
+    expect(points).toEqual([
+      { date: '2026-03-02', valueCents: 0, costCents: 0 },
+      { date: '2026-03-03', valueCents: 101000, costCents: 100500 },
+      { date: '2026-03-04', valueCents: 95000, costCents: 100500 },
+      // Verkauf von 4 Stück: FIFO-Einstand 40 200 €
+      { date: '2026-03-05', valueCents: 57000, costCents: 60300 },
+      { date: '2026-03-06', valueCents: 66000, costCents: 60300 },
+    ]);
+  });
+
+  it('bewertet ohne Kurs zum Einstandswert und beginnt mit dem Startpunkt', () => {
+    const points = history({
+      start: {
+        date: '2026-03-04',
+        positions: [
+          { isin: WORLD, quantity: 5, costCents: 50000, costPrice: 80 },
+          { isin: MSFT, quantity: 0, costCents: 0 },
+        ],
+      },
+      transactions: [
+        // Vor bzw. am Stichtag: steckt im Bestand des Startpunkts
+        tx('buy', '2026-03-03', WORLD, 5, { grossCents: 50000 }),
+        tx('buy', '2026-03-05', MSFT, 2, { grossCents: 60000 }),
+        tx('dividend', '2026-03-05', WORLD, 5, { grossCents: 100 }),
+      ],
+      prices: [{ isin: WORLD, date: '2026-03-01', price: 100, source: 'document' }],
+    });
+    expect(points.map((p) => [p.valueCents, p.costCents])).toEqual([
+      [0, 0],
+      [0, 0],
+      // Eingetragener Einstandskurs 80 € statt Kurswert des Auszugs
+      [50000, 40000],
+      [110000, 100000],
+      [110000, 100000],
+    ]);
+  });
+
+  it('dünnt lange Zeiträume aus und lässt Wochenenden und Tage ohne Bestand weg', () => {
+    const point = (date: string, valueCents = 100) => ({ date, valueCents, costCents: 0 });
+    expect(samplePoints([point('2026-03-02', 0)])).toEqual({ interval: 'day', points: [] });
+    // 06.03. Freitag, 07./08.03. Wochenende – der Stichtag bleibt immer erhalten
+    expect(
+      samplePoints([
+        point('2026-03-05', 0),
+        point('2026-03-06'),
+        point('2026-03-07'),
+        point('2026-03-08'),
+      ]),
+    ).toEqual({ interval: 'day', points: [point('2026-03-06'), point('2026-03-08')] });
+
+    const long = computeValueHistory({
+      from: '2024-01-01',
+      to: '2026-03-06',
+      transactions: [tx('buy', '2024-01-01', WORLD, 1, { grossCents: 100 })],
+      prices: [],
+      closes: [],
+    });
+    const sampled = samplePoints(long);
+    expect(sampled.interval).toBe('week');
+    expect(sampled.points.at(-1)?.date).toBe('2026-03-06');
+    expect(sampled.points.at(-2)?.date).toBe('2026-02-27');
+    expect(sampled.points.length).toBeLessThan(120);
+  });
+
+  it('ermittelt die Zeiträume im Bestand je Wertpapier', () => {
+    const periods = holdingPeriods(
+      [
+        tx('buy', '2025-02-01', MSFT, 2),
+        tx('sell', '2025-06-01', MSFT, 2),
+        tx('buy', '2025-08-01', MSFT, 1),
+        tx('sell', '2025-09-01', MSFT, 1),
+        tx('buy', '2025-12-01', WORLD, 3),
+        tx('dividend', '2026-01-10', WORLD, 3),
+        // Vor dem Startpunkt – zählt nicht
+        tx('buy', '2024-01-01', WORLD, 1),
+      ],
+      { date: '2024-06-30', positions: [{ isin: WORLD, quantity: 1, costCents: 100 }] },
+    );
+    expect(Object.fromEntries(periods)).toEqual({
+      [WORLD]: { from: '2024-06-30', to: null },
+      [MSFT]: { from: '2025-02-01', to: '2025-09-01' },
+    });
+    expect(holdingPeriods([tx('sell', '2025-01-01', MSFT, 1)]).size).toBe(0);
   });
 });

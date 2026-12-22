@@ -8,6 +8,7 @@ import type {
   PriceInput,
   SecurityUpdate,
   SettingsUpdate,
+  ValueHistoryRange,
 } from '../../shared/api-types.js';
 import type { DepotService } from './depot.service.js';
 import { HttpError, badRequest, notFound, parseId } from './http-error.js';
@@ -50,6 +51,12 @@ function parseDepot(value: unknown): number | undefined {
   return parseId(value, 'Depot-ID');
 }
 
+function parseRange(value: unknown): ValueHistoryRange {
+  if (value === undefined || value === '' || value === 'year') return 'year';
+  if (value === 'all') return 'all';
+  throw badRequest('Ungültiger Zeitraum (erwartet year oder all).', 'INVALID_RANGE');
+}
+
 const body = <T>(value: unknown): Partial<T> =>
   value && typeof value === 'object' ? (value as Partial<T>) : {};
 
@@ -77,6 +84,17 @@ export function depotRouter(
 
   router.get('/overview', (req, res) => {
     res.json(depot.overview(parseYear(req.query['year']), parseDepot(req.query['depot'])));
+  });
+
+  // Verlauf des Depotwerts: `range=all` = gesamte Historie, sonst das Jahr `year`
+  router.get('/value-history', (req, res) => {
+    res.json(
+      depot.valueHistory(
+        parseRange(req.query['range']),
+        parseYear(req.query['year']),
+        parseDepot(req.query['depot']),
+      ),
+    );
   });
 
   // ---- Dokumente ----
