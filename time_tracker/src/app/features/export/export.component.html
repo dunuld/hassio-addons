@@ -1,0 +1,156 @@
+<h2 class="no-print">Export</h2>
+
+<div class="period-header no-print">
+  <button class="btn icon" type="button" (click)="shiftMonth(-1)" aria-label="Vorheriger Monat">
+    ◀
+  </button>
+  <h3 class="period-title">{{ monthTitle() }}</h3>
+  <button class="btn icon" type="button" (click)="shiftMonth(1)" aria-label="Nächster Monat">
+    ▶
+  </button>
+  <div class="actions">
+    <button class="btn primary" type="button" (click)="print()" [disabled]="!report()">
+      Drucken / PDF
+    </button>
+    <button class="btn" type="button" (click)="downloadDays()" [disabled]="!report()">
+      Tage als CSV
+    </button>
+    <button class="btn" type="button" (click)="downloadBookings()" [disabled]="!report()">
+      Buchungen als CSV
+    </button>
+  </div>
+</div>
+
+@if (error()) {
+  <p class="alert error no-print" role="alert">{{ error() }}</p>
+}
+
+@if (report(); as r) {
+  <section class="app-card table-scroll month-report">
+    <div class="print-only print-title">
+      <h2>Monatsbericht {{ monthTitle() }}</h2>
+      <p>{{ r.displayName }} · Stand {{ fmtDate(r.asOf) }}</p>
+    </div>
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Tagesart</th>
+          <th>Ort</th>
+          <th class="num">Kommen</th>
+          <th class="num">Gehen</th>
+          <th class="num">Pause</th>
+          <th class="num">Netto</th>
+          <th class="num">Soll</th>
+          <th class="num">Differenz</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (d of r.days; track d.date) {
+          <tr [class.quiet]="isQuiet(d)">
+            <td class="num">{{ weekdays[d.weekday] }} {{ fmtDate(d.date) }}</td>
+            @if (d.untracked) {
+              <td colspan="8" class="muted">nicht erfasst</td>
+            } @else {
+              <td>
+                {{ dayTypes[d.dayType] }}
+                @if (d.holidayName) {
+                  <span class="muted">({{ d.holidayName }})</span>
+                }
+              </td>
+              <td>{{ location(d) }}</td>
+              <td class="num">{{ d.firstStart ?? '' }}</td>
+              <td class="num">
+                @if (d.lastEnd) {
+                  {{ fmtStampEnd(d.lastEnd) }}
+                } @else if (d.running) {
+                  <span class="muted">läuft</span>
+                }
+              </td>
+              <td class="num">{{ d.breakMinutes ? fmtDuration(d.breakMinutes) : '' }}</td>
+              <td class="num">{{ d.calc.netMinutes ? fmtDuration(d.calc.netMinutes) : '' }}</td>
+              <td class="num">{{ d.targetMinutes ? fmtDuration(d.targetMinutes) : '' }}</td>
+              <td
+                class="num"
+                [class.positive]="d.diffMinutes > 0"
+                [class.negative]="d.diffMinutes < 0"
+              >
+                {{ d.diffMinutes ? fmtDuration(d.diffMinutes, true) : '' }}
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr class="total">
+          <td colspan="5">Summe</td>
+          <td class="num">{{ fmtDuration(r.totals.breakMinutes) }}</td>
+          <td class="num">{{ fmtDuration(r.totals.netMinutes) }}</td>
+          <td class="num">{{ fmtDuration(r.totals.targetMinutes) }}</td>
+          <td
+            class="num"
+            [class.positive]="r.totals.diffMinutes > 0"
+            [class.negative]="r.totals.diffMinutes < 0"
+          >
+            {{ fmtDuration(r.totals.diffMinutes, true) }}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+    <dl class="balance">
+      <div>
+        <dt>Saldo Vormonat</dt>
+        <dd class="num">{{ fmtDuration(r.balanceBeforeMinutes, true) }}</dd>
+      </div>
+      <div>
+        <dt>Saldo Monatsende</dt>
+        <dd
+          class="num"
+          [class.positive]="r.balanceAfterMinutes > 0"
+          [class.negative]="r.balanceAfterMinutes < 0"
+        >
+          {{ fmtDuration(r.balanceAfterMinutes, true) }}
+        </dd>
+      </div>
+      <div>
+        <dt>Home Office / Office</dt>
+        <dd class="num">{{ r.totals.homeDays }} / {{ r.totals.officeDays }} Tage</dd>
+      </div>
+    </dl>
+    @if (r.to > r.asOf) {
+      <p class="hint muted">Tage nach dem {{ fmtDate(r.asOf) }} zählen noch nicht zum Saldo.</p>
+    }
+  </section>
+}
+
+<section class="app-card no-print home-office">
+  <h3 class="card-title">
+    <span>Home Office für die Steuererklärung</span>
+    <span class="year-nav">
+      <button class="btn icon small" type="button" (click)="shiftYear(-1)" aria-label="Vorjahr">
+        ◀
+      </button>
+      <strong>{{ year() }}</strong>
+      <button class="btn icon small" type="button" (click)="shiftYear(1)" aria-label="Folgejahr">
+        ▶
+      </button>
+    </span>
+  </h3>
+  @if (homeOffice(); as h) {
+    <p class="home-count">
+      <strong>{{ h.homeDays }}</strong> {{ h.homeDays === 1 ? 'Tag' : 'Tage' }} im Home Office
+      <span class="muted">({{ h.officeDays }} im Office)</span>
+    </p>
+    @if (h.days.length) {
+      <ul class="home-days">
+        @for (d of h.days; track d.date) {
+          <li class="num">{{ fmtDate(d.date) }}</li>
+        }
+      </ul>
+      <button class="btn small" type="button" (click)="downloadHomeOffice()">Liste als CSV</button>
+    }
+    <p class="hint muted">
+      Gezählt werden Arbeitstage mit erfasster Arbeitszeit und Ort Home Office.
+    </p>
+  }
+</section>
