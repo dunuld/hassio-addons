@@ -1,0 +1,97 @@
+.period-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.period-title {
+  margin: 0;
+  min-width: 10rem;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+tr.quiet td {
+  color: var(--app-text-muted);
+}
+
+tr.total td {
+  font-weight: 500;
+  background: var(--app-bg-secondary);
+}
+
+.balance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0.75rem;
+}
+
+.balance div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.balance dt {
+  color: var(--app-text-secondary);
+}
+
+.balance dd {
+  margin: 0;
+  font-weight: 500;
+}
+
+.hint {
+  margin: 0.5rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.home-office .hint {
+  margin: 0.5rem 0 0;
+}
+
+.year-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.home-count {
+  margin: 0 0 0.5rem;
+}
+
+.home-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.2rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.print-title h2 {
+  margin: 0 0 0.25rem;
+}
+
+.print-title p {
+  margin: 0 0 0.75rem;
+}
+
+@media print {
+  .balance {
+    margin: 0.75rem 0;
+  }
+
+  .hint {
+    margin: 0.5rem 0;
+  }
+}

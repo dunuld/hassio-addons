@@ -4,6 +4,14 @@
 
 ### Hinzugefügt
 
+- Neue Seite **Export** (#83) mit druckbarem **Monatsbericht**: je Tag Kommen/Gehen, Pause,
+  Netto, Soll, Differenz, Ort und Tagesart, dazu Summen, Saldo vor dem Monat und am Monatsende –
+  über „Drucken / PDF“ als Stundenzettel drucken oder als PDF speichern (Druckansicht immer hell,
+  ohne Navigation)
+- **CSV-Export** der Tage und der Buchungen auf Arbeitspakete (Datum, Projekt-/Paketcode,
+  Stunden dezimal, Kommentar) – Excel-kompatibel mit BOM, Semikolon und Dezimalkomma
+- **Jahresliste Home Office** für die Steuererklärung (Homeoffice-Pauschale): Anzahl und Datum
+  der Home-Office-Tage eines Jahres, auch als CSV
 - Abwesenheit für einen Zeitraum eintragen (#82): Im Kalender trägt der Dialog **Abwesenheit
   eintragen** Urlaub, Krankheit oder Gleittage von–bis in einem Schritt ein, statt jeden Tag
   einzeln zu öffnen
@@ -14,6 +22,10 @@
 
 ### Technik
 
+- Neue Endpunkte `GET /api/export/month`, `/api/export/days.csv`, `/api/export/bookings.csv`,
+  `/api/export/home-office` und `/api/export/home-office.csv` (nur Daten des angemeldeten
+  Benutzers); keine Änderung am Datenbank-Schema
+- CSV-Zellen mit `=`, `+`, `-` oder `@` am Anfang erhalten ein `'` (Schutz vor Formeln in Excel)
 - Neue Endpunkte `POST /api/absences/preview` (Vorschau, ändert nichts) und `POST /api/absences`
   (antwortet ohne Bestätigung bei belegten Tagen mit 409 `ABSENCE_CONFLICT`); keine Änderung am
   Datenbank-Schema

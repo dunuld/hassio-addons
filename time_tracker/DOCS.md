@@ -159,6 +159,33 @@ aufgebraucht ist. Bereits eingetragene Buchungen in der Zukunft zählen zum Verb
 zum Tempo. Arbeitspakete haben kein Enddatum – die Prognose zeigt daher, wann das Budget endet,
 nicht ob es bis zu einem Termin reicht. Ohne Buchung bis heute gibt es keine Prognose.
 
+### Export: Monatsbericht, CSV und Home Office
+
+Unter **Export** bringst du die erfassten Zeiten nach außen – z. B. als Stundenzettel für den
+Arbeitgeber, zum Übertrag ins Zeiterfassungssystem der Firma oder als Nachweis für die
+Homeoffice-Pauschale:
+
+- **Monatsbericht**: Mit ◀ ▶ wählst du den Monat. Die Tabelle zeigt je Tag Datum, Tagesart (mit
+  Feiertagsname), Ort, erstes Kommen, letztes Gehen (nach Mitternacht mit „(+1)“), Pause
+  (genommen und automatisch abgezogen), Netto, Soll und Differenz; darunter die Summen, den
+  Saldo vor dem Monat und am Monatsende sowie die Home-Office- und Office-Tage. Tage nach heute
+  zählen noch nicht zum Saldo.
+- **Drucken / PDF** öffnet den Druckdialog des Browsers. Gedruckt wird nur der Monatsbericht mit
+  Monat, Name und Stand – immer hell, auch im dunklen Theme. Als PDF speicherst du ihn über
+  „Als PDF speichern“ bzw. „Microsoft Print to PDF“ als Drucker.
+- **Tage als CSV**: alle erfassten Tage des Monats mit Datum, Wochentag, Tagesart, Ort, Kommen,
+  Gehen, Pause, Netto, Soll, Differenz (jeweils Stunden dezimal) und Notiz.
+- **Buchungen als CSV**: alle Buchungen des Monats mit Datum, Projektcode, Projekt, Paketcode,
+  Arbeitspaket, Stunden (dezimal, z. B. `1,75`) und Kommentar.
+- **Home Office für die Steuererklärung**: Anzahl und Liste der Home-Office-Tage eines Jahres
+  (◀ ▶ wählt das Jahr), auf Wunsch als CSV. Gezählt werden – wie im Kalender – Arbeitstage mit
+  erfasster Arbeitszeit und Ort Home Office; Urlaub, Krankheit und Feiertage zählen nicht.
+
+Die CSV-Dateien öffnen sich in Excel mit deutschen Ländereinstellungen direkt richtig: UTF-8 mit
+BOM (Umlaute), Semikolon als Trennzeichen und Dezimalkomma. Texte, die mit `=`, `+`, `-` oder `@`
+beginnen (z. B. Kommentare), erhalten ein vorangestelltes `'`, damit Excel sie nicht als Formel
+ausführt.
+
 ### Kalender
 
 Die Monatsübersicht zeigt pro Tag Nettozeit, Soll, Differenz, Ort und Tagesart, dazu

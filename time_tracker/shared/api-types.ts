@@ -362,6 +362,52 @@ export interface DatedBooking extends Booking {
   date: IsoDate;
 }
 
+// ---------- Export: Monatsbericht, CSV, Home Office ----------
+
+/** Tag im Monatsbericht: Tageszusammenfassung mit erstem Kommen und letztem Gehen */
+export interface MonthReportDay extends DaySummary {
+  /** Erstes Kommen; `null` = keine Stempel */
+  firstStart: ClockTime | null;
+  /**
+   * Letztes Gehen wie {@link TimeStamp.end} (ab `24:00` am Folgetag); `null` = keine Stempel
+   * oder noch eingestempelt
+   */
+  lastEnd: ClockTime | null;
+  /** Genommene und automatisch abgezogene Pause */
+  breakMinutes: number;
+}
+
+/** Druckbarer Monatsbericht (Stundenzettel) */
+export interface MonthReport {
+  /** `YYYY-MM` */
+  month: string;
+  from: IsoDate;
+  to: IsoDate;
+  displayName: string;
+  /** Stichtag (heute): spätere Tage zählen noch nicht zum Saldo */
+  asOf: IsoDate;
+  days: MonthReportDay[];
+  totals: SummaryResponse['totals'] & { breakMinutes: number };
+  /** Saldo inkl. Anfangssaldo vor dem ersten Tag des Monats */
+  balanceBeforeMinutes: number;
+  /** Saldo inkl. Anfangssaldo am Monatsende (nur Tage bis heute) */
+  balanceAfterMinutes: number;
+}
+
+/** Tag im Home Office (für die Homeoffice-Pauschale) */
+export interface HomeOfficeDay {
+  date: IsoDate;
+  netMinutes: number;
+}
+
+/** Jahresliste der Home-Office-Tage: Arbeitstage mit Arbeitszeit und Ort Home Office */
+export interface HomeOfficeYear {
+  year: number;
+  homeDays: number;
+  officeDays: number;
+  days: HomeOfficeDay[];
+}
+
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';
