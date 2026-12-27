@@ -134,9 +134,11 @@ describe('OverviewComponent', () => {
     return { fixture, el, text, component: fixture.componentInstance };
   }
 
-  it('zeigt den internen Zinsfuß seit Beginn und im Jahr', () => {
+  it('zeigt den internen Zinsfuß im Jahr und darunter seit Beginn', () => {
     const { text } = render();
-    expect(text()).toContain(sq('Interner Zinsfuß +6,52 % pro Jahr seit 01.03.2025 2026: -1,20 %'));
+    expect(text()).toContain(
+      sq('Interner Zinsfuß -1,20 % 2026 Gesamt: +6,52 % pro Jahr seit 01.03.2025'),
+    );
   });
 
   it('kennzeichnet kurze Zeiträume und begründet fehlende Werte', () => {
@@ -148,13 +150,21 @@ describe('OverviewComponent', () => {
     );
     expect(text()).toContain(
       sq(
-        '+5,00 % seit 01.05.2026, nicht aufs Jahr hochgerechnet 2026: – (Kurs fehlt: MSCI World.)',
+        'Interner Zinsfuß – 2026: Kurs fehlt: MSCI World. ' +
+          'Gesamt: +5,00 % seit 01.05.2026, nicht aufs Jahr hochgerechnet',
       ),
     );
 
     const missing = { ...none, reason: 'Käufe fehlen: MSCI World.' };
+    component.overview.set(overview({ irr: { total: missing, year: overview().irr.year } }));
+    expect(text()).toContain(
+      sq('Interner Zinsfuß -1,20 % 2026 Gesamt: – (Käufe fehlen: MSCI World.)'),
+    );
+
     component.overview.set(overview({ irr: { total: missing, year: missing } }));
-    expect(text()).toContain(sq('Interner Zinsfuß – Käufe fehlen: MSCI World. 2026: – Depotwert'));
+    expect(text()).toContain(
+      sq('Interner Zinsfuß – 2026: Käufe fehlen: MSCI World. Gesamt: – Depotwert'),
+    );
   });
 
   it('zeigt Kennzahlen, Hinweise, Monatsverlauf und Positionen', () => {

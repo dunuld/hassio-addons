@@ -70,11 +70,11 @@
       </div>
       <div class="tile">
         <span class="tile-label" [title]="irrTitle">Interner Zinsfuß</span>
-        <span class="tile-value" [class]="sign(o.irr.total.pct ?? 0)">{{
-          percent(o.irr.total.pct)
+        <span class="tile-value" [class]="sign(o.irr.year.pct ?? 0)">{{
+          percent(o.irr.year.pct)
         }}</span>
-        <span class="tile-sub">{{ irrTotalLabel(o.irr.total) }}</span>
         <span class="tile-sub">{{ irrYearLabel(o.irr.year) }}</span>
+        <span class="tile-sub">{{ irrTotalLabel(o.irr.total) }}</span>
       </div>
       <div class="tile">
         <span class="tile-label">Depotwert</span>

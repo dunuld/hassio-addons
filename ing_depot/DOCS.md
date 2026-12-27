@@ -144,8 +144,8 @@ Startpunkt in diesem Jahr).
 - **Interner Zinsfuß**: Rendite, die berücksichtigt, wann wie viel Geld angelegt war (taggenau wie
   `XINTZINSFUSS` in Excel). Es zählen Käufe samt Gebühren, Verkaufserlöse und Dividenden nach
   Steuern, die Steuer auf Vorabpauschalen und der Depotwert zum Stichtag. Steuern auf noch nicht
-  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert **seit Beginn** pro Jahr, darunter
-  der des **gewählten Jahres**.
+  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert des **gewählten Jahres**, darunter
+  als „Gesamt“ der **seit Beginn** pro Jahr.
   - Zeiträume unter einem Jahr werden nicht auf ein Jahr hochgerechnet.
   - Unter **Alle Depots** werden die Zahlungen aller Depots gemeinsam gerechnet.
   - Mit Startpunkt beginnt die Rechnung an dessen Stichtag mit dem Kurswert des Auszugs; ein

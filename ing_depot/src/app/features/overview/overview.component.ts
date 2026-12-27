@@ -231,18 +231,21 @@ export default class OverviewComponent {
     this.load(Number(value));
   }
 
-  /** Zeitraum des Zinsfußes seit Beginn oder der Grund, warum er fehlt */
-  irrTotalLabel(irr: IrrFigure): string {
-    if (irr.pct === null) return irr.reason ?? '';
-    const since = `seit ${formatDate(irr.from!)}`;
-    return irr.annualized ? `pro Jahr ${since}` : `${since}, nicht aufs Jahr hochgerechnet`;
+  /** Zeitraum des Zinsfußes im gewählten Jahr, bei „–“ samt Grund */
+  irrYearLabel(irr: IrrFigure): string {
+    return irr.pct === null ? `${this.periodLabel()}: ${irr.reason}` : this.periodLabel();
   }
 
-  /** Zinsfuß im gewählten Jahr; der Grund für „–“ steht nur da, wenn er oben noch nicht steht */
-  irrYearLabel(irr: IrrFigure): string {
-    const label = `${this.periodLabel()}: ${formatPercent(irr.pct)}`;
-    if (irr.pct !== null || irr.reason === this.overview()?.irr.total.reason) return label;
-    return `${label} (${irr.reason})`;
+  /** Zinsfuß seit Beginn; der Grund für „–“ steht nur da, wenn er oben noch nicht steht */
+  irrTotalLabel(irr: IrrFigure): string {
+    const label = `Gesamt: ${formatPercent(irr.pct)}`;
+    if (irr.pct === null) {
+      return irr.reason === this.overview()?.irr.year.reason ? label : `${label} (${irr.reason})`;
+    }
+    const since = `seit ${formatDate(irr.from!)}`;
+    return irr.annualized
+      ? `${label} pro Jahr ${since}`
+      : `${label} ${since}, nicht aufs Jahr hochgerechnet`;
   }
 
   barHeight(cents: number): number {

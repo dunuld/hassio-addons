@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.1 (2026-12-27)
+
+### Geändert
+
+- Interner Zinsfuß: Die Übersicht zeigt groß den Wert des gewählten Jahres und darunter als
+  „Gesamt“ den Wert seit Beginn. Fehlen nur alte Käufe, steht dort nicht mehr groß „–“. Der Sensor
+  `sensor.ing_depot_interner_zinsfuss` meldet unverändert den Wert seit Beginn
+
 ## 1.7.0 (2026-12-22)
 
 ### Hinzugefügt
