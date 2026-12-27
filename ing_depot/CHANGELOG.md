@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.7.1 (2026-12-27)
+## 1.8.0 (2026-12-27)
+
+### Hinzugefügt
+
+- Neuer Sensor `sensor.ing_depot_interner_zinsfuss_jahr` mit dem internen Zinsfuß des laufenden
+  Jahres. Er hat auch dann einen Wert, wenn der Zinsfuß seit Beginn wegen fehlender alter Käufe
+  nicht berechenbar ist
 
 ### Geändert
 

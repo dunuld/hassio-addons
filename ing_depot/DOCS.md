@@ -282,8 +282,9 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 | `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
 | `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
 | `sensor.ing_depot_interner_zinsfuss`        | Interner Zinsfuß seit Beginn in %   |
+| `sensor.ing_depot_interner_zinsfuss_jahr`   | Interner Zinsfuß im Jahr in %       |
 
-Beim internen Zinsfuß nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
+Bei beiden Zinsfuß-Sensoren nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
 Zeitraum unter einem Jahr liegt und der Wert daher nicht hochgerechnet ist. Lässt sich ein
 Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert.
 
