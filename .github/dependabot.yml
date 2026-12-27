@@ -9,6 +9,7 @@ updates:
     directories:
       - /budget_tracker
       - /ing_depot
+      - /stock_radar
       - /time_tracker
       # Add-on-Grundgerüst, damit neue Add-ons mit aktuellen Abhängigkeiten starten
       - /templates/addon
@@ -75,6 +76,7 @@ updates:
     directories:
       - /budget_tracker
       - /ing_depot
+      - /stock_radar
       - /time_tracker
       # Add-on-Grundgerüst, damit neue Add-ons mit aktuellen Abhängigkeiten starten
       - /templates/addon

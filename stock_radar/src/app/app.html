@@ -1,0 +1,23 @@
+<header class="app-header">
+  <nav class="app-nav" aria-label="Hauptnavigation">
+    <div class="nav-brand">Aktienradar</div>
+    <div class="nav-links">
+      <a routerLink="" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+        >Radar</a
+      >
+      <a routerLink="meldungen" routerLinkActive="active">Meldungen</a>
+    </div>
+    <button
+      class="theme-toggle"
+      (click)="themeService.toggle()"
+      [title]="themeTitle()"
+      [attr.aria-label]="themeTitle()"
+      type="button"
+    >
+      {{ themeLabel() }}
+    </button>
+  </nav>
+</header>
+<main class="app-main">
+  <router-outlet></router-outlet>
+</main>

@@ -47,6 +47,7 @@ jobs:
               *'(budget_tracker)'*) echo budget_tracker ;;
               *'(time_tracker)'*) echo time_tracker ;;
               *'(ing_depot)'*) echo ing_depot ;;
+              *'(stock_radar)'*) echo stock_radar ;;
               'Repository allgemein'*) echo repository ;;
             esac
           }

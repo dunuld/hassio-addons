@@ -35,7 +35,7 @@ on:
         required: false
         type: choice
         default: ''
-        options: ['', 'Haushaltsbuch', 'ING Depot', 'Zeiterfassung', 'Grundgerüst', 'Repository']
+        options: ['', 'Aktienradar', 'Haushaltsbuch', 'ING Depot', 'Zeiterfassung', 'Grundgerüst', 'Repository']
       priority:
         description: 'Priorität (nur mit add)'
         required: false
