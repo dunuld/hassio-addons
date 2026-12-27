@@ -1,5 +1,8 @@
 import {
+  ABSENCE_TYPES,
   DAY_TYPES,
+  type AbsenceInput,
+  type AbsenceType,
   LOCATIONS,
   WEEKDAYS,
   type DayType,
@@ -11,7 +14,7 @@ import {
   type VacationEntitlementInput,
   type Weekday,
 } from '../../shared/api-types.js';
-import { isClockTime, isIsoDate, isStampEnd } from '../../shared/time-calc.js';
+import { daysBetween, isClockTime, isIsoDate, isStampEnd } from '../../shared/time-calc.js';
 import type { HolidayCalendar } from './holidays.js';
 import { badRequest } from './http-error.js';
 
@@ -65,6 +68,19 @@ export function location(value: unknown): Location {
 export function dayType(value: unknown): DayType {
   if (!DAY_TYPES.includes(value as DayType)) throw badRequest('Ungültige Tagesart');
   return value as DayType;
+}
+
+/** Abwesenheit für einen Zeitraum (höchstens `maxDays` Tage). */
+export function absence(input: Partial<AbsenceInput>, maxDays: number): AbsenceInput {
+  const from = date(input.from, 'Von');
+  const to = date(input.to, 'Bis');
+  if (to < from) throw badRequest('Bis muss am oder nach Von liegen');
+  if (daysBetween(from, to) >= maxDays)
+    throw badRequest(`Zeitraum darf höchstens ${maxDays} Tage lang sein`);
+  if (!ABSENCE_TYPES.includes(input.dayType as AbsenceType))
+    throw badRequest('Tagesart muss Urlaub, Krank oder Gleittag sein');
+  const overwrite = input.overwrite === undefined ? false : bool(input.overwrite, 'overwrite');
+  return { from, to, dayType: input.dayType as AbsenceType, overwrite };
 }
 
 export function workdays(value: unknown): Weekday[] {

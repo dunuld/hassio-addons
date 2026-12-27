@@ -48,6 +48,7 @@ describe('App', () => {
       'Kalender',
       'Projekte',
       'Auswertung',
+      'Export',
       'Einstellungen',
     ]);
   });

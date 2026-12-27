@@ -172,6 +172,45 @@ export interface DayInput {
   note?: string | null;
 }
 
+// ---------- Abwesenheit für einen Zeitraum ----------
+
+/** Tagesarten, die sich für einen Zeitraum eintragen lassen */
+export type AbsenceType = Extract<DayType, 'vacation' | 'sick' | 'flex'>;
+export const ABSENCE_TYPES: readonly AbsenceType[] = ['vacation', 'sick', 'flex'];
+
+export interface AbsenceInput {
+  from: IsoDate;
+  to: IsoDate;
+  dayType: AbsenceType;
+  /**
+   * true = Tage mit Stempeln oder Buchungen ebenfalls eintragen; deren Stempel und Buchungen
+   * werden gelöscht. Ohne Bestätigung antwortet der Server mit 409 (`ABSENCE_CONFLICT`).
+   */
+  overwrite?: boolean;
+}
+
+/** Belegter Tag, an dem bereits Stempel oder Buchungen erfasst sind */
+export interface AbsenceConflict {
+  date: IsoDate;
+  stamps: TimeStamp[];
+  bookedQuarters: number;
+}
+
+/**
+ * Vorschau (bzw. Ergebnis) einer Abwesenheit: Belegt werden nur Arbeitstage laut
+ * Arbeitszeitmodell ab „Zeiterfassung ab“; Wochenenden, arbeitsfreie Tage und Feiertage bleiben
+ * unverändert.
+ */
+export interface AbsencePreview {
+  from: IsoDate;
+  to: IsoDate;
+  dayType: AbsenceType;
+  /** Belegte Arbeitstage */
+  days: IsoDate[];
+  /** Davon Tage mit Stempeln oder Buchungen */
+  conflicts: AbsenceConflict[];
+}
+
 export interface Balance {
   /** Saldo inkl. Anfangssaldo bis einschließlich `asOf` */
   balanceMinutes: number;
@@ -321,6 +360,52 @@ export interface ProjectReport {
 /** Einzelne Buchung mit Datum (Drill-down der Auswertung) */
 export interface DatedBooking extends Booking {
   date: IsoDate;
+}
+
+// ---------- Export: Monatsbericht, CSV, Home Office ----------
+
+/** Tag im Monatsbericht: Tageszusammenfassung mit erstem Kommen und letztem Gehen */
+export interface MonthReportDay extends DaySummary {
+  /** Erstes Kommen; `null` = keine Stempel */
+  firstStart: ClockTime | null;
+  /**
+   * Letztes Gehen wie {@link TimeStamp.end} (ab `24:00` am Folgetag); `null` = keine Stempel
+   * oder noch eingestempelt
+   */
+  lastEnd: ClockTime | null;
+  /** Genommene und automatisch abgezogene Pause */
+  breakMinutes: number;
+}
+
+/** Druckbarer Monatsbericht (Stundenzettel) */
+export interface MonthReport {
+  /** `YYYY-MM` */
+  month: string;
+  from: IsoDate;
+  to: IsoDate;
+  displayName: string;
+  /** Stichtag (heute): spätere Tage zählen noch nicht zum Saldo */
+  asOf: IsoDate;
+  days: MonthReportDay[];
+  totals: SummaryResponse['totals'] & { breakMinutes: number };
+  /** Saldo inkl. Anfangssaldo vor dem ersten Tag des Monats */
+  balanceBeforeMinutes: number;
+  /** Saldo inkl. Anfangssaldo am Monatsende (nur Tage bis heute) */
+  balanceAfterMinutes: number;
+}
+
+/** Tag im Home Office (für die Homeoffice-Pauschale) */
+export interface HomeOfficeDay {
+  date: IsoDate;
+  netMinutes: number;
+}
+
+/** Jahresliste der Home-Office-Tage: Arbeitstage mit Arbeitszeit und Ort Home Office */
+export interface HomeOfficeYear {
+  year: number;
+  homeDays: number;
+  officeDays: number;
+  days: HomeOfficeDay[];
 }
 
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------

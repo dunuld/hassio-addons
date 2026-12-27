@@ -10,6 +10,11 @@ describe('apiErrorMessage', () => {
     expect(apiErrorMessage(err, 'Fallback')).toBe('Schon vorhanden');
   });
 
+  it('liest die Server-Meldung auch aus JSON-Text (responseType text)', () => {
+    const err = new HttpErrorResponse({ status: 400, error: '{"error":"Zeitraum zu lang"}' });
+    expect(apiErrorMessage(err, 'Fallback')).toBe('Zeitraum zu lang');
+  });
+
   it.each([
     ['Netzwerkfehler', new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') })],
     ['Text-Body', new HttpErrorResponse({ status: 502, error: 'Bad Gateway' })],

@@ -117,4 +117,64 @@ describe('CalendarComponent', () => {
     el.querySelector<HTMLButtonElement>('[aria-label="Vorheriger Monat"]')!.click();
     http.expectOne('api/summary?from=2026-11-01&to=2026-11-30').flush(monthSummary());
   });
+  it('öffnet den Dialog „Abwesenheit eintragen“ und lädt danach alles neu', () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(c.absenceStart()).toBe(c.today);
+    el.querySelector<HTMLButtonElement>('.absence-btn')!.click();
+    fixture.detectChanges();
+    expect(c.absenceOpen()).toBe(true);
+    expect(el.querySelector('.absence-btn')).toBeNull();
+    http.expectOne('api/absences/preview').flush({
+      from: c.today,
+      to: c.today,
+      dayType: 'vacation',
+      days: [c.today],
+      conflicts: [],
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('app-absence')).not.toBeNull();
+
+    el.querySelector<HTMLButtonElement>('app-absence .btn.primary')!.click();
+    http.expectOne('api/absences').flush({
+      from: '2026-11-02',
+      to: '2026-11-13',
+      dayType: 'vacation',
+      days: ['2026-11-02', '2026-11-03'],
+      conflicts: [],
+    });
+    expect(c.absenceOpen()).toBe(false);
+    expect(c.notice()).toBe('Urlaub für 2 Arbeitstage eingetragen');
+    http.expectOne(`api/summary?from=${month}&to=${endOfMonth(month)}`).flush(monthSummary());
+    http
+      .expectOne(`api/me/vacation?year=${month.slice(0, 4)}`)
+      .flush(vacationAccount({ year: Number(month.slice(0, 4)) }));
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-10' });
+    fixture.detectChanges();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Urlaub für 2 Arbeitstage');
+
+    c.absenceSaved({ from: 'x', to: 'x', dayType: 'sick', days: ['x'], conflicts: [] });
+    expect(c.notice()).toBe('Krank für 1 Arbeitstag eingetragen');
+    http.expectOne(`api/summary?from=${month}&to=${endOfMonth(month)}`).flush(monthSummary());
+    http.expectOne(`api/me/vacation?year=${month.slice(0, 4)}`).flush(vacationAccount());
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-10' });
+
+    c.openAbsence();
+    expect(c.notice()).toBeNull();
+    fixture.detectChanges();
+    http.expectOne('api/absences/preview').flush({
+      from: c.today,
+      to: c.today,
+      dayType: 'vacation',
+      days: [],
+      conflicts: [],
+    });
+    const buttons = el.querySelectorAll<HTMLButtonElement>('app-absence .actions .btn');
+    buttons[1]!.click();
+    expect(c.absenceOpen()).toBe(false);
+
+    c.month.set('2020-02-01');
+    expect(c.absenceStart()).toBe('2020-02-01');
+  });
 });

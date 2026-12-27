@@ -409,3 +409,63 @@ table.data th.num {
   font-size: 1rem;
   font-weight: 500;
 }
+
+/* === Druck (z. B. Monatsbericht → „Als PDF speichern“) === */
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  /* Immer hell drucken – auch im dunklen Theme und mit dem HA-Theme (Inline-Werte) */
+  :root {
+    --app-bg: #ffffff !important;
+    --app-surface: #ffffff !important;
+    --app-shadow: none !important;
+    --app-bg-secondary: #f5f5f5 !important;
+    --app-bg-tertiary: #e0e0e0 !important;
+    --app-text: #000000 !important;
+    --app-text-secondary: #333333 !important;
+    --app-text-muted: #666666 !important;
+    --app-border: #cccccc !important;
+    --app-success-text: #1b5e20 !important;
+    --app-error-text: #b71c1c !important;
+  }
+
+  .app-header,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block;
+  }
+
+  .app-main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .app-card {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .table-scroll {
+    overflow: visible;
+  }
+
+  table.data {
+    font-size: 9pt;
+  }
+
+  table.data th,
+  table.data td {
+    padding: 0.2rem 0.4rem;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+}
