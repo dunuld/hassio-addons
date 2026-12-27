@@ -19,6 +19,8 @@ export interface ServerConfig {
   inboxDir: string | null;
   /** Kennzahlen als Sensoren an Home Assistant melden */
   publishSensors: boolean;
+  /** Je gehaltener Position einen Sensor an Home Assistant melden (Standard: aus) */
+  publishPositionSensors: boolean;
   /** Freistellungsauftrag in Cent (0 = nicht gesetzt) */
   exemptionCents: number;
   /** Token für die Supervisor-API; fehlt außerhalb von Home Assistant */
@@ -33,6 +35,7 @@ export interface ServerConfig {
 export interface AddonOptions {
   inbox_folder?: string;
   publish_sensors?: boolean;
+  publish_position_sensors?: boolean;
   exemption_order?: number;
   price_update?: string;
   price_interval?: number;
@@ -99,6 +102,7 @@ export function loadConfig(
     version: readVersion(),
     inboxDir: inbox ? resolve(inbox) : null,
     publishSensors: supervisorToken !== null && addon.publish_sensors !== false,
+    publishPositionSensors: supervisorToken !== null && addon.publish_position_sensors === true,
     exemptionCents: Number.isFinite(exemption) && exemption > 0 ? Math.round(exemption * 100) : 0,
     supervisorToken,
     priceUpdate: PRICE_MODES.includes(priceMode as PriceUpdateMode)

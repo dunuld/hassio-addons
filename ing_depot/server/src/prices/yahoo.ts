@@ -3,7 +3,7 @@
  *
  * - Kürzelsuche per ISIN (`/v1/finance/search`), bevorzugt liquide Handelsplätze in EUR (Xetra
  *   zuerst), Börse Stuttgart erst nach allen anderen
- * - aktueller Kurs und Tagesschlusskurse (`/v8/finance/chart`)
+ * - aktueller Kurs und Tagesschlusskurse (`/v8/finance/chart`), auch als Verlauf über Jahre
  * - Fremdwährungen werden mit dem Devisenkurs von Yahoo in EUR umgerechnet (z. B. `USDEUR=X`)
  */
 
@@ -97,6 +97,26 @@ interface ChartResult {
   indicators?: { quote?: { close?: unknown }[] };
 }
 
+/**
+ * Gültige Tagesschlusskurse eines Chart-Ergebnisses, aufsteigend nach Datum (deutsche Zeit); je
+ * Tag zählt der letzte Eintrag.
+ */
+function dailyCloses(result: ChartResult): { date: string; close: number }[] {
+  const timestamps = Array.isArray(result.timestamp) ? (result.timestamp as unknown[]) : [];
+  const closes = result.indicators?.quote?.[0]?.close;
+  const closeList = Array.isArray(closes) ? (closes as unknown[]) : [];
+  const byDate = new Map<string, number>();
+  timestamps.forEach((time, i) => {
+    const close = Number(closeList[i]);
+    if (closeList[i] === null || !Number.isFinite(close) || close <= 0) return;
+    if (!Number.isFinite(Number(time))) return;
+    byDate.set(berlinDate(Number(time)), close);
+  });
+  return [...byDate]
+    .map(([date, close]) => ({ date, close }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export interface YahooOptions {
   fetchFn?: FetchFn;
   baseUrl?: string;
@@ -169,17 +189,54 @@ export class YahooClient {
     const end = isoToUnix(date) + DAY;
     const result = await this.chart(symbol, `period1=${end - 11 * DAY}&period2=${end}`);
     if (!result) return null;
-    const timestamps = Array.isArray(result.timestamp) ? (result.timestamp as unknown[]) : [];
-    const closes = result.indicators?.quote?.[0]?.close;
-    const closeList = Array.isArray(closes) ? (closes as unknown[]) : [];
-    for (let i = timestamps.length - 1; i >= 0; i--) {
-      const day = berlinDate(Number(timestamps[i]));
-      const close = Number(closeList[i]);
-      if (day <= date && closeList[i] !== null && Number.isFinite(close) && close > 0) {
-        return this.toEur(close, String(result.meta?.currency ?? 'EUR'), day, day);
-      }
+    const close = dailyCloses(result)
+      .filter((c) => c.date <= date)
+      .at(-1);
+    if (!close) return null;
+    return this.toEur(close.close, String(result.meta?.currency ?? 'EUR'), close.date, close.date);
+  }
+
+  /**
+   * Tagesschlusskurse von `from` bis `to` (einschließlich), in EUR umgerechnet – Fremdwährungen
+   * mit dem Devisenkurs desselben Tages (bzw. des letzten Tages davor). Eine Anfrage je Kürzel
+   * (plus eine für den Devisenkurs), auch über viele Jahre. `null` = Kürzel unbekannt.
+   */
+  async history(symbol: string, from: string, to: string): Promise<Quote[] | null> {
+    const period = `period1=${isoToUnix(from)}&period2=${isoToUnix(to) + DAY}`;
+    const result = await this.chart(symbol, period);
+    if (!result) return null;
+    const currency = String(result.meta?.currency ?? 'EUR');
+    const closes = dailyCloses(result).filter((c) => c.date >= from && c.date <= to);
+    let factor = 1;
+    let unit = currency;
+    // Londoner Kurse in Pence
+    if (unit === 'GBp' || unit === 'GBX') {
+      factor = 0.01;
+      unit = 'GBP';
     }
-    return null;
+    if (unit === 'EUR') {
+      return closes.map((c) => ({
+        price: Math.round(c.close * factor * 10_000) / 10_000,
+        date: c.date,
+        currency,
+      }));
+    }
+    if (closes.length === 0) return [];
+
+    // Devisenkurse ab einigen Tagen vor `from`, damit auch der erste Tag einen Kurs davor hat
+    const fx = await this.chart(
+      `${unit}EUR=X`,
+      `period1=${isoToUnix(from) - 10 * DAY}&period2=${isoToUnix(to) + DAY}`,
+    );
+    const rates = fx ? dailyCloses(fx) : [];
+    if (rates.length === 0) throw new YahooError(`Kein Devisenkurs ${unit}→EUR verfügbar`);
+    let index = 0;
+    return closes.map((c) => {
+      while (index + 1 < rates.length && rates[index + 1]!.date <= c.date) index++;
+      // Umgerechnete Kurse auf Cent runden – mehr Stellen gibt die Umrechnung nicht her
+      const price = Math.round(c.close * factor * rates[index]!.close * 100) / 100;
+      return { price, date: c.date, currency };
+    });
   }
 
   /**

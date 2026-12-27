@@ -1,0 +1,101 @@
+:host {
+  display: block;
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-secondary);
+}
+
+.readout-date {
+  font-weight: 500;
+  color: var(--app-text);
+}
+
+.chart {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 200px;
+  font-size: 0.75rem;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-secondary);
+}
+
+.plot {
+  flex: 1;
+  min-width: 0;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 200px;
+  overflow: visible;
+  cursor: crosshair;
+}
+
+.grid {
+  stroke: var(--app-border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.line.value {
+  stroke: var(--app-primary);
+}
+
+.line.cost {
+  stroke: var(--app-text-muted);
+  stroke-dasharray: 5 4;
+}
+
+.marker {
+  stroke: var(--app-text-secondary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.x-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--app-text-secondary);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  margin-right: 0.25rem;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+
+.swatch.value {
+  background: var(--app-primary);
+}
+
+.swatch.cost {
+  background: var(--app-text-muted);
+}

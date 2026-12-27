@@ -64,7 +64,9 @@ describe('PriceUpdater', () => {
 
   /** Yahoo-Ersatz: Kürzel und Kurse je Wertpapier */
   function fakeYahoo(
-    overrides: Partial<Record<'findSymbol' | 'latest' | 'closeOn' | 'dividends', unknown>> = {},
+    overrides: Partial<
+      Record<'findSymbol' | 'latest' | 'closeOn' | 'dividends' | 'history', unknown>
+    > = {},
   ) {
     const yahoo = {
       findSymbol: vi.fn(
@@ -88,6 +90,11 @@ describe('PriceUpdater', () => {
             ]
           : [],
       ),
+      // Verlauf: je ein Schlusskurs am ersten und letzten Tag des Zeitraums
+      history: vi.fn(async (_symbol: string, from: string, to: string): Promise<Quote[] | null> => [
+        { price: 50, date: from, currency: 'EUR' },
+        { price: 55, date: to, currency: 'EUR' },
+      ]),
       ...overrides,
     };
     return yahoo;
@@ -181,6 +188,7 @@ describe('PriceUpdater', () => {
       findSymbol: vi.fn(async (isin: string) => (isin === WORLD ? null : 'MSFT')),
       latest: vi.fn(async () => null),
       closeOn: vi.fn(async () => null),
+      history: vi.fn(async () => null),
     });
     const prices = updater(yahoo);
     const status = await prices.run();
@@ -389,5 +397,121 @@ describe('PriceUpdater', () => {
       }),
     });
     expect((await updater(odd).run()).lastErrors[0]).toBe('Microsoft Corp.: Dividenden – kaputt');
+  });
+
+  describe('Kursverlauf', () => {
+    function clocked(yahoo: ReturnType<typeof fakeYahoo>) {
+      const state = { clock: now };
+      const prices = new PriceUpdater(depot, yahoo as unknown as YahooClient, {
+        mode: 'daily',
+        intervalMinutes: 15,
+        now: () => state.clock,
+        pauseMs: 0,
+        log: () => undefined,
+      });
+      const at = (iso: string) => (state.clock = new Date(`${iso}T10:00:00Z`));
+      return { prices, at };
+    }
+
+    it('lädt die Schlusskurse für den Zeitraum im Bestand einmal und danach nur Lücken', async () => {
+      const yahoo = fakeYahoo();
+      const { prices, at } = clocked(yahoo);
+      await prices.run();
+      expect(yahoo.history).toHaveBeenCalledTimes(2);
+      expect(yahoo.history).toHaveBeenCalledWith('EUNL.DE', '2026-03-15', '2026-07-01');
+      expect(yahoo.history).toHaveBeenCalledWith('MSFT', '2025-06-10', '2026-07-01');
+      expect(depot.priceHistoryRange(MSFT)).toEqual({ first: '2025-06-10', last: '2026-07-01' });
+
+      // Verlauf: am 10.06.2025 hat der Kurs der Abrechnung (300 €) Vorrang, danach gelten die
+      // nachgeladenen Schlusskurse – außer der Online-Kurs desselben Tages (World: 60 €)
+      const history = depot.valueHistory('all');
+      expect(history.points[0]).toEqual({
+        date: '2025-06-10',
+        valueCents: 60000,
+        costCents: 60000,
+      });
+      expect(history.points.at(-1)).toEqual({
+        date: '2026-07-01',
+        valueCents: 2 * 5500 + 3 * 6000,
+        costCents: 60000 + 17328,
+      });
+
+      // Am selben Tag und solange der Verlauf aktuell genug ist: kein neuer Abruf
+      await prices.run();
+      at('2026-07-03');
+      await prices.run();
+      expect(yahoo.history).toHaveBeenCalledTimes(2);
+
+      // Lücke von mehr als einer Woche: nur die fehlenden Tage
+      at('2026-07-13');
+      await prices.run();
+      expect(yahoo.history).toHaveBeenCalledTimes(4);
+      expect(yahoo.history).toHaveBeenCalledWith('MSFT', '2026-07-02', '2026-07-13');
+    });
+
+    it('lädt nach einem neuen Kürzel sofort neu und meldet Probleme', async () => {
+      const history = vi.fn(async (symbol: string): Promise<Quote[] | null> => {
+        if (symbol === 'MSFT') throw new Error('Status 429');
+        return symbol === 'EUNL.DE' ? [] : [{ price: 1, date: '2026-03-16', currency: 'EUR' }];
+      });
+      const yahoo = fakeYahoo({ history });
+      const { prices } = clocked(yahoo);
+      const status = await prices.run();
+      expect(status.lastErrors).toEqual([
+        'Microsoft Corp.: Kursverlauf – Status 429',
+        'iShs Core MSCI World U.ETF: Kein Kursverlauf ab 15.03.2026 bei Yahoo (Kürzel EUNL.DE).',
+      ]);
+      expect(notify).toHaveBeenCalledOnce();
+
+      depot.updateSecurity(WORLD, { priceSymbol: 'IWDA.AS' });
+      notify.mockClear();
+      await prices.run();
+      expect(history).toHaveBeenLastCalledWith('IWDA.AS', '2026-03-15', '2026-07-01');
+      expect(depot.priceHistoryRange(WORLD)).toEqual({ first: '2026-03-16', last: '2026-03-16' });
+      expect(notify).toHaveBeenCalledOnce();
+
+      // Neues Kürzel verwirft den Verlauf des alten
+      depot.updateSecurity(WORLD, { priceSymbol: null });
+      expect(depot.priceHistoryRange(WORLD)).toBeNull();
+    });
+
+    it('lädt einen später beginnenden Verlauf nicht täglich von vorn', async () => {
+      const history = vi.fn(
+        async (_symbol: string, from: string, to: string): Promise<Quote[] | null> => [
+          { price: 1, date: from < '2026-05-01' ? '2026-05-01' : from, currency: 'EUR' },
+          { price: 1, date: to, currency: 'EUR' },
+        ],
+      );
+      depot.updateSecurity(MSFT, { onlinePrices: false });
+      const { prices, at } = clocked(fakeYahoo({ history }));
+      await prices.run();
+      at('2026-07-20');
+      await prices.run();
+      expect(history.mock.calls.map((call) => call[1])).toEqual(['2026-03-15', '2026-07-02']);
+    });
+
+    it('lädt den Verlauf verkaufter Wertpapiere nur bis zum Verkauf', async () => {
+      await depot.importPdf(
+        fakePdf(
+          tradeLines({
+            kind: 'Verkauf',
+            order: '2.002',
+            isin: MSFT,
+            wkn: '870747',
+            name: 'Microsoft Corp.',
+            date: '10.12.2025',
+            quantity: '2,00',
+            price: '400,00',
+            gross: '800,00',
+            fee: '0,00',
+            total: '800,00',
+          }),
+        ),
+        'verkauf.pdf',
+      );
+      const yahoo = fakeYahoo();
+      await updater(yahoo).run();
+      expect(yahoo.history).toHaveBeenCalledWith('MSFT', '2025-06-10', '2025-12-10');
+    });
   });
 });

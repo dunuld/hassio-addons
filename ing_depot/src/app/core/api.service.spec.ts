@@ -37,6 +37,15 @@ describe('ApiService', () => {
     http.expectOne('api/overview?year=2025&depot=3').flush({});
   });
 
+  it('lädt den Verlauf des Depotwerts für ein Jahr oder die gesamte Historie', () => {
+    api.valueHistory('year').subscribe();
+    api.valueHistory('year', 2025, 3).subscribe();
+    api.valueHistory('all', 2025).subscribe();
+    http.expectOne('api/value-history').flush({});
+    http.expectOne('api/value-history?year=2025&depot=3').flush({});
+    http.expectOne('api/value-history?range=all').flush({});
+  });
+
   it('lädt PDFs als multipart/form-data hoch', () => {
     api.uploadDocuments([new File(['a'], 'a.pdf'), new File(['b'], 'b.pdf')]).subscribe();
     const req = http.expectOne('api/documents');

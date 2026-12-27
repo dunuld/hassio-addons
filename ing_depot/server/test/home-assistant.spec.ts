@@ -4,10 +4,11 @@ import { DepotService } from '../src/depot.service.js';
 import {
   HomeAssistantClient,
   HomeAssistantSync,
+  positionSensorId,
   SENSORS,
   type FetchFn,
 } from '../src/home-assistant.js';
-import { BUY_LINES, fakePdf, textReader } from './fixtures.js';
+import { BUY_LINES, DEPOT_B, fakePdf, textReader, tradeLines } from './fixtures.js';
 
 const ISIN = 'IE00B4L5Y983';
 
@@ -84,6 +85,10 @@ describe('HomeAssistantSync', () => {
       state: 3.88,
       attributes: { unit_of_measurement: '%' },
     });
+    expect(posted.get('sensor.ing_depot_interner_zinsfuss')).toMatchObject({
+      state: depot.overview().irr.total.pct,
+      attributes: { unit_of_measurement: '%', seit: expect.any(String), pro_jahr: false },
+    });
   });
 
   it('lässt Sensoren ohne Wert aus und veröffentlicht nichts, wenn abgeschaltet', async () => {
@@ -93,7 +98,7 @@ describe('HomeAssistantSync', () => {
 
     await new HomeAssistantSync(empty, client, { publishSensors: true }).publishSensors();
     // Prozentwerte sind bei leerem Depot nicht definiert
-    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 2);
+    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 3);
 
     fetchFn.mockClear();
     await new HomeAssistantSync(depot, client, { publishSensors: false }).sync();
@@ -136,5 +141,105 @@ describe('HomeAssistantSync', () => {
     expect(fetchFn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+});
+
+describe('Sensoren je Position', () => {
+  interface Posted {
+    state: number | string;
+    attributes: Record<string, unknown>;
+  }
+
+  /** Fake-HA: merkt sich gesetzte Zustände und liefert sie unter GET /states zurück. */
+  function fakeHa(existing: string[] = []) {
+    const states = new Map<string, Posted>(
+      existing.map((id) => [id, { state: 1, attributes: {} }]),
+    );
+    const posts: string[] = [];
+    const fetchFn: FetchFn = async (url, init) => {
+      const path = String(url).replace('http://ha', '');
+      if (init?.method === 'POST') {
+        const id = path.split('/').at(-1)!;
+        posts.push(id);
+        states.set(id, JSON.parse(String(init.body)) as Posted);
+        return json({});
+      }
+      if (path === '/states') return json([...states.keys()].map((entity_id) => ({ entity_id })));
+      return json({}, 404);
+    };
+    return { states, posts, client: new HomeAssistantClient('t', 'http://ha', fetchFn) };
+  }
+
+  it('bildet gültige Entitäts-IDs aus der ISIN', () => {
+    expect(positionSensorId('IE00B4L5Y983')).toBe('sensor.ing_depot_kurs_ie00b4l5y983');
+    expect(positionSensorId('WKN:A0RPWH')).toBe('sensor.ing_depot_kurs_wkn_a0rpwh');
+  });
+
+  it('meldet je Position Kurs, Stück, Wert, Einstand, Gewinn und Depots', async () => {
+    // Dieselbe ISIN zusätzlich in einem zweiten Depot
+    await depot.importPdf(
+      fakePdf(tradeLines({ depot: DEPOT_B, order: '33333333.001' })),
+      'kauf-b.pdf',
+    );
+    depot.addPrice(ISIN, { price: 60, date: '2026-07-01' });
+    const ha = fakeHa();
+
+    await new HomeAssistantSync(depot, ha.client, {
+      publishSensors: false,
+      publishPositionSensors: true,
+    }).publishSensors();
+
+    // Nur der Positions-Sensor, keine Gesamtkennzahlen
+    expect(ha.posts).toEqual(['sensor.ing_depot_kurs_ie00b4l5y983']);
+    const sensor = ha.states.get('sensor.ing_depot_kurs_ie00b4l5y983')!;
+    expect(sensor.state).toBe(60);
+    expect(sensor.attributes).toMatchObject({
+      friendly_name: 'ING Depot Kurs iShs Core MSCI World U.ETF',
+      unit_of_measurement: '€',
+      device_class: 'monetary',
+      isin: ISIN,
+      stueck: 6,
+      wert: 360,
+      einstand: 346.56,
+      gewinn: 13.44,
+      gewinn_prozent: 3.88,
+      kursdatum: '2026-07-01',
+      stand: '2026-07-01',
+    });
+    expect(sensor.attributes['depots']).toHaveLength(2);
+  });
+
+  it('setzt Sensoren nicht mehr gehaltener Positionen auf „unavailable“', async () => {
+    const ha = fakeHa(['sensor.ing_depot_kurs_de0002635307', 'sensor.ing_depot_wert']);
+    const sync = new HomeAssistantSync(depot, ha.client, {
+      publishSensors: true,
+      publishPositionSensors: true,
+    });
+
+    await sync.publishSensors();
+    expect(ha.states.get('sensor.ing_depot_kurs_de0002635307')!.state).toBe('unavailable');
+    expect(ha.states.get('sensor.ing_depot_kurs_ie00b4l5y983')!.state).toBe(56.768);
+    expect(ha.states.get('sensor.ing_depot_wert')!.state).not.toBe('unavailable');
+
+    // Alles verkauft: auch dieser Sensor wird „unavailable“
+    await depot.importPdf(
+      fakePdf(tradeLines({ kind: 'Verkauf', order: '44444444.001', date: '20.06.2026' })),
+      'verkauf.pdf',
+    );
+    await sync.publishSensors();
+    expect(ha.states.get('sensor.ing_depot_kurs_ie00b4l5y983')!.state).toBe('unavailable');
+  });
+
+  it('meldet keine Positions-Sensoren, wenn abgeschaltet', async () => {
+    const ha = fakeHa();
+    await new HomeAssistantSync(depot, ha.client, { publishSensors: true }).publishSensors();
+    expect(ha.posts.some((id) => id.startsWith('sensor.ing_depot_kurs_'))).toBe(false);
+  });
+
+  it('wirft bei Fehlern der Zustandsliste', async () => {
+    const client = new HomeAssistantClient('t', 'http://ha', async () => json({}, 500));
+    await expect(client.entityIds('sensor.')).rejects.toThrow(/500/);
+    const other = new HomeAssistantClient('t', 'http://ha', async () => json({ a: 1 }));
+    expect(await other.entityIds('sensor.')).toEqual([]);
   });
 });

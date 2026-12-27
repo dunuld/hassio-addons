@@ -14,6 +14,11 @@ const YEAR_END_WINDOW_DAYS = 10;
 const DIVIDEND_REFRESH_MS = 20 * 60 * 60 * 1000;
 /** Zeitraum der abgerufenen Dividendenhistorie (Tage zurück) */
 const DIVIDEND_HISTORY_DAYS = 400;
+/**
+ * Toleranz beim Prüfen, ob die nachgeladenen Schlusskurse den Zeitraum im Bestand abdecken
+ * (Wochenenden, Feiertage). Endet der Verlauf früher, wird der Rest nachgeholt.
+ */
+const HISTORY_SLACK_DAYS = 7;
 
 const BERLIN = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Berlin',
@@ -81,8 +86,9 @@ export interface PriceUpdaterOptions {
 }
 
 /**
- * Holt Online-Kurse für alle gehaltenen Wertpapiere mit aktiviertem Online-Abruf und füllt
- * fehlende Jahresschlusskurse (31.12. des Vorjahres) für den „Kursgewinn seit 01.01.“ nach.
+ * Holt Online-Kurse für alle gehaltenen Wertpapiere mit aktiviertem Online-Abruf, füllt
+ * fehlende Jahresschlusskurse (31.12. des Vorjahres) für den „Kursgewinn seit 01.01.“ nach und
+ * lädt die Tagesschlusskurse für den Verlauf des Depotwerts.
  */
 export class PriceUpdater {
   private readonly now: () => Date;
@@ -97,6 +103,15 @@ export class PriceUpdater {
   /** ISINs, deren Stuttgarter Kürzel seit dem Start bereits neu gesucht wurde */
   private readonly recheckedSymbols = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
+  /** Letzte Prüfung des Kursverlaufs je ISIN (Tag und Kürzel) – höchstens einmal täglich laden */
+  private readonly historyChecked = new Map<string, string>();
+  /**
+   * Beginn des Bestandszeitraums je ISIN, für den der Verlauf bereits vollständig abgerufen wurde –
+   * beginnt Yahoos Verlauf später (z. B. jüngeres Kürzel), nicht täglich erneut von vorn laden
+   */
+  private readonly historyFrom = new Map<string, string>();
+  /** Beim laufenden Abruf wurden Schlusskurse für den Verlauf gespeichert */
+  private historyStored = false;
 
   constructor(
     private readonly depot: DepotService,
@@ -146,7 +161,7 @@ export class PriceUpdater {
       .then((updated) => {
         this.lastRun = this.now();
         this.lastUpdated = updated;
-        if (updated > 0) this.depot.notifyChanged();
+        if (updated > 0 || this.historyStored) this.depot.notifyChanged();
         for (const error of this.lastErrors) this.log(`Online-Kurse: ${error}`);
         this.current = null;
         return this.status();
@@ -162,6 +177,7 @@ export class PriceUpdater {
 
   private async update(): Promise<number> {
     this.lastErrors = [];
+    this.historyStored = false;
     const fail = (message: string) => {
       if (this.lastErrors.length < MAX_ERRORS) this.lastErrors.push(message);
     };
@@ -234,7 +250,66 @@ export class PriceUpdater {
 
     await this.refreshDividends(today, held, symbolFor, fail);
     updated += await this.fillYearEnds(year, current.years, online, symbolFor, fail);
+    await this.fillHistory(today, online, symbolFor, fail);
     return updated;
+  }
+
+  /**
+   * Lädt für den Verlauf des Depotwerts die Tagesschlusskurse aller gehaltenen und früher
+   * gehaltenen Wertpapiere nach – für den ganzen Zeitraum im Bestand, danach nur noch die fehlenden
+   * jüngsten Tage. Je Wertpapier höchstens einmal am Tag.
+   */
+  private async fillHistory(
+    today: string,
+    online: Map<string, { name: string; symbol: string | null; resolved: string | null }>,
+    symbolFor: (isin: string) => Promise<string | null>,
+    fail: (message: string) => void,
+  ): Promise<void> {
+    for (const period of this.depot.holdingPeriods()) {
+      const security = online.get(period.isin);
+      if (!security) continue;
+      // Ein neu eingetragenes Kürzel lädt noch am selben Tag nach
+      const checkKey = `${today}|${security.symbol ?? security.resolved ?? ''}`;
+      if (this.historyChecked.get(period.isin) === checkKey) continue;
+      const to = period.to ?? today;
+      const covered = this.depot.priceHistoryRange(period.isin);
+      let from: string | null = null;
+      const startsLater =
+        !!covered &&
+        covered.first > shiftDate(period.from, { days: HISTORY_SLACK_DAYS }) &&
+        this.historyFrom.get(period.isin) !== period.from;
+      if (!covered || startsLater) {
+        from = period.from;
+      } else if (covered.last < shiftDate(to, { days: -HISTORY_SLACK_DAYS })) {
+        from = shiftDate(covered.last, { days: 1 });
+      }
+      if (from === null || from > to) {
+        this.historyChecked.set(period.isin, checkKey);
+        continue;
+      }
+      try {
+        const symbol = await symbolFor(period.isin);
+        this.historyChecked.set(period.isin, checkKey);
+        if (!symbol) continue;
+        const closes = await this.yahoo.history(symbol, from, to);
+        await this.pause();
+        // Unbekanntes Kürzel meldet der Kursabruf bzw. die Kürzelsuche
+        if (closes === null) continue;
+        if (closes.length === 0) {
+          fail(
+            `${security.name}: Kein Kursverlauf ab ${from.split('-').reverse().join('.')} bei ` +
+              `Yahoo (Kürzel ${symbol}).`,
+          );
+          continue;
+        }
+        if (from === period.from) this.historyFrom.set(period.isin, period.from);
+        this.depot.storePriceHistory(period.isin, closes);
+        this.historyStored = true;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        fail(`${security.name}: Kursverlauf – ${message}`);
+      }
+    }
   }
 
   /**

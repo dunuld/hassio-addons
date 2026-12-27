@@ -4,16 +4,20 @@ import { RouterLink } from '@angular/router';
 import { concat, type Observable } from 'rxjs';
 import type {
   CostSource,
+  IrrFigure,
   Overview,
   Position,
   PriceUpdateStatus,
   SecurityUpdate,
+  ValueHistory,
+  ValueHistoryRange,
 } from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import { DepotSelectionService } from '../../core/depot-selection.service';
 import { SettingsService, yearOptions } from '../../core/settings.service';
 import { DepotSelectComponent } from '../../shared/depot-select.component';
+import { ValueChartComponent } from './value-chart.component';
 import {
   MONTHS,
   formatDate,
@@ -58,7 +62,7 @@ const TIME = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 
 /** Jahresübersicht: Kennzahlen, Monatsverlauf und Positionen. */
 @Component({
   selector: 'app-overview',
-  imports: [FormsModule, RouterLink, DepotSelectComponent],
+  imports: [FormsModule, RouterLink, DepotSelectComponent, ValueChartComponent],
   templateUrl: './overview.component.html',
   styleUrl: './overview.component.css',
 })
@@ -74,11 +78,21 @@ export default class OverviewComponent {
   readonly editError = signal<string | null>(null);
   readonly priceStatus = signal<PriceUpdateStatus | null>(null);
   readonly refreshing = signal(false);
+  /** Verlauf des Depotwerts (Chart unter dem Monatsverlauf) */
+  readonly history = signal<ValueHistory | null>(null);
+  readonly historyRange = signal<ValueHistoryRange>('year');
+  readonly historyError = signal<string | null>(null);
+  /** Investiertes Kapital als zweite Linie im Verlauf */
+  readonly showCost = signal(true);
   priceInput = '';
   entityInput = '';
   symbolInput = '';
   onlineInput = true;
   costInput = '';
+
+  readonly irrTitle =
+    'Rendite unter Berücksichtigung, wann wie viel Geld angelegt war – mit Dividenden und ' +
+    'Verkäufen, nach Gebühren und Steuern';
 
   readonly months = MONTHS;
   readonly euro = formatEuro;
@@ -186,14 +200,49 @@ export default class OverviewComponent {
       next: (overview) => {
         this.overview.set(overview);
         this.error.set(null);
+        this.loadHistory();
       },
       error: (err: unknown) =>
         this.error.set(apiErrorMessage(err, 'Die Übersicht konnte nicht geladen werden')),
     });
   }
 
+  /** Lädt den Verlauf für das angezeigte Jahr bzw. die gesamte Historie. */
+  loadHistory(): void {
+    const range = this.historyRange();
+    this.api.valueHistory(range, this.overview()?.year, this.selection.selected()).subscribe({
+      next: (history) => {
+        this.history.set(history);
+        this.historyError.set(null);
+      },
+      error: (err: unknown) => {
+        this.history.set(null);
+        this.historyError.set(apiErrorMessage(err, 'Der Verlauf konnte nicht geladen werden'));
+      },
+    });
+  }
+
+  selectHistoryRange(value: string): void {
+    this.historyRange.set(value === 'all' ? 'all' : 'year');
+    this.loadHistory();
+  }
+
   selectYear(value: string): void {
     this.load(Number(value));
+  }
+
+  /** Zeitraum des Zinsfußes seit Beginn oder der Grund, warum er fehlt */
+  irrTotalLabel(irr: IrrFigure): string {
+    if (irr.pct === null) return irr.reason ?? '';
+    const since = `seit ${formatDate(irr.from!)}`;
+    return irr.annualized ? `pro Jahr ${since}` : `${since}, nicht aufs Jahr hochgerechnet`;
+  }
+
+  /** Zinsfuß im gewählten Jahr; der Grund für „–“ steht nur da, wenn er oben noch nicht steht */
+  irrYearLabel(irr: IrrFigure): string {
+    const label = `${this.periodLabel()}: ${formatPercent(irr.pct)}`;
+    if (irr.pct !== null || irr.reason === this.overview()?.irr.total.reason) return label;
+    return `${label} (${irr.reason})`;
   }
 
   barHeight(cents: number): number {

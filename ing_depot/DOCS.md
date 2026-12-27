@@ -21,13 +21,14 @@ Beträge, realisierte Gewinne, ausgezahlte Dividenden und Kursgewinne.
 
 ## Konfiguration
 
-| Option            | Standard           | Bedeutung                                                                                                                                                                     |
-| ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inbox_folder`    | `/share/ing_depot` | Eingangsordner, aus dem PDFs automatisch importiert werden. Leer lassen, um ihn abzuschalten.                                                                                 |
-| `publish_sensors` | `true`             | Kennzahlen des laufenden Jahres als Sensoren an Home Assistant melden.                                                                                                        |
-| `exemption_order` | `0`                | Freistellungsauftrag in Euro (z. B. `1000`). Bei `0` wird die Nutzung nicht angezeigt.                                                                                        |
-| `price_update`    | `daily`            | Online-Kurse von Yahoo Finance: `daily` = einmal täglich nach Börsenschluss (22:30 Uhr), `intraday` = zusätzlich laufend während der Handelszeit, `off` = nur auf Knopfdruck. |
-| `price_interval`  | `15`               | Abstand der Abrufe in Minuten bei `intraday` (5–120).                                                                                                                         |
+| Option                     | Standard           | Bedeutung                                                                                                                                                                     |
+| -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inbox_folder`             | `/share/ing_depot` | Eingangsordner, aus dem PDFs automatisch importiert werden. Leer lassen, um ihn abzuschalten.                                                                                 |
+| `publish_sensors`          | `true`             | Kennzahlen des laufenden Jahres als Sensoren an Home Assistant melden.                                                                                                        |
+| `publish_position_sensors` | `false`            | Zusätzlich je gehaltener Position einen Sensor mit dem aktuellen Kurs melden (siehe [Sensoren](#sensoren)).                                                                   |
+| `exemption_order`          | `0`                | Freistellungsauftrag in Euro (z. B. `1000`). Bei `0` wird die Nutzung nicht angezeigt.                                                                                        |
+| `price_update`             | `daily`            | Online-Kurse von Yahoo Finance: `daily` = einmal täglich nach Börsenschluss (22:30 Uhr), `intraday` = zusätzlich laufend während der Handelszeit, `off` = nur auf Knopfdruck. |
+| `price_interval`           | `15`               | Abstand der Abrufe in Minuten bei `intraday` (5–120).                                                                                                                         |
 
 Der Zugriff erfolgt ausschließlich über Home Assistant Ingress; es werden keine Ports nach außen
 geöffnet.
@@ -140,8 +141,45 @@ Startpunkt in diesem Jahr).
   Vorjahres und minus Käufe des Jahres. Den Kurs zum 31.12. liefert der Jahresdepotauszug oder der
   Online-Abruf; fehlt beides, wird ersatzweise mit dem Einstandswert gerechnet. Verkäufe von Stücken ohne bekannten Kauf
   zählen hier nicht mit.
+- **Interner Zinsfuß**: Rendite, die berücksichtigt, wann wie viel Geld angelegt war (taggenau wie
+  `XINTZINSFUSS` in Excel). Es zählen Käufe samt Gebühren, Verkaufserlöse und Dividenden nach
+  Steuern, die Steuer auf Vorabpauschalen und der Depotwert zum Stichtag. Steuern auf noch nicht
+  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert **seit Beginn** pro Jahr, darunter
+  der des **gewählten Jahres**.
+  - Zeiträume unter einem Jahr werden nicht auf ein Jahr hochgerechnet.
+  - Unter **Alle Depots** werden die Zahlungen aller Depots gemeinsam gerechnet.
+  - Mit Startpunkt beginnt die Rechnung an dessen Stichtag mit dem Kurswert des Auszugs; ein
+    eingetragener Einstandskurs zählt nicht, da das Kaufdatum fehlt. Ein **Startbestand** zählt
+    mit seinem Einstandswert ab dem eingetragenen Datum – trage dort das Kaufdatum ein.
+  - Fehlen Käufe oder Kurse, weicht der Bestand vom jüngsten Depotauszug ab oder gibt es keine
+    eindeutige Lösung, steht dort „–“ mit dem Grund.
 - **Freistellungsauftrag**: rechnerische Nutzung aus Bruttoerträgen plus realisierten Gewinnen –
   eine Näherung, maßgeblich ist die Abrechnung der Bank.
+
+### Verlauf des Depotwerts
+
+Unter dem Monatsverlauf zeigt die Übersicht den Depotwert als Linien-Chart – für das gewählte Jahr
+(bis heute bzw. bis zum 31.12.) oder über **Zeitraum → Gesamte Historie** seit der ersten Buchung
+bzw. dem Startpunkt. Es gilt die Depotauswahl der Übersicht: ein Depot oder alle zusammen.
+
+- **Depotwert**: Bestand des Tages × letzter bekannter Schlusskurs. Den Bestand rechnet das Add-on
+  aus den Buchungen (bzw. dem Startpunkt); als Kurse dienen die täglich abgerufenen Online-Kurse,
+  die nachgeladenen Schlusskurse (siehe unten) und alle übrigen Kurse aus Dokumenten, Home
+  Assistant oder manueller Eingabe. Ohne bekannten Kurs zählt – wie in der Übersicht – der
+  Einstandswert.
+- **Investiertes Kapital** (gestrichelt, abschaltbar): Einstandswert des Bestands an diesem Tag
+  (FIFO, inklusive Kaufgebühren). Der Abstand der beiden Linien ist der Kursgewinn seit Kauf.
+- Das Chart zeigt Werte je Börsentag; Zeiträume über 400 Tage werden auf einen Wert je Woche
+  ausgedünnt. Beim Überfahren mit der Maus stehen Datum und Werte des Tages über dem Chart.
+
+Der Verlauf wird bei jedem Aufruf aus Buchungen und gespeicherten Kursen berechnet – nachträglich
+importierte Abrechnungen oder ein geänderter Startpunkt sind also sofort berücksichtigt.
+
+**Zurückliegende Zeiträume:** Der Online-Kursabruf lädt für alle gehaltenen und früher gehaltenen
+Wertpapiere die Tagesschlusskurse bei Yahoo Finance nach – beim ersten Abruf für den gesamten
+Zeitraum im Bestand, danach nur noch fehlende Tage, höchstens einmal täglich je Wertpapier. Bis
+dahin (oder ohne Online-Abruf) verbindet das Chart nur die vorhandenen Kurse, etwa aus Abrechnungen
+und Depotauszügen.
 
 ### Kurse
 
@@ -216,6 +254,10 @@ eventuelle Probleme.
   `VGWL.DE` für den Vanguard FTSE All-World an Xetra. Das Kürzel findest du auf
   [finance.yahoo.com](https://finance.yahoo.com) über die Suche nach dem Wertpapier.
 - **Abschalten:** Dort lässt sich der Online-Abruf je Wertpapier auch abschalten.
+- **Schlusskurse für den Verlauf:** Für das Chart „Verlauf des Depotwerts“ holt das Add-on die
+  Tagesschlusskurse aller gehaltenen und früher gehaltenen Wertpapiere nach (siehe oben).
+  Fremdwährungen rechnet es mit dem Devisenkurs des jeweiligen Tages um. Diese Kurse dienen nur dem
+  Verlauf; Bewertung und Kennzahlen der Übersicht ändern sich dadurch nicht.
 - **Kurs zum 31.12.:** Fehlt für ein zum Jahresende gehaltenes Wertpapier ein Kurs aus den letzten
   Tagen des Jahres (etwa weil der Jahresdepotauszug fehlt), holt das Add-on den Schlusskurs nach.
   Damit stimmt der „Kursgewinn seit 01.01.“ auch ohne Auszug.
@@ -239,6 +281,27 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 | `sensor.ing_depot_kursgewinn_prozent`       | Kursgewinn seit Kauf in %           |
 | `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
 | `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
+| `sensor.ing_depot_interner_zinsfuss`        | Interner Zinsfuß seit Beginn in %   |
+
+Beim internen Zinsfuß nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
+Zeitraum unter einem Jahr liegt und der Wert daher nicht hochgerechnet ist. Lässt sich ein
+Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert.
+
+#### Sensoren je Position
+
+Mit `publish_position_sensors: true` meldet das Add-on zusätzlich je gehaltener Position einen
+Sensor `sensor.ing_depot_kurs_<isin>` (ISIN in Kleinbuchstaben, z. B.
+`sensor.ing_depot_kurs_ie00b4l5y983`). Die Option funktioniert unabhängig von `publish_sensors`.
+
+- **Zustand:** letzter bekannter Kurs in Euro (`unknown`, solange kein Kurs bekannt ist)
+- **Attribute:** `isin`, `name`, `stueck`, `wert`, `einstand`, `gewinn` (€), `gewinn_prozent`,
+  `kursdatum`, `depots` (Depots, in denen die Position liegt) und `stand`
+
+Liegt dieselbe ISIN in mehreren Depots, gibt es dafür **einen** Sensor über alle Depots zusammen –
+der Kurs ist ja derselbe; Stück, Wert, Einstand und Gewinn sind die Summen. Sensoren von
+Positionen, die nicht mehr im Bestand sind (verkauft, umgetauscht, Abrechnung gelöscht), setzt
+das Add-on auf `unavailable`; das gilt auch für Sensoren aus der Zeit vor einem Neustart des
+Add-ons. Damit eignen sich die Sensoren z. B. für Kurs-Alarme in Automationen.
 
 Die Sensoren werden nach jedem Import und alle 15 Minuten aktualisiert. Nach einem Neustart von
 Home Assistant erscheinen sie erst mit der nächsten Aktualisierung wieder.
@@ -280,7 +343,7 @@ Jahres.
 Datenbank (`depot.db`) und Original-PDFs (`documents/`) liegen im persistenten Add-on-Verzeichnis
 `/data`, das bei Updates erhalten bleibt und in Home-Assistant-Backups des Add-ons enthalten ist.
 Depotdaten werden nicht an Dritte übertragen; der Online-Kursabruf fragt bei Yahoo Finance nur
-ISINs bzw. Kürzel der gehaltenen Wertpapiere ab.
+ISINs bzw. Kürzel der gehaltenen und früher gehaltenen Wertpapiere ab.
 
 ## Support
 
