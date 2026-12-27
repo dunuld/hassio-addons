@@ -15,6 +15,24 @@ export interface ServerConfig {
   /** `null` = kein IP-Filter (lokale Entwicklung) */
   allowedIps: string[] | null;
   version: string;
+  /** Kennzahlen als Sensoren an Home Assistant melden */
+  publishSensors: boolean;
+  /** Token für die Supervisor-API; fehlt außerhalb von Home Assistant */
+  supervisorToken: string | null;
+}
+
+/** Vom Nutzer im Tab „Konfiguration“ gesetzte Add-on-Optionen (`/data/options.json`). */
+export interface AddonOptions {
+  publish_sensors?: boolean;
+}
+
+export function readAddonOptions(dataDir: string): AddonOptions {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(dataDir, 'options.json'), 'utf8'));
+    return parsed && typeof parsed === 'object' ? (parsed as AddonOptions) : {};
+  } catch {
+    return {};
+  }
 }
 
 const isTrue = (value: string | undefined): boolean =>
@@ -31,12 +49,18 @@ function readVersion(): string {
 
 /**
  * Konfiguration aus Umgebungsvariablen:
- * ADDON_MODE, PORT, HOST, DATA_DIR, DB_PATH, STATIC_DIR, ALLOWED_IPS (Komma-getrennt).
- * Im Addon-Modus sind nur der Ingress-Proxy und Loopback erlaubt.
+ * ADDON_MODE, PORT, HOST, DATA_DIR, DB_PATH, STATIC_DIR, ALLOWED_IPS (Komma-getrennt),
+ * SUPERVISOR_TOKEN. Im Addon-Modus sind nur der Ingress-Proxy und Loopback erlaubt; ob Sensoren
+ * gemeldet werden, kommt dort aus den Add-on-Optionen.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  options?: AddonOptions,
+): ServerConfig {
   const addonMode = isTrue(env['ADDON_MODE']);
   const dataDir = resolve(env['DATA_DIR'] ?? (addonMode ? '/data' : '.data'));
+  const addon = options ?? (addonMode ? readAddonOptions(dataDir) : {});
+  const supervisorToken = env['SUPERVISOR_TOKEN']?.trim() || null;
   const explicitIps = env['ALLOWED_IPS']
     ?.split(',')
     .map((ip) => ip.trim())
@@ -56,5 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         ? [INGRESS_PROXY_IP, '127.0.0.1', '::1']
         : null,
     version: readVersion(),
+    publishSensors: supervisorToken !== null && addon.publish_sensors !== false,
+    supervisorToken,
   };
 }

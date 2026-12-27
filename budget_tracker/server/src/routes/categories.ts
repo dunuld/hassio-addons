@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Category, CategoryInput, CategoryKind } from '../../../shared/api-types.js';
 import { badRequest, conflict, isUniqueViolation, notFound, parseId } from '../http-error.js';
 
-const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer'];
+const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer', 'savings'];
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 function toCategory(row: Record<string, unknown>): Category {
@@ -30,7 +30,7 @@ function validate(input: Partial<CategoryInput>, partial: boolean): void {
   }
   if (!partial || input.kind !== undefined) {
     if (!KINDS.includes(input.kind as CategoryKind))
-      throw badRequest('Ungültiger Typ (expense, income, transfer)');
+      throw badRequest('Ungültiger Typ (expense, income, transfer, savings)');
   }
   if (input.sort !== undefined && !Number.isSafeInteger(input.sort)) {
     throw badRequest('sort muss eine Ganzzahl sein');

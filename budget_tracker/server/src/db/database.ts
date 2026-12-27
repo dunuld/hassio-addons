@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureDefaultCategories, seedDefaults } from './seed.js';
+import { ensureDefaultCategories, ensureSavingsCategory, seedDefaults } from './seed.js';
 
 /** Kapselt den SQLite-Treiber (node:sqlite); bei Bedarf gegen better-sqlite3 austauschbar. */
 export type Database = DatabaseSync;
@@ -80,6 +80,40 @@ function ensureAdditiveColumns(db: Database): void {
 const schemaSql = (): string => readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 /**
+ * Kategorie-Typ `savings` (1.8.0): Die CHECK-Bedingung von `categories.kind` lässt sich in SQLite
+ * nicht nachträglich ändern. Bestehende v3-Datenbanken erhalten daher einmalig eine neu
+ * aufgebaute Tabelle `categories` mit der Definition aus `schema.sql` – gleiche IDs und Inhalte,
+ * daher ohne Datenverlust. Regeln, Buchungen und Vormerkungen verweisen weiter über die ID darauf;
+ * Index und Trigger der Fallback-Kategorien legt `ensureDefaultCategories()` danach wieder an.
+ * Läuft außerhalb einer Transaktion, weil sich `foreign_keys` nur dort umschalten lässt (sonst
+ * würde `DROP TABLE` Regeln löschen und Zuordnungen leeren). Gibt `true` zurück, wenn umgebaut wurde.
+ */
+export function ensureCategoryKinds(db: Database): boolean {
+  const current = db
+    .prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'categories'")
+    .get()?.['sql'];
+  if (typeof current !== 'string' || current.includes("'savings'")) return false;
+
+  const ddl = /CREATE TABLE categories \([\s\S]*?\n\);/.exec(schemaSql())?.[0];
+  if (!ddl) throw new Error('schema.sql: Definition der Tabelle categories nicht gefunden');
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    transaction(db, () => {
+      db.exec(ddl.replace('CREATE TABLE categories', 'CREATE TABLE categories_new'));
+      db.exec(
+        `INSERT INTO categories_new (id, name, color, kind, sort, is_default)
+         SELECT id, name, color, kind, sort, is_default FROM categories`,
+      );
+      db.exec('DROP TABLE categories');
+      db.exec('ALTER TABLE categories_new RENAME TO categories');
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+  return true;
+}
+
+/**
  * Öffnet (oder erstellt) die Datenbank, wendet das Schema an und legt bei der
  * Erstinitialisierung die Standardkategorien und -regeln an.
  * `file` = Dateipfad oder `:memory:` (Tests).
@@ -103,8 +137,8 @@ export function openDatabase(file: string): Database {
 /**
  * Legt eine neue Datenbank mit dem aktuellen Schema an. Es gibt keine Migrationen:
  * Datenbanken mit anderer Schema-Version werden abgelehnt. Ergänzungen aus
- * {@link ADDITIVE_SCHEMA_SQL} und {@link ADDITIVE_COLUMNS} werden bei jedem Start (idempotent)
- * angelegt.
+ * {@link ADDITIVE_SCHEMA_SQL}, {@link ADDITIVE_COLUMNS} und {@link ensureCategoryKinds} sowie die
+ * Kategorie „Sparen & Anlegen“ werden bei jedem Start (idempotent) ergänzt.
  */
 function initSchema(db: Database): void {
   const version = Number(db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0);
@@ -114,6 +148,7 @@ function initSchema(db: Database): void {
         'Bitte budget.db löschen – sie wird beim nächsten Start neu angelegt.',
     );
   }
+  if (version === SCHEMA_VERSION) ensureCategoryKinds(db);
   transaction(db, () => {
     if (version === 0) {
       db.exec(schemaSql());
@@ -122,6 +157,7 @@ function initSchema(db: Database): void {
     db.exec(ADDITIVE_SCHEMA_SQL);
     ensureAdditiveColumns(db);
     ensureDefaultCategories(db);
+    ensureSavingsCategory(db);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }

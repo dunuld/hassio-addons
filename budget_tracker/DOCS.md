@@ -20,7 +20,12 @@ Home Assistant Add-ons:
 
 ## Konfiguration
 
-Das Add-on benötigt keine Konfiguration – es gibt keine Optionen im Tab **Konfiguration**.
+Im Tab **Konfiguration**:
+
+| Option            | Standard | Beschreibung                                                                                   |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `publish_sensors` | `true`   | Ausgaben, Einnahmen, Saldo und Kontostände als [Sensoren](#sensoren) an Home Assistant melden. |
+
 Der Zugriff erfolgt ausschließlich über Home Assistant Ingress; es werden keine Ports nach außen
 geöffnet.
 
@@ -71,14 +76,36 @@ fälschlich erkannt, ordne sie einfach manuell einer anderen Kategorie zu – ma
 werden nie überschrieben. Die Erkennung läuft beim Import, beim Löschen von Auszügen oder Konten
 und bei **Regeln neu anwenden**.
 
+#### Sparen & Anlegen
+
+Lastschriften für Sparpläne und Überweisungen aufs Depot-Verrechnungskonto sind kein Konsum,
+sondern Vermögensaufbau. Dafür gibt es den Kategorie-Typ **Sparen** mit der Standardkategorie
+**Sparen & Anlegen**. Buchungen dieses Typs zählen nicht zu den Ausgaben, verschwinden aber auch
+nicht wie Umbuchungen aus der Auswertung: Übersicht, Verlauf und Jahr zeigen sie getrennt, dazu
+die **Sparquote** (gespart ÷ Einnahmen in Prozent).
+
+Die Standardregeln ordnen Abbuchungen mit `SPARPLAN`, `WERTPAPIER`, `VERRECHNUNGSKONTO` oder dem
+Wort `DEPOT` in Empfänger oder Verwendungszweck zu (Priorität 25, „Nur Ausgang“). Gutschriften aus
+dem Depot, z. B. Erträge oder Verkäufe, bleiben davon unberührt; soll eine Entnahme das Sparen
+mindern, lege dafür eine eigene Regel mit „Nur Eingang“ an. Weitere Sparkategorien, z. B.
+„Bausparen“, legst du unter **Einstellungen → Kategorien** mit dem Typ „Sparen“ an.
+
+Bei einem Update von einer Version vor 1.8.0 wird „Sparen & Anlegen“ samt Regeln einmalig
+ergänzt; vorhandene Kategorien und Regeln bleiben unverändert. Gibt es schon eine Kategorie mit
+diesem Namen, wird nichts angelegt. Bereits importierte Buchungen ordnet **Einstellungen → Regeln →
+Regeln neu anwenden** zu – Buchungen, die du bisher manuell z. B. „Umbuchungen“ zugeordnet hast,
+ordnest du von Hand um. Löschst du die Kategorie, bleibt sie gelöscht.
+
 ### Monatsübersicht
 
-- Die Startseite zeigt Einnahmen, Ausgaben und Saldo des gewählten Monats.
+- Die Startseite zeigt Einnahmen, Ausgaben, **Sparen** samt Sparquote und den **frei verfügbaren
+  Rest** (Einnahmen − Ausgaben − Sparen) des gewählten Monats.
 - Unter **Kontostände zum Monatsende** steht für jedes Konto der neue Saldo seines Auszugs aus
   diesem Monat, bei mehreren Konten auch die Gesamtsumme. Fehlt der Auszug eines Kontos für den
   Monat, wird der letzte frühere Saldo mit dem Hinweis „Stand <Monat>“ angezeigt. Es zählen die
   Konten der aktuellen Kontoauswahl.
-- Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie.
+- Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie; darunter stehen die Kategorien
+  vom Typ „Sparen“ mit Buchungen in diesem Monat.
 - Ein Klick auf eine Kategorie öffnet die gefilterte Transaktionsliste.
 - Mit den Pfeilen navigierst du zwischen den Monaten.
 - Beim Öffnen zeigt die Übersicht den aktuellen oder den letzten Monat – je nach
@@ -103,7 +130,9 @@ und bei **Regeln neu anwenden**.
 
 ### Verlauf
 
-- Mehrere Monate lassen sich in einem gestapelten Balkendiagramm vergleichen.
+- Mehrere Monate lassen sich in einem gestapelten Balkendiagramm vergleichen. Neben den Ausgaben
+  steht je Monat ein eigener Balken für **Sparen**; die Tabelle führt die Sparkategorien unter
+  „Sparen & Anlegen“ getrennt auf.
 - Der Zeitraum wird über die Monatsauswahl festgelegt (maximal 120 Monate).
 - Voreingestellt sind die letzten 6 Monate bis zum aktuellen bzw. – bei **Monat beim Öffnen**
   „Letzter Monat“ – bis zum letzten Monat.
@@ -114,12 +143,13 @@ Die Seite **Jahr** fasst ein Kalenderjahr zusammen, z. B. für die Jahresplanung
 Steuererklärung. Mit den Pfeilen wechselst du das Jahr; beim Öffnen ist das Jahr des Startmonats
 gewählt (**Monat beim Öffnen**).
 
-- **Einnahmen, Ausgaben und Saldo** des Jahres, jeweils mit dem Wert des Vorjahres und der
-  Veränderung.
-- **Monate**: Einnahmen, Ausgaben und Saldo je Monat als Tabelle mit Jahressumme und Vorjahr.
-- **Kategorien**: getrennt nach Einnahmen und Ausgaben je Kategorie die Jahressumme, der
-  **Monatsdurchschnitt**, die Summe im Vorjahr und die Veränderung (grün = besser für den Saldo,
-  also mehr Einnahmen oder weniger Ausgaben). Der Durchschnitt teilt durch die Zahl der Monate mit
+- **Einnahmen, Ausgaben, Sparen (mit Sparquote) und frei verfügbar** des Jahres, jeweils mit dem
+  Wert des Vorjahres und der Veränderung.
+- **Monate**: Einnahmen, Ausgaben, Sparen, frei verfügbarer Rest und Sparquote je Monat als
+  Tabelle mit Jahressumme und Vorjahr.
+- **Kategorien**: getrennt nach Einnahmen, Ausgaben und Sparen je Kategorie die Jahressumme, der
+  **Monatsdurchschnitt**, die Summe im Vorjahr und die Veränderung (grün = besser, also mehr
+  Einnahmen, weniger Ausgaben oder mehr gespart). Der Durchschnitt teilt durch die Zahl der Monate mit
   Buchungen – im laufenden Jahr oder im ersten Jahr mit Auszügen also nicht durch 12. Kategorien
   ohne Buchungen in beiden Jahren werden ausgeblendet.
 
@@ -134,7 +164,8 @@ CSV-Dateien lassen sich in Excel, LibreOffice oder Numbers öffnen und weiter au
   IBAN, Art, Empfänger, Verwendungszweck, Betrag, Kategorie und Kategorietyp. Für die
   Steuererklärung z. B. Kategorie „Versicherungen“ wählen und Monat für Monat exportieren – oder
   in der Jahresübersicht alle Buchungen des Jahres auf einmal.
-- **Jahr → Jahresübersicht als CSV**: die Monatstabelle (mit Summe, Vorjahr und Veränderung) und
+- **Jahr → Jahresübersicht als CSV**: die Monatstabelle mit Einnahmen, Ausgaben, Sparen, Saldo
+  (frei verfügbar) und Sparquote in Prozent (mit Summe, Vorjahr und Veränderung) und
   darunter je Kategorie die zwölf Monatswerte, Summe, Monatsdurchschnitt, Vorjahr und Veränderung.
 - **Jahr → Buchungen <Jahr> als CSV**: alle Buchungen des Jahres im gewählten Konto, Spalten wie
   oben.
@@ -146,7 +177,8 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
 
 ### Einstellungen
 
-- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ) oder bestehende löschen. Buchungen
+- **Kategorien**: Neue Kategorien anlegen (Name, Farbe, Typ: Ausgabe, Einnahme, Sparen oder
+  Umbuchung) oder bestehende löschen. Buchungen
   ohne passende Regel landen in einer der beiden Standardkategorien: Abbuchungen in „Sonstiges“,
   Gutschriften in „Sonstige Einnahmen“. Beide sind mit „Standard“ markiert und können nicht
   gelöscht werden; Buchungen einer gelöschten Kategorie fallen ebenso je nach Vorzeichen auf eine
@@ -247,6 +279,27 @@ Zuordnungen siehst du im Tab Datensicherung; dort lassen sie sich auch verwerfen
    gelöschte Standardkategorien und -regeln nicht zurückkommen).
 4. Die Kontoauszüge erneut hochladen – manuelle Zuordnungen werden dabei wiederhergestellt.
 
+### Sensoren
+
+Mit `publish_sensors: true` stellt das Add-on diese Sensoren in Home Assistant bereit (Beträge in €):
+
+| Entität                                   | Inhalt                                                            |
+| ----------------------------------------- | ----------------------------------------------------------------- |
+| `sensor.haushaltsbuch_ausgaben_monat`     | Ausgaben des jüngsten importierten Monats (positiver Betrag)      |
+| `sensor.haushaltsbuch_einnahmen_monat`    | Einnahmen des jüngsten importierten Monats                        |
+| `sensor.haushaltsbuch_saldo_monat`        | Saldo (Einnahmen minus Ausgaben) des jüngsten importierten Monats |
+| `sensor.haushaltsbuch_kontostand_<konto>` | Kontostand je Konto laut jüngstem Auszug                          |
+
+- Die Monatswerte entsprechen der **Monatsübersicht** mit „Alle Konten“: Umbuchungen zählen nicht,
+  Konten mit abgeschaltetem „In ‚Alle Konten‘“ fließen nicht ein. Der Monat steht im Attribut
+  `monat` (z. B. `2026-11`); maßgeblich ist der jüngste Auszug dieser Konten.
+- `<konto>` sind die letzten vier Ziffern der IBAN (z. B. `sensor.haushaltsbuch_kontostand_3000`),
+  bei gleichen Endziffern zweier Konten die ganze IBAN in Kleinbuchstaben. Das Attribut `stand`
+  nennt den letzten Tag des Auszugsmonats, `iban` die IBAN; der Anzeigename enthält den Kontonamen.
+- Aktualisiert wird beim Start des Add-ons und nach jeder Änderung in der Oberfläche (Import,
+  Löschen, **Regeln neu anwenden**, Zuordnungen, Datensicherung einspielen …). Sensoren gelöschter
+  Konten werden entfernt.
+
 ### Darstellung
 
 Über den Theme-Umschalter in der Navigation wählst du zwischen Hell, Dunkel und System. Im Modus
@@ -275,8 +328,9 @@ Zuordnungen stellst du über eine vorher erstellte [Datensicherung](#datensicher
 
 - Es werden **nur ING-Kontoauszüge** unterstützt. Das Parser-Interface ist für weitere Banken
   vorbereitet, diese sind aber noch nicht implementiert.
-- Das Add-on stellt **keine Sensoren oder Entitäten** bereit – es ist nur über die Weboberfläche
-  (Ingress) erreichbar.
+- Die [Sensoren](#sensoren) sind reine Anzeige-Entitäten ohne eindeutige ID; sie lassen sich in
+  Home Assistant nicht umbenennen oder einem Bereich zuordnen und erscheinen nach einem Neustart
+  von Home Assistant erst mit der nächsten Änderung oder dem nächsten Start des Add-ons wieder.
 - Die Kategorisierung ist **regelbasiert** (Keyword-/Regex-Abgleich), nicht KI-gestützt.
 - Unterstützte Architekturen: `amd64`, `aarch64`.
 

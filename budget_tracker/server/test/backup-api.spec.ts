@@ -414,6 +414,26 @@ describe('POST api/backup/import – Kategorien und Regeln', () => {
     });
   });
 
+  it('stellt Kategorien vom Typ Sparen wieder her (ohne Fallback-Kennzeichen)', async () => {
+    const result = (
+      await importBackup(
+        emptyBackup({
+          categories: [
+            { name: 'Bausparen', color: '#00796b', kind: 'savings', sort: 7, isDefault: true },
+          ],
+        }),
+      ).expect(200)
+    ).body as BackupImportResult;
+    expect(result).toMatchObject({ categoriesCreated: 1, warnings: [] });
+    const categories = (await request(app).get('/api/categories')).body as Category[];
+    expect(categories.find((c) => c.name === 'Bausparen')).toMatchObject({
+      kind: 'savings',
+      isDefault: false,
+    });
+    const exported = (await request(app).get('/api/backup').expect(200)).body as Backup;
+    expect(exported.categories.find((c) => c.name === 'Bausparen')?.kind).toBe('savings');
+  });
+
   it('ändert den Typ einer Standardkategorie nicht', async () => {
     const result = (
       await importBackup(

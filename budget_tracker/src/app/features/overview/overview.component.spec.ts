@@ -15,7 +15,9 @@ describe('OverviewComponent', () => {
     month: 1,
     incomeCents: 300000,
     expenseCents: -120000,
-    balanceCents: 180000,
+    savingsCents: -30000,
+    balanceCents: 150000,
+    savingsRate: 10,
     categories: [
       {
         categoryId: 1,
@@ -40,6 +42,22 @@ describe('OverviewComponent', () => {
         kind: 'income',
         totalCents: 300000,
         count: 1,
+      },
+      {
+        categoryId: 4,
+        name: 'Sparen & Anlegen',
+        color: '#009688',
+        kind: 'savings',
+        totalCents: -30000,
+        count: 2,
+      },
+      {
+        categoryId: 5,
+        name: 'Bausparen',
+        color: '#00796b',
+        kind: 'savings',
+        totalCents: 0,
+        count: 0,
       },
     ],
     accountBalances: [],
@@ -90,7 +108,7 @@ describe('OverviewComponent', () => {
     expect(report).toBeTruthy();
     expect(report!.incomeCents).toBe(300000);
     expect(report!.expenseCents).toBe(-120000);
-    expect(report!.balanceCents).toBe(180000);
+    expect(report!.balanceCents).toBe(150000);
   });
 
   it('should display expense categories in table', async () => {
@@ -106,6 +124,48 @@ describe('OverviewComponent', () => {
 
     const categories = component.expenseCategories();
     expect(categories.length).toBe(2);
+  });
+
+  it('zeigt Sparen mit Sparquote und den frei verfügbaren Rest (#65)', async () => {
+    const fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+    httpMock.expectOne((req) => req.url.includes('api/reports/monthly')).flush(createMockReport());
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const cards = Array.from(el.querySelectorAll('.card')).map((c) =>
+      c.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(cards).toHaveLength(4);
+    expect(cards[2]).toContain('Sparen');
+    expect(cards[2]).toContain('-300,00');
+    expect(cards[2]).toContain('Sparquote 10 %');
+    expect(cards[3]).toContain('Frei verfügbar');
+    expect(cards[3]).toContain('1.500,00');
+
+    // Sparen zählt nicht zu den Ausgaben; Sparkategorien ohne Buchungen entfallen
+    expect(fixture.componentInstance.expenseCategories().map((c) => c.name)).toEqual([
+      'Lebensmittel',
+      'Miete',
+    ]);
+    const rows = Array.from(el.querySelectorAll('.savings-table tbody tr'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain('Sparen & Anlegen');
+    expect(rows[0]!.textContent).toContain('-300,00');
+  });
+
+  it('zeigt ohne Einnahmen keine Sparquote', async () => {
+    const fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+    httpMock
+      .expectOne((req) => req.url.includes('api/reports/monthly'))
+      .flush({ ...createMockReport(), incomeCents: 0, savingsRate: null });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.card.savings')?.textContent,
+    ).toContain('Sparquote –');
   });
 
   it('should show empty message when API error', async () => {
@@ -208,7 +268,9 @@ describe('OverviewComponent', () => {
       month: 1,
       incomeCents: 300000,
       expenseCents: 0,
+      savingsCents: 0,
       balanceCents: 300000,
+      savingsRate: 0,
       categories: [
         {
           categoryId: 3,

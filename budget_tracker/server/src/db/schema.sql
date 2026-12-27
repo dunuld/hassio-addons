@@ -6,7 +6,8 @@ CREATE TABLE categories (
   name       TEXT    NOT NULL UNIQUE COLLATE NOCASE CHECK (length(trim(name)) > 0),
   color      TEXT    NOT NULL DEFAULT '#9e9e9e'
                      CHECK (color GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'),
-  kind       TEXT    NOT NULL CHECK (kind IN ('expense', 'income', 'transfer')),
+  -- savings (seit 1.8.0): bestehende Datenbanken baut ensureCategoryKinds() (database.ts) um
+  kind       TEXT    NOT NULL CHECK (kind IN ('expense', 'income', 'transfer', 'savings')),
   sort       INTEGER NOT NULL DEFAULT 0,
   -- Fallback-Kategorie je Typ ("Sonstiges" für Ausgaben, "Sonstige Einnahmen" für Einnahmen),
   -- nicht löschbar. Eindeutigkeit je Typ, Lösch-Schutz und Rückfall-Trigger legt

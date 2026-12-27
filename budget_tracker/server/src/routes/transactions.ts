@@ -1,22 +1,22 @@
 import { Router, type Request } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Rule, TransactionPatch, TransactionPatchResult } from '../../../shared/api-types.js';
+import type {
+  CategoryKind,
+  Rule,
+  TransactionPatch,
+  TransactionPatchResult,
+} from '../../../shared/api-types.js';
 import { Categorizer, defaultRulePattern } from '../categorization/categorizer.js';
 import { accountScope } from '../accounts.js';
 import { amount, attachment, csvDate, toCsv, type CsvCell } from '../csv.js';
 import { accountIdParam, badRequest, intParam, notFound, parseId } from '../http-error.js';
 import { monthStart, nextMonthStart } from '../month.js';
+import { KIND_LABELS } from '../services/report.service.js';
 import { toTransaction } from '../transaction-dto.js';
 import { ruleFromInput, RULE_DEFAULTS, toRule, trimmed } from './rules.js';
 
 const TX_SELECT = `SELECT t.*, s.account_id FROM transactions t
                      JOIN statements s ON s.id = t.statement_id`;
-
-const KIND_LABELS: Record<string, string> = {
-  expense: 'Ausgabe',
-  income: 'Einnahme',
-  transfer: 'Umbuchung',
-};
 
 /**
  * Filter der Transaktionsliste aus den Query-Parametern: Konto, Monat (`year` + `month`) oder
@@ -113,7 +113,9 @@ export function transactionsRouter(db: DatabaseSync): Router {
         String(row['purpose']),
         amount(Number(row['amount_cents'])),
         row['category_name'] !== null ? String(row['category_name']) : '',
-        row['category_kind'] !== null ? KIND_LABELS[String(row['category_kind'])]! : '',
+        row['category_kind'] !== null
+          ? KIND_LABELS[String(row['category_kind']) as CategoryKind]
+          : '',
       ]),
     ];
     res

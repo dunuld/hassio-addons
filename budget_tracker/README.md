@@ -16,7 +16,10 @@ automatisch ausgelesen, anhand von Regeln kategorisiert und als Diagramme darges
 - **PDF-Import** von ING-Girokonto-Auszügen inkl. Saldo-Prüfung und Duplikaterkennung
 - **Mehrere Konten** mit Kontoauswahl, Kontoständen und automatischer Erkennung von Umbuchungen
 - **Regelbasierte Kategorisierung** mit anpassbaren Kategorien und Regeln
-- **Monatsübersicht** mit Einnahmen, Ausgaben, Saldo und Ausgaben nach Kategorie
+- **Monatsübersicht** mit Einnahmen, Ausgaben, Sparen samt Sparquote, frei verfügbarem Rest und
+  Ausgaben nach Kategorie
+- **Sparen & Anlegen**: Sparpläne und Depot-Überweisungen zählen als Vermögensaufbau, nicht als
+  Ausgabe
 - **Transaktionsliste** mit Filtern und direkter Kategorie-Zuordnung
 - **Verlauf** über mehrere Monate als gestapeltes Balkendiagramm
 - **Jahresübersicht** mit Monatstabelle, Summen und Monatsdurchschnitt je Kategorie und

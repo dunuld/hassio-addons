@@ -25,6 +25,11 @@ export interface AppOptions {
   version?: string;
   /** Ablage der hochgeladenen PDFs; fehlt es, werden keine Dateien gespeichert. */
   uploadsDir?: string | null;
+  /**
+   * Wird nach jeder erfolgreichen ändernden API-Anfrage aufgerufen (Import, Löschen, Regeln neu
+   * anwenden, Zuordnungen, Datensicherung …), z. B. um die Sensoren zu aktualisieren.
+   */
+  onChange?: () => void;
 }
 
 /** Entfernt das IPv4-mapped-Präfix (`::ffff:172.30.32.2` → `172.30.32.2`). */
@@ -70,6 +75,17 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   });
 
   const api = express.Router();
+  const onChange = options.onChange;
+  if (onChange) {
+    api.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+        res.on('finish', () => {
+          if (res.statusCode < 400) onChange();
+        });
+      }
+      next();
+    });
+  }
   // Datensicherungen mit vielen manuellen Zuordnungen dürfen größer sein (erster Parser gewinnt).
   api.use('/backup', express.json({ limit: MAX_BACKUP_BYTES }));
   api.use(express.json({ limit: '1mb' }));

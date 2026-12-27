@@ -1,5 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { CategoryKind, RuleField, RuleMatchType } from '../../../shared/api-types.js';
+import type {
+  CategoryKind,
+  RuleDirection,
+  RuleField,
+  RuleMatchType,
+} from '../../../shared/api-types.js';
 
 /** Fallback-Kategorie für Abbuchungen ohne passende Regel. */
 export const DEFAULT_CATEGORY_NAME = 'Sonstiges';
@@ -24,6 +29,7 @@ interface SeedRule {
   field?: RuleField;
   matchType?: RuleMatchType;
   priority?: number;
+  direction?: RuleDirection;
 }
 
 interface SeedCategory {
@@ -48,9 +54,13 @@ const word = (pattern: string, priority = 50, field: RuleField = 'any'): SeedRul
   matchType: 'regex',
 });
 
+/** Standardkategorie vom Typ „Sparen“ (seit 1.8.0, siehe {@link ensureSavingsCategory}). */
+export const SAVINGS_CATEGORY_NAME = 'Sparen & Anlegen';
+
 /**
  * Vordefinierte Kategorien und Regeln. Prioritäten: kleinere Zahl wird zuerst geprüft.
- * 10 Umbuchungen, 20 Einnahmen, 30 spezifische Abos, 50 Händler, 60 generische Begriffe, 80–90 Sammeldienste.
+ * 10 Umbuchungen, 20 Einnahmen, 25 Sparen, 30 spezifische Abos, 50 Händler, 60 generische Begriffe,
+ * 80–90 Sammeldienste.
  */
 export const SEED_CATEGORIES: SeedCategory[] = [
   {
@@ -164,6 +174,19 @@ export const SEED_CATEGORIES: SeedCategory[] = [
     ],
   },
   {
+    name: SAVINGS_CATEGORY_NAME,
+    color: '#009688',
+    kind: 'savings',
+    // Nur Abbuchungen: Sparplan-Lastschriften und Überweisungen aufs Depot-Verrechnungskonto.
+    // Gutschriften aus dem Depot (Erträge, Verkäufe) bleiben unberührt.
+    rules: [
+      { ...contains('SPARPLAN', 25), direction: 'out' },
+      { ...contains('WERTPAPIER', 25), direction: 'out' },
+      { ...contains('VERRECHNUNGSKONTO', 25), direction: 'out' },
+      { ...word('DEPOT', 25), direction: 'out' },
+    ],
+  },
+  {
     name: 'Umbuchungen',
     color: '#9e9e9e',
     kind: 'transfer',
@@ -182,9 +205,6 @@ export function seedDefaults(db: DatabaseSync): void {
   const insertCategory = db.prepare(
     'INSERT INTO categories (name, color, kind, sort, is_default) VALUES (?, ?, ?, ?, ?)',
   );
-  const insertRule = db.prepare(
-    'INSERT INTO rules (category_id, field, match_type, pattern, priority) VALUES (?, ?, ?, ?, ?)',
-  );
   SEED_CATEGORIES.forEach((category, index) => {
     const isDefault = isDefaultSeed(category) ? 1 : 0;
     const { lastInsertRowid } = insertCategory.run(
@@ -194,16 +214,61 @@ export function seedDefaults(db: DatabaseSync): void {
       (index + 1) * 10,
       isDefault,
     );
-    for (const rule of category.rules) {
-      insertRule.run(
-        lastInsertRowid,
-        rule.field ?? 'any',
-        rule.matchType ?? 'contains',
-        rule.pattern,
-        rule.priority ?? 50,
-      );
-    }
+    insertSeedRules(db, Number(lastInsertRowid), category.rules);
   });
+}
+
+function insertSeedRules(db: DatabaseSync, categoryId: number, rules: SeedRule[]): void {
+  const insertRule = db.prepare(
+    `INSERT INTO rules (category_id, field, match_type, pattern, priority, direction)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  );
+  for (const rule of rules) {
+    insertRule.run(
+      categoryId,
+      rule.field ?? 'any',
+      rule.matchType ?? 'contains',
+      rule.pattern,
+      rule.priority ?? 50,
+      rule.direction ?? 'any',
+    );
+  }
+}
+
+/**
+ * Schlüssel in der Tabelle `settings`: gesetzt, sobald die Kategorie „Sparen & Anlegen“ einmal
+ * angelegt (oder bewusst übersprungen) wurde. Löscht der Nutzer sie danach, bleibt sie gelöscht.
+ */
+export const SAVINGS_SEEDED_KEY = 'seed.savingsCategory';
+
+function markSavingsSeeded(db: DatabaseSync): void {
+  db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(
+    SAVINGS_SEEDED_KEY,
+    'true',
+  );
+}
+
+/**
+ * Ergänzt in bestehenden Datenbanken (vor 1.8.0) einmalig die Kategorie „Sparen & Anlegen“ mit
+ * ihren Standardregeln. Vorhandene Kategorien und Regeln bleiben unverändert: Gibt es bereits
+ * eine Kategorie dieses Namens (gleich welchen Typs), wird nichts angelegt. Die neue Kategorie
+ * steht hinter den vorhandenen; bestehende Buchungen ordnet erst „Regeln neu anwenden“ zu.
+ * Gibt die ID der angelegten Kategorie zurück, sonst `null`.
+ */
+export function ensureSavingsCategory(db: DatabaseSync): number | null {
+  if (db.prepare('SELECT 1 FROM settings WHERE key = ?').get(SAVINGS_SEEDED_KEY)) return null;
+  markSavingsSeeded(db);
+  if (db.prepare('SELECT 1 FROM categories WHERE name = ?').get(SAVINGS_CATEGORY_NAME)) return null;
+
+  const seed = SEED_CATEGORIES.find((c) => c.name === SAVINGS_CATEGORY_NAME)!;
+  const { lastInsertRowid } = db
+    .prepare(
+      `INSERT INTO categories (name, color, kind, sort)
+       VALUES (?, ?, ?, (SELECT COALESCE(MAX(sort), 0) + 10 FROM categories WHERE is_default = 0))`,
+    )
+    .run(seed.name, seed.color, seed.kind);
+  insertSeedRules(db, Number(lastInsertRowid), seed.rules);
+  return Number(lastInsertRowid);
 }
 
 /**
@@ -249,7 +314,7 @@ END;
 export function ensureDefaultCategories(db: DatabaseSync): Record<DefaultCategoryKind, number> {
   // Fallback-Kategorien anderer Typen (z. B. per API umgestellt) wieder zu normalen machen.
   db.prepare(
-    "UPDATE categories SET is_default = 0 WHERE is_default = 1 AND kind = 'transfer'",
+    "UPDATE categories SET is_default = 0 WHERE is_default = 1 AND kind NOT IN ('expense', 'income')",
   ).run();
   db.exec(DEFAULT_CATEGORY_DDL);
   return {

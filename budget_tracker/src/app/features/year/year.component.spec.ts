@@ -11,21 +11,45 @@ const zeroMonths = () =>
     month: i + 1,
     incomeCents: 0,
     expenseCents: 0,
+    savingsCents: 0,
     balanceCents: 0,
+    savingsRate: null as number | null,
   }));
 
 const createReport = (year = 2026): YearlyReport => {
   const months = zeroMonths();
-  months[0] = { month: 1, incomeCents: 300000, expenseCents: -2000, balanceCents: 298000 };
-  months[2] = { month: 3, incomeCents: 0, expenseCents: -500, balanceCents: -500 };
+  months[0] = {
+    month: 1,
+    incomeCents: 300000,
+    expenseCents: -2000,
+    savingsCents: -30000,
+    balanceCents: 268000,
+    savingsRate: 10,
+  };
+  months[2] = {
+    month: 3,
+    incomeCents: 0,
+    expenseCents: -500,
+    savingsCents: 0,
+    balanceCents: -500,
+    savingsRate: null,
+  };
   return {
     year,
     incomeCents: 300000,
     expenseCents: -2500,
-    balanceCents: 297500,
+    savingsCents: -30000,
+    balanceCents: 267500,
+    savingsRate: 10,
     months,
     monthCount: 2,
-    previous: { incomeCents: 200000, expenseCents: -6000, balanceCents: 194000 },
+    previous: {
+      incomeCents: 200000,
+      expenseCents: -6000,
+      savingsCents: -10000,
+      balanceCents: 184000,
+      savingsRate: 5,
+    },
     categories: [
       {
         categoryId: 1,
@@ -46,6 +70,16 @@ const createReport = (year = 2026): YearlyReport => {
         totalCents: -2500,
         averageCents: -1250,
         previousTotalCents: -6000,
+      },
+      {
+        categoryId: 4,
+        name: 'Sparen & Anlegen',
+        color: '#009688',
+        kind: 'savings',
+        months: [-30000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        totalCents: -30000,
+        averageCents: -15000,
+        previousTotalCents: -10000,
       },
       {
         categoryId: 3,
@@ -126,7 +160,7 @@ describe('YearComponent', () => {
   it('zeigt Summen mit Vorjahr, Monatstabelle und Kategorien', async () => {
     const { el } = await render();
     const cards = el.querySelectorAll('.card');
-    expect(cards.length).toBe(3);
+    expect(cards.length).toBe(4);
     expect(cards[0]!.textContent).toContain('3.000,00');
     expect(cards[0]!.textContent).toContain('Vorjahr 2.000,00');
     expect(cards[0]!.textContent).toContain('+1.000,00');
@@ -140,7 +174,7 @@ describe('YearComponent', () => {
     const groups = Array.from(el.querySelectorAll('table.categories tr.group')).map((g) =>
       g.textContent?.trim(),
     );
-    expect(groups).toEqual(['Einnahmen', 'Ausgaben']);
+    expect(groups).toEqual(['Einnahmen', 'Ausgaben', 'Sparen & Anlegen']);
     const text = el.querySelector('table.categories')!.textContent!;
     expect(text).toContain('Gehalt');
     expect(text).toContain('Lebensmittel');
@@ -156,6 +190,42 @@ describe('YearComponent', () => {
     // Weniger ausgegeben als im Vorjahr → positiv
     expect(cells[4]!.classList).toContain('positive');
     expect(cells[4]!.textContent).toContain('+35,00');
+  });
+
+  it('zeigt Sparen mit Sparquote und bewertet mehr Sparen als besser (#65)', async () => {
+    const { el } = await render();
+    const savingsCard = el.querySelector('.card.savings')!;
+    expect(savingsCard.textContent).toContain('Sparquote 10 %');
+    expect(savingsCard.textContent).toContain('-300,00');
+    expect(savingsCard.textContent).toContain('Vorjahr -100,00');
+    expect(el.querySelector('.card.balance')?.textContent).toContain('Frei verfügbar');
+    expect(el.querySelector('.card.balance')?.textContent).toContain('2.675,00');
+
+    const headers = Array.from(el.querySelectorAll('table.months thead th')).map((th) =>
+      th.textContent?.trim(),
+    );
+    expect(headers).toEqual([
+      'Monat',
+      'Einnahmen',
+      'Ausgaben',
+      'Sparen',
+      'Frei verfügbar',
+      'Sparquote',
+    ]);
+    const january = el.querySelectorAll('table.months tbody tr')[0]!.querySelectorAll('td');
+    expect(january[3]!.textContent).toContain('-300,00');
+    expect(january[5]!.textContent?.trim()).toBe('10 %');
+    // Ohne Einnahmen keine Sparquote
+    const march = el.querySelectorAll('table.months tbody tr')[2]!.querySelectorAll('td');
+    expect(march[5]!.textContent?.trim()).toBe('–');
+
+    const savingsRow = Array.from(
+      el.querySelectorAll('table.categories tbody tr:not(.group)'),
+    ).find((r) => r.textContent?.includes('Sparen & Anlegen'))!;
+    const cells = savingsRow.querySelectorAll('td');
+    // 200 € mehr gespart als im Vorjahr → positiv, obwohl der Saldo sinkt
+    expect(cells[4]!.classList).toContain('positive');
+    expect(cells[4]!.textContent).toContain('-200,00');
   });
 
   it('zeigt einen Hinweis, wenn beide Jahre leer sind', async () => {
