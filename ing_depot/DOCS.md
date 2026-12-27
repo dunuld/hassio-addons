@@ -144,8 +144,8 @@ Startpunkt in diesem Jahr).
 - **Interner Zinsfuß**: Rendite, die berücksichtigt, wann wie viel Geld angelegt war (taggenau wie
   `XINTZINSFUSS` in Excel). Es zählen Käufe samt Gebühren, Verkaufserlöse und Dividenden nach
   Steuern, die Steuer auf Vorabpauschalen und der Depotwert zum Stichtag. Steuern auf noch nicht
-  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert **seit Beginn** pro Jahr, darunter
-  der des **gewählten Jahres**.
+  realisierte Gewinne sind nicht abgezogen. Groß steht der Wert des **gewählten Jahres**, darunter
+  als „Gesamt“ der **seit Beginn** pro Jahr.
   - Zeiträume unter einem Jahr werden nicht auf ein Jahr hochgerechnet.
   - Unter **Alle Depots** werden die Zahlungen aller Depots gemeinsam gerechnet.
   - Mit Startpunkt beginnt die Rechnung an dessen Stichtag mit dem Kurswert des Auszugs; ein
@@ -282,8 +282,9 @@ Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des l
 | `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
 | `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
 | `sensor.ing_depot_interner_zinsfuss`        | Interner Zinsfuß seit Beginn in %   |
+| `sensor.ing_depot_interner_zinsfuss_jahr`   | Interner Zinsfuß im Jahr in %       |
 
-Beim internen Zinsfuß nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
+Bei beiden Zinsfuß-Sensoren nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
 Zeitraum unter einem Jahr liegt und der Wert daher nicht hochgerechnet ist. Lässt sich ein
 Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert.
 

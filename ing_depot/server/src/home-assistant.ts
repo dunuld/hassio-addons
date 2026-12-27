@@ -132,6 +132,14 @@ export const SENSORS: SensorDefinition[] = [
     // Unter einem Jahr gilt der Wert für den Zeitraum und nicht pro Jahr
     attributes: (o) => ({ seit: o.irr.total.from, pro_jahr: o.irr.total.annualized }),
   },
+  {
+    id: 'interner_zinsfuss_jahr',
+    name: 'Interner Zinsfuß im Jahr',
+    icon: 'mdi:finance',
+    unit: '%',
+    value: (o) => o.irr.year.pct,
+    attributes: (o) => ({ seit: o.irr.year.from, pro_jahr: o.irr.year.annualized }),
+  },
 ];
 
 /** Präfix der Sensoren je Position: `sensor.ing_depot_kurs_<isin>`. */

@@ -89,6 +89,25 @@ describe('HomeAssistantSync', () => {
       state: depot.overview().irr.total.pct,
       attributes: { unit_of_measurement: '%', seit: expect.any(String), pro_jahr: false },
     });
+    expect(posted.get('sensor.ing_depot_interner_zinsfuss_jahr')).toMatchObject({
+      state: depot.overview().irr.year.pct,
+      attributes: { unit_of_measurement: '%', seit: expect.any(String), pro_jahr: false },
+    });
+  });
+
+  it('meldet den Zinsfuß des Jahres auch, wenn alte Käufe fehlen', async () => {
+    const overview = depot.overview();
+    const total = { ...overview.irr.total, pct: null, reason: 'Käufe fehlen: MSCI World.' };
+    const year = { ...overview.irr.year, pct: 17.96 };
+    vi.spyOn(depot, 'overview').mockReturnValue({ ...overview, irr: { total, year } });
+    const setState = vi.fn(async () => undefined);
+    const client = { setState } as unknown as HomeAssistantClient;
+
+    await new HomeAssistantSync(depot, client, { publishSensors: true }).publishSensors();
+
+    const states = new Map(setState.mock.calls.map((call: unknown[]) => [call[0], call[1]]));
+    expect(states.get('sensor.ing_depot_interner_zinsfuss_jahr')).toBe(17.96);
+    expect(states.has('sensor.ing_depot_interner_zinsfuss')).toBe(false);
   });
 
   it('lässt Sensoren ohne Wert aus und veröffentlicht nichts, wenn abgeschaltet', async () => {
@@ -98,7 +117,7 @@ describe('HomeAssistantSync', () => {
 
     await new HomeAssistantSync(empty, client, { publishSensors: true }).publishSensors();
     // Prozentwerte sind bei leerem Depot nicht definiert
-    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 3);
+    expect(fetchFn).toHaveBeenCalledTimes(SENSORS.length - 4);
 
     fetchFn.mockClear();
     await new HomeAssistantSync(depot, client, { publishSensors: false }).sync();
