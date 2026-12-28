@@ -1,5 +1,5 @@
 name: Zeiterfassung
-version: '0.6.0'
+version: '0.7.0'
 # Fertiges Image aus GitHub Packages statt Build auf dem Gerät; {arch} setzt der Supervisor ein,
 # Tag = version. Gebaut vom Release-Workflow (.github/workflows/release.yml).
 image: ghcr.io/dunuld/{arch}-addon-time_tracker
@@ -20,6 +20,8 @@ ingress_stream: false
 watchdog: http://[HOST]:[PORT:8099]/api/health
 # Lesezugriff auf die Supervisor-API (/info) für die Zeitzone aus Home Assistant
 hassio_api: true
+# Stempeln aus Automationen: Event „zeiterfassung_stempeln“ empfangen, person-Entität auflösen
+homeassistant_api: true
 panel_icon: mdi:clock-check-outline
 panel_title: Zeiterfassung
 panel_admin: false

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 (2026-12-28)
+
+### Hinzugefügt
+
+- **Stempeln aus Automationen** (#78): Das Home-Assistant-Event `zeiterfassung_stempeln` stempelt
+  für eine `person` Kommen, Gehen oder schaltet um, optional mit Ort – z. B. für einen Taster am
+  Schreibtisch, ein NFC-Tag oder einen Dashboard-Knopf. Beispiele stehen in der Dokumentation
+
+### Geändert
+
+- Die Heute-Ansicht aktualisiert sich jede Minute und beim Zurückkehren zum Panel auch dann, wenn
+  du nicht eingestempelt bist – so erscheinen Stempel aus Automationen von selbst
+
+### Technik
+
+- Das Add-on nutzt dafür zusätzlich die Home-Assistant-API (`homeassistant_api`); Ports werden
+  weiterhin nicht geöffnet
+
 ## 0.6.0 (2026-12-28)
 
 ### Hinzugefügt

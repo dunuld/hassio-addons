@@ -75,6 +75,50 @@ Tagesgrenze hinweg geprüft. Eine automatische Aufteilung um 0 Uhr gibt es nicht
 - Ein offener Stempel, der mehr als 24 Stunden zurückliegt, muss an seinem Tag korrigiert werden
   (Hinweis „Ausstempeln vergessen“).
 
+### Stempeln per Knopf oder Automation
+
+Automationen stempeln über das Home-Assistant-Event `zeiterfassung_stempeln`. Auslösen kann es
+alles, was eine Automation startet: ein Zigbee- oder ESPHome-Taster, ein NFC-Tag, ein
+Dashboard-Knopf oder das Betreten einer Zone.
+
+```yaml
+alias: Stempeln per Taster
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.stempel_knopf # deine Entität
+    from: 'off'
+    to: 'on'
+actions:
+  - event: zeiterfassung_stempeln
+    event_data:
+      benutzer: person.anna
+      aktion: umschalten
+      ort: office
+```
+
+| Feld       | Werte                           | Bedeutung                                              |
+| ---------- | ------------------------------- | ------------------------------------------------------ |
+| `benutzer` | `person.…`                      | Person, für die gestempelt wird                        |
+| `aktion`   | `kommen`, `gehen`, `umschalten` | `umschalten` stempelt je nach Zustand ein oder aus     |
+| `ort`      | `office`, `home_office`         | optional; gilt beim Kommen und dann für den ganzen Tag |
+
+**Voraussetzungen:** Der Person ist unter **Einstellungen → Personen** ein Home-Assistant-Benutzer
+zugeordnet („Dieser Person die Anmeldung erlauben“), und dieser Benutzer hat die Einrichtung der
+Zeiterfassung abgeschlossen.
+
+- Gestempelt wird mit der Uhrzeit, zu der das Event eintrifft. `kommen` und `gehen` ändern nichts,
+  wenn du schon ein- bzw. ausgestempelt bist.
+- Ein zweites `umschalten` innerhalb von 10 Sekunden wird ignoriert (Doppelklick, Tasterprellen).
+- Hast du gestern vergessen auszustempeln, beendet die Automation den offenen Stempel nur bis zu
+  einer Dauer von 16 Stunden. Ist er länger, wird das Event abgelehnt, und du korrigierst den
+  Stempel im Panel; `kommen` wird abgelehnt, solange ein Stempel vom Vortag offen ist.
+- Jeder Stempel und jeder abgelehnte Versuch steht mit Grund im **Protokoll** des Add-ons. Läuft
+  das Add-on nicht oder ist es gerade nicht mit Home Assistant verbunden, geht das Event verloren.
+- Zum Ausprobieren: **Entwicklerwerkzeuge → Ereignisse → Ereignis auslösen**.
+
+Wer in deinem Home Assistant Automationen anlegen oder Ereignisse auslösen darf, kann so für jeden
+eingerichteten Benutzer stempeln.
+
 ### Tagesart und Feiertage
 
 Gesetzliche Feiertage werden nach deinem Bundesland automatisch erkannt (Tagesart
