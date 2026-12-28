@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0 (2026-12-28)
+
+### Geändert
+
+- Anzeigenamen der Sensoren ohne vorangestelltes „ING Depot“, z. B. „Depotwert“ statt
+  „ING Depot Depotwert“. Die Entitäts-IDs (`sensor.ing_depot_…`) bleiben gleich, Dashboards und
+  Automationen laufen unverändert weiter
+
 ## 1.9.0 (2026-12-28)
 
 ### Hinzugefügt
