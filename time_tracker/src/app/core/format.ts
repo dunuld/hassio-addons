@@ -80,3 +80,8 @@ export function parseDays(value: string | number): number | null {
   if (!Number.isFinite(n) || String(value).trim() === '' || !Number.isInteger(n * 2)) return null;
   return n;
 }
+
+/** Wie {@link parseDays}, leeres Feld → `null` (nicht angegeben); ungültig → `undefined` */
+export function parseOptionalDays(value: string | number): number | null | undefined {
+  return String(value).trim() === '' ? null : (parseDays(value) ?? undefined);
+}

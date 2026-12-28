@@ -103,6 +103,8 @@ export class VacationService {
    * Urlaubskonto eines Kalenderjahres zum heutigen Tag. Gezählt werden Tage mit Tagesart Urlaub
    * an Arbeitstagen des jeweils gültigen Arbeitszeitmodells, die kein gesetzlicher Feiertag sind
    * – auch vor „Zeiterfassung ab“ (vor dem ersten Modell gilt das erste Modell).
+   * Ist ein Resturlaub zum Start angegeben, beginnt das Konto des Startjahres mit diesem Wert und
+   * zählt nur Urlaub ab „Zeiterfassung ab“.
    */
   account(user: User, year: number): VacationAccount {
     const schedules = this.time.schedules(user.id);
@@ -121,10 +123,15 @@ export class VacationService {
       })
       .filter((u) => u.days > 0);
     const carryover = this.carryovers(user.id).find((c) => c.year === year) ?? null;
+    const opening =
+      user.openingVacationDays !== null && Number(user.trackingStart.slice(0, 4)) === year
+        ? { from: user.trackingStart, days: user.openingVacationDays }
+        : null;
     return vacationAccount({
       year,
       asOf: this.time.today(),
       entitlementDays: yearlyEntitlement(this.entitlements(user.id), year),
+      opening,
       carryover,
       uses,
     });

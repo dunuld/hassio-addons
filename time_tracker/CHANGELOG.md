@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 (2026-12-28)
+
+### Hinzugefügt
+
+- **Resturlaub zum Start**: Bei der Einrichtung und unter **Einstellungen → Persönlich** lassen
+  sich die noch offenen Urlaubstage angeben. Das Urlaubskonto des Startjahres beginnt mit diesem
+  Wert; bereits genommener Urlaub muss nicht nachgetragen werden
+- Der **Jahresurlaub** kann direkt bei der Einrichtung angegeben werden
+
+### Geändert
+
+- Die Einrichtung meldet ungültige Überstunden, statt sie als 0 zu übernehmen
+
+### Technik
+
+- Datenbank-Schema v3 (neue Spalte `opening_vacation_days`, Migration mit Sicherungskopie) und
+  Export-Format 3; ältere Datensicherungen lassen sich weiterhin importieren
+
 ## 0.5.0 (2026-12-22)
 
 ### Hinzugefügt

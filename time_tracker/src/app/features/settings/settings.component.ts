@@ -22,6 +22,7 @@ import {
   localIsoDate,
   parseDays,
   parseHours,
+  parseOptionalDays,
 } from '../../core/format';
 import { SessionService } from '../../core/session.service';
 
@@ -97,6 +98,8 @@ export default class SettingsComponent {
   region = '';
   trackingStart = '';
   openingHours = '0';
+  /** Leer = nicht angegeben */
+  openingVacation = '';
   autoBreak = true;
   defaultLocation: Location = 'office';
 
@@ -127,6 +130,8 @@ export default class SettingsComponent {
     this.region = user.region;
     this.trackingStart = user.trackingStart;
     this.openingHours = String(user.openingBalanceMinutes / 60).replace('.', ',');
+    this.openingVacation =
+      user.openingVacationDays === null ? '' : formatDays(user.openingVacationDays);
     this.autoBreak = user.autoBreak;
     this.defaultLocation = user.defaultLocation;
   }
@@ -161,12 +166,18 @@ export default class SettingsComponent {
       this.error.set('Bitte einen gültigen Übertrag eingeben');
       return;
     }
+    const openingVacationDays = parseOptionalDays(this.openingVacation);
+    if (openingVacationDays === undefined) {
+      this.error.set('Bitte einen gültigen Resturlaub eingeben (ganze oder halbe Tage)');
+      return;
+    }
     this.error.set(null);
     this.api
       .updateSettings({
         region: this.region,
         trackingStart: this.trackingStart,
         openingBalanceMinutes,
+        openingVacationDays,
         autoBreak: this.autoBreak,
         defaultLocation: this.defaultLocation,
       })

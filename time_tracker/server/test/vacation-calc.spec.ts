@@ -82,6 +82,7 @@ describe('Urlaub: Konto', () => {
       year: 2026,
       asOf: '2026-05-10',
       entitlementDays: 30,
+      openingFrom: null,
       carryoverDays: 0,
       carryoverExpiresOn: null,
       carryoverExpiredDays: 0,

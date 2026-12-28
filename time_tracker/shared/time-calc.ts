@@ -399,6 +399,8 @@ export interface VacationAccountInput {
   /** Stichtag: Urlaub bis einschließlich `asOf` gilt als genommen, danach als geplant */
   asOf: IsoDate;
   entitlementDays: number;
+  /** Resturlaub zum Start: ersetzt den Jahresanspruch, Urlaub vor `from` ist darin schon abgezogen */
+  opening?: { from: IsoDate; days: number } | null;
   carryover: { days: number; expiresOn: IsoDate | null } | null;
   uses: readonly VacationUse[];
 }
@@ -409,12 +411,15 @@ export interface VacationAccountInput {
  * Jahresanspruch. Was vom Übertrag nach dem Verfallsdatum übrig ist, verfällt.
  */
 export function vacationAccount(input: VacationAccountInput): VacationAccount {
+  const opening = input.opening ?? null;
+  const entitlementDays = opening?.days ?? input.entitlementDays;
+  const uses = opening ? input.uses.filter((u) => u.date >= opening.from) : input.uses;
   const carryover = input.carryover?.days ?? 0;
   const expiresOn = input.carryover?.expiresOn ?? null;
   let carryLeft = carryover;
   let taken = 0;
   let planned = 0;
-  for (const use of [...input.uses].sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const use of [...uses].sort((a, b) => a.date.localeCompare(b.date))) {
     if (expiresOn === null || use.date <= expiresOn) carryLeft -= Math.min(carryLeft, use.days);
     if (use.date <= input.asOf) taken += use.days;
     else planned += use.days;
@@ -423,13 +428,14 @@ export function vacationAccount(input: VacationAccountInput): VacationAccount {
   return {
     year: input.year,
     asOf: input.asOf,
-    entitlementDays: input.entitlementDays,
+    entitlementDays,
+    openingFrom: opening?.from ?? null,
     carryoverDays: carryover,
     carryoverExpiresOn: expiresOn,
     carryoverExpiredDays: expired,
     carryoverOpenDays: carryLeft - expired,
     takenDays: taken,
     plannedDays: planned,
-    remainingDays: input.entitlementDays + carryover - expired - taken - planned,
+    remainingDays: entitlementDays + carryover - expired - taken - planned,
   };
 }

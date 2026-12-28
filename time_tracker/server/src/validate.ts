@@ -113,6 +113,9 @@ export function settings(
       -MAX_BALANCE,
       MAX_BALANCE,
     );
+  // Optional: fehlt in Dateien vor Export-Format 3 (= nicht angegeben)
+  if (has('openingVacationDays'))
+    out.openingVacationDays = optionalVacationDays(input.openingVacationDays, 'Resturlaub');
   if (has('autoBreak')) out.autoBreak = bool(input.autoBreak, 'autoBreak');
   if (has('defaultLocation')) out.defaultLocation = location(input.defaultLocation);
   return out;
@@ -129,6 +132,11 @@ export function vacationDays(value: unknown, name: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value * 2) || value < 0 || value > 366)
     throw badRequest(`${name} muss zwischen 0 und 366 liegen (in halben Tagen)`);
   return value;
+}
+
+/** Wie {@link vacationDays}; `null` oder nicht gesetzt = nicht angegeben. */
+export function optionalVacationDays(value: unknown, name: string): number | null {
+  return value === null || value === undefined ? null : vacationDays(value, name);
 }
 
 export function vacationEntitlement(

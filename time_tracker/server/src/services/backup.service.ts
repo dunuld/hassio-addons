@@ -101,6 +101,7 @@ export class BackupService {
         region: user.region,
         trackingStart: user.trackingStart,
         openingBalanceMinutes: user.openingBalanceMinutes,
+        openingVacationDays: user.openingVacationDays,
         autoBreak: user.autoBreak,
         defaultLocation: user.defaultLocation,
       },
@@ -262,10 +263,12 @@ export class BackupService {
       transaction(db, () => {
         db.prepare(
           `INSERT INTO app_user (id, display_name, region, tracking_start, opening_balance_min,
-                                 auto_break, default_location) VALUES (?, ?, ?, ?, ?, ?, ?)
+                                 opening_vacation_days, auto_break, default_location)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name,
              region = excluded.region, tracking_start = excluded.tracking_start,
              opening_balance_min = excluded.opening_balance_min,
+             opening_vacation_days = excluded.opening_vacation_days,
              auto_break = excluded.auto_break, default_location = excluded.default_location`,
         ).run(
           ha.id,
@@ -273,6 +276,7 @@ export class BackupService {
           s.region,
           s.trackingStart,
           s.openingBalanceMinutes,
+          s.openingVacationDays,
           s.autoBreak ? 1 : 0,
           s.defaultLocation,
         );

@@ -111,7 +111,7 @@ export function createApp(db: Database, options: AppOptions = {}): Express {
   const backup = new BackupService(db, time, vacation, holidays, options.version ?? '0.0.0');
   api.use('/me', backupRouter(backup, time));
   api.use('/me/vacation', vacationRouter(vacation, time));
-  api.use('/me', meRouter(db, time, holidays));
+  api.use('/me', meRouter(db, time, vacation, holidays));
   api.use('/absences', absenceRouter(new AbsenceService(db, time, holidays), time));
   api.use(daysRouter(db, time));
   api.use(projectsRouter(db, time));

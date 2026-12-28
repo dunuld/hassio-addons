@@ -29,6 +29,8 @@ describe('SetupComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Bayern');
     c.weeklyHours = '38,5';
     c.openingHours = '-2,5';
+    c.vacationPerYear = '30';
+    c.openingVacation = '7,5';
     c.trackingStart = '2026-11-02';
     c.toggleDay('fri');
     c.toggleDay('sat');
@@ -42,6 +44,8 @@ describe('SetupComponent', () => {
       defaultLocation: 'office',
       trackingStart: '2026-11-02',
       openingBalanceMinutes: -150,
+      openingVacationDays: 7.5,
+      vacationDaysPerYear: 30,
       autoBreak: true,
     });
     req.flush(USER);
@@ -56,7 +60,14 @@ describe('SetupComponent', () => {
     expect(c.error()).toContain('Wochenstunden');
 
     c.weeklyHours = '40';
+    c.openingHours = 'x';
+    c.save();
+    expect(c.error()).toContain('Überstunden');
     c.openingHours = '';
+    c.openingVacation = '1,3';
+    c.save();
+    expect(c.error()).toContain('Urlaubstage');
+    c.openingVacation = '';
     c.save();
     const req = http.expectOne('api/me');
     expect(req.request.body.openingBalanceMinutes).toBe(0);
@@ -75,6 +86,7 @@ describe('SetupComponent', () => {
     enter(el.querySelector('[name=location]'), 'home');
     enter(el.querySelector('[name=start]'), '2026-12-01');
     enter(el.querySelector('[name=balance]'), '4');
+    enter(el.querySelector('[name=openingVacation]'), '3');
     (el.querySelector('[name=autoBreak]') as HTMLInputElement).click();
     (el.querySelectorAll('.days input')[4] as HTMLInputElement).click();
     clickButton(el, 'Einrichtung abschließen');
@@ -86,6 +98,8 @@ describe('SetupComponent', () => {
       defaultLocation: 'home',
       trackingStart: '2026-12-01',
       openingBalanceMinutes: 240,
+      openingVacationDays: 3,
+      vacationDaysPerYear: null,
       autoBreak: false,
     });
     req.flush(USER);

@@ -40,7 +40,9 @@ führt es durch eine kurze Einrichtung:
 - **Bundesland** für die automatischen Feiertage
 - **Standard-Ort** (Office oder Home Office) für neue Tage
 - **Zeiterfassung ab** – ab diesem Tag zählt das Überstundenkonto
-- **Übertrag Überstunden** aus einem früheren System
+- **Übertrag Überstunden** – dein bisheriges Gleitzeitsaldo in Stunden, auch negativ (z. B. `-2,5`)
+- **Jahresurlaub** (optional) – gilt ab dem 01.01. des Startjahres
+- **Noch offener Urlaub** (optional) – übrige Urlaubstage am Tag „Zeiterfassung ab“
 - **Automatischer Pausenabzug** an/aus
 
 Projekte, Arbeitspakete, Stempel und Buchungen gehören immer genau einem Benutzer; andere
@@ -218,6 +220,14 @@ Gezählt werden Tage mit der Tagesart **Urlaub**. Urlaub an arbeitsfreien Tagen 
 gültigen Arbeitszeitmodell, z. B. Samstag) und an gesetzlichen Feiertagen deines Bundeslands
 zählt nicht. Urlaub vor „Zeiterfassung ab“ zählt mit, damit du bereits genommenen Urlaub des
 Jahres nachtragen kannst; vor dem ersten Arbeitszeitmodell gelten dessen Arbeitstage.
+
+**Resturlaub zum Start:** Beginnst du mitten im Jahr, gibst du bei der Einrichtung oder unter
+**Einstellungen → Persönlich** die noch offenen Urlaubstage an. Im Jahr von „Zeiterfassung ab“
+beginnt das Konto dann mit diesem Wert statt mit dem Jahresurlaub, und nur Urlaub ab diesem Tag
+zieht davon ab – bereits genommenen Urlaub musst du nicht nachtragen. Ab dem Folgejahr zählt der
+normale Jahresurlaub. Verfällt ein Teil des Resturlaubs (z. B. am 31.03.), trägst du diesen Teil
+stattdessen als **Übertrag aus dem Vorjahr** ein; er kommt zum Resturlaub hinzu. Bleibt das Feld
+leer, zählt der volle Jahresurlaub.
 
 **Änderung im Laufe des Jahres:** Jeder Kalendermonat zählt mit einem Zwölftel des
 Jahresurlaubs, der am **Monatsende** gilt; das Ergebnis wird auf halbe Tage gerundet. Beispiel:

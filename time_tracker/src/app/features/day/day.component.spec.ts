@@ -212,6 +212,19 @@ describe('DayComponent', () => {
     );
     expect(text()).toContain('Kein Urlaubsanspruch hinterlegt');
     expect(el().querySelector('app-vacation-summary a')?.getAttribute('href')).toBe('/settings');
+
+    fixture.componentInstance.vacation.set(
+      vacationAccount({
+        entitlementDays: 7.5,
+        openingFrom: '2026-11-02',
+        carryoverDays: 0,
+        takenDays: 0,
+        plannedDays: 0,
+        remainingDays: 7.5,
+      }),
+    );
+    fixture.detectChanges();
+    expect(text()).toContain('Resturlaub ab 02.11.2026: 7,5');
   });
 
   it('setzt Ort, Tagesart und Notiz', () => {
