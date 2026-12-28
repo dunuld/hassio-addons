@@ -180,7 +180,18 @@ describe('DayComponent', () => {
     http.expectOne(`api/days/${today}`).flush(day(today));
     http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: today });
     expect(c.clockingOut()).toBe(false);
-    c.tick(); // nichts mehr offen → kein Neuladen
+  });
+
+  it('übernimmt Stempel aus Automationen beim Zurückkehren zum Panel', () => {
+    const today = localIsoDate(new Date());
+    const c = create(null, day(today));
+    expect(c.clockingOut()).toBe(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    http.expectOne(`api/days/${today}`).flush(day(today, { running: true }));
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: today });
+    expect(text()).toContain('GEHEN');
+    fixture.destroy();
+    document.dispatchEvent(new Event('visibilitychange')); // kein Neuladen mehr
   });
 
   it('zeigt das Urlaubskonto des Jahres', () => {

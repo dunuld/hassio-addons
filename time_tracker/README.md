@@ -13,6 +13,7 @@ Die Zeiterfassung läuft als Panel direkt in Home Assistant. Jeder Home-Assistan
 seine eigene, getrennte Zeiterfassung – ohne zusätzliche Anmeldung.
 
 - **Kommen/Gehen** per Knopfdruck, Uhrzeit vorbelegt und änderbar, mehrere Stempel pro Tag
+- **Stempeln per Automation**: Taster, NFC-Tag oder Dashboard-Knopf über ein Home-Assistant-Event
 - **Home Office oder Office** pro Tag
 - **Projekte und Arbeitspakete** je Benutzer, Buchungen in 0,25-Stunden-Schritten mit
   „Rest auffüllen“ und Anzeige der noch zu verteilenden Zeit

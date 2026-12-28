@@ -115,14 +115,23 @@ export default class DayComponent {
 
     // Laufende Zeit und vorgeschlagene Uhrzeit jede Minute aktualisieren
     const timer = setInterval(() => this.tick(), 60_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // Beim Zurückkehren zum Panel sofort: Gestempelt wird evtl. auch per Knopf (Automation)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') this.tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    });
   }
 
   tick(): void {
     if (!this.stampTimeEdited) this.stampTime = localClockTime(new Date());
-    // Laufende Zeit ändert sich heute und – über Mitternacht – auch gestern
-    const yesterday = addDays(localIsoDate(new Date()), -1);
-    if (this.clockingOut() && this.date() >= yesterday) this.load();
+    // Heute immer (Stempel aus Automationen); gestern läuft die Zeit evtl. über Mitternacht weiter
+    const today = localIsoDate(new Date());
+    if (this.date() === today || (this.clockingOut() && this.date() >= addDays(today, -1)))
+      this.load();
   }
 
   load(): void {
