@@ -270,23 +270,33 @@ bekannten Kurse. Übertragen werden dabei nur ISINs bzw. Kürzel, keine Depotdat
 
 Mit `publish_sensors: true` stellt das Add-on diese Sensoren bereit (Werte des laufenden Jahres):
 
-| Entität                                     | Inhalt                              |
-| ------------------------------------------- | ----------------------------------- |
-| `sensor.ing_depot_wert`                     | Depotwert                           |
-| `sensor.ing_depot_investiert_jahr`          | Investiert (Käufe inkl. Gebühren)   |
-| `sensor.ing_depot_investiert_netto_jahr`    | Investiert abzüglich Verkaufserlöse |
-| `sensor.ing_depot_realisierte_gewinne_jahr` | Realisierte Gewinne                 |
-| `sensor.ing_depot_dividenden_jahr`          | Ausgezahlte Dividenden (netto)      |
-| `sensor.ing_depot_kursgewinn`               | Kursgewinn seit Kauf in €           |
-| `sensor.ing_depot_kursgewinn_prozent`       | Kursgewinn seit Kauf in %           |
-| `sensor.ing_depot_kursgewinn_jahr`          | Kursgewinn seit Jahresbeginn in €   |
-| `sensor.ing_depot_kursgewinn_jahr_prozent`  | Kursgewinn seit Jahresbeginn in %   |
-| `sensor.ing_depot_interner_zinsfuss`        | Interner Zinsfuß seit Beginn in %   |
-| `sensor.ing_depot_interner_zinsfuss_jahr`   | Interner Zinsfuß im Jahr in %       |
+| Entität                                      | Inhalt                              |
+| -------------------------------------------- | ----------------------------------- |
+| `sensor.ing_depot_wert`                      | Depotwert                           |
+| `sensor.ing_depot_investiert_jahr`           | Investiert (Käufe inkl. Gebühren)   |
+| `sensor.ing_depot_investiert_netto_jahr`     | Investiert abzüglich Verkaufserlöse |
+| `sensor.ing_depot_realisierte_gewinne_jahr`  | Realisierte Gewinne                 |
+| `sensor.ing_depot_dividenden_jahr`           | Ausgezahlte Dividenden (netto)      |
+| `sensor.ing_depot_kursgewinn`                | Kursgewinn seit Kauf in €           |
+| `sensor.ing_depot_kursgewinn_prozent`        | Kursgewinn seit Kauf in %           |
+| `sensor.ing_depot_kursgewinn_jahr`           | Kursgewinn seit Jahresbeginn in €   |
+| `sensor.ing_depot_kursgewinn_jahr_prozent`   | Kursgewinn seit Jahresbeginn in %   |
+| `sensor.ing_depot_kursgewinn_7_tage`         | Kursgewinn der letzten 7 Tage in €  |
+| `sensor.ing_depot_kursgewinn_7_tage_prozent` | Kursgewinn der letzten 7 Tage in %  |
+| `sensor.ing_depot_interner_zinsfuss`         | Interner Zinsfuß seit Beginn in %   |
+| `sensor.ing_depot_interner_zinsfuss_jahr`    | Interner Zinsfuß im Jahr in %       |
 
 Bei beiden Zinsfuß-Sensoren nennt das Attribut `seit` den Beginn; `pro_jahr` ist `false`, solange der
 Zeitraum unter einem Jahr liegt und der Wert daher nicht hochgerechnet ist. Lässt sich ein
-Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert.
+Prozentwert nicht berechnen, wird sein Sensor nicht aktualisiert (Ausnahme: 7-Tage-Sensoren).
+
+Die beiden 7-Tage-Sensoren vergleichen den letzten bekannten Kurs mit dem Schlusskurs von vor sieben
+Kalendertagen, über alle Depots zusammen. Käufe und Verkäufe in dieser Zeit sind herausgerechnet,
+eine Einzahlung zählt also nicht als Gewinn; Dividenden sind wie beim Kursgewinn seit Jahresbeginn
+nicht enthalten. Die Prozentangabe bezieht sich auf den Anfangswert plus Käufe. Der €-Sensor enthält
+sie zusätzlich als Attribut `prozent`, sodass eine Karte mit einer Entität auskommt. `seit` nennt den
+Bezugstag, `ohne_kurs` die Wertpapiere, die mangels Kurs von diesem Tag nicht mitgerechnet sind.
+Lässt sich gar kein Wert berechnen, ist der Zustand `unknown`.
 
 #### Sensoren je Position
 

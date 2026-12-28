@@ -1,5 +1,5 @@
 import type { Overview, Position } from '../../shared/api-types.js';
-import type { DepotService } from './depot.service.js';
+import type { DepotService, RecentGain } from './depot.service.js';
 
 export type FetchFn = typeof fetch;
 
@@ -59,10 +59,19 @@ interface SensorDefinition {
   name: string;
   icon: string;
   unit: '€' | '%';
-  value: (overview: Overview) => number | null;
+  /** `null` = Sensor nicht aktualisieren, `unknown` = derzeit kein Wert */
+  value: (overview: Overview, week: RecentGain) => number | 'unknown' | null;
   /** Zusätzliche Attribute des Sensors */
-  attributes?: (overview: Overview) => Record<string, unknown>;
+  attributes?: (overview: Overview, week: RecentGain) => Record<string, unknown>;
 }
+
+/** Zeitraum der Sensoren `kursgewinn_7_tage` und `kursgewinn_7_tage_prozent` */
+const WEEK_DAYS = 7;
+
+const weekAttributes = (week: RecentGain): Record<string, unknown> => ({
+  seit: week.from,
+  ohne_kurs: week.excluded,
+});
 
 /** Sensoren, die das Add-on in Home Assistant bereitstellt (`sensor.ing_depot_<id>`). */
 export const SENSORS: SensorDefinition[] = [
@@ -122,6 +131,23 @@ export const SENSORS: SensorDefinition[] = [
     icon: 'mdi:percent',
     unit: '%',
     value: (o) => o.ytdGainPct,
+  },
+  // Gleitender Zeitraum: Ein stehen gebliebener alter Wert wäre falsch, daher `unknown`
+  {
+    id: 'kursgewinn_7_tage',
+    name: 'Kursgewinn 7 Tage',
+    icon: 'mdi:calendar-week',
+    unit: '€',
+    value: (_, week) => (week.gainCents === null ? 'unknown' : euros(week.gainCents)),
+    attributes: (_, week) => ({ prozent: week.gainPct, ...weekAttributes(week) }),
+  },
+  {
+    id: 'kursgewinn_7_tage_prozent',
+    name: 'Kursgewinn 7 Tage (%)',
+    icon: 'mdi:percent',
+    unit: '%',
+    value: (_, week) => week.gainPct ?? 'unknown',
+    attributes: (_, week) => weekAttributes(week),
   },
   {
     id: 'interner_zinsfuss',
@@ -230,8 +256,9 @@ export class HomeAssistantSync {
     this.publishing = true;
     try {
       const overview = this.depot.overview();
+      const week = this.depot.recentGain(WEEK_DAYS);
       for (const sensor of this.options.publishSensors ? SENSORS : []) {
-        const value = sensor.value(overview);
+        const value = sensor.value(overview, week);
         if (value === null) continue;
         await this.client.setState(`sensor.ing_depot_${sensor.id}`, value, {
           friendly_name: `ING Depot ${sensor.name}`,
@@ -239,7 +266,7 @@ export class HomeAssistantSync {
           icon: sensor.icon,
           ...(sensor.unit === '€' ? { device_class: 'monetary' } : {}),
           stand: overview.asOf,
-          ...sensor.attributes?.(overview),
+          ...sensor.attributes?.(overview, week),
         });
       }
       if (this.options.publishPositionSensors) await this.publishPositionSensors(overview);

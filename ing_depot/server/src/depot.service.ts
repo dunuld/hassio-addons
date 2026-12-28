@@ -34,10 +34,13 @@ import { extractLines } from './pdf-text.js';
 import type { DividendEvent } from './prices/yahoo.js';
 import {
   computeOverview,
+  computePeriodGain,
   computeValueHistory,
   holdingPeriods,
   mergeOverviews,
+  pct,
   samplePoints,
+  type CloseRow,
   type HoldingPeriod,
   type PortfolioInput,
   type PriceRow,
@@ -46,6 +49,17 @@ import {
   type StatementRow,
 } from './portfolio.js';
 import { daysBetween } from './trading-days.js';
+
+/** Kursgewinn der letzten Tage über alle Depots */
+export interface RecentGain {
+  /** Bezugstag: gerechnet wird ab dessen Schlusskurs */
+  from: string;
+  /** `null`, wenn für keines der Wertpapiere ein Kurs vom Bezugstag bekannt ist */
+  gainCents: number | null;
+  gainPct: number | null;
+  /** Namen der Wertpapiere, die mangels Kurs vom Bezugstag fehlen */
+  excluded: string[];
+}
 
 export interface DepotServiceOptions {
   /** Ablage der Original-PDFs; `null` = nicht speichern (Tests). */
@@ -1328,14 +1342,7 @@ export class DepotService {
     if (from > to) return result;
 
     const prices = this.allPrices();
-    const closes = this.db
-      .prepare('SELECT isin, date, price FROM price_history WHERE date <= ?')
-      .all(to)
-      .map((row) => ({
-        isin: String(row['isin']),
-        date: String(row['date']),
-        price: Number(row['price']),
-      }));
+    const closes = this.closesUntil(to);
     // Jedes Depot für sich (FIFO und Startpunkt je Depot), dann tageweise addieren
     let total: ValuePoint[] | null = null;
     for (const depot of depots) {
@@ -1356,6 +1363,55 @@ export class DepotService {
         : points;
     }
     return { ...result, ...samplePoints(total ?? []) };
+  }
+
+  /** Kursgewinn aller Depots zusammen in den letzten `days` Kalendertagen (ohne Dividenden). */
+  recentGain(days: number): RecentGain {
+    const to = this.today();
+    const start = new Date(`${to}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - days);
+    const from = start.toISOString().slice(0, 10);
+
+    const transactions = this.listTransactions();
+    const prices = this.allPrices();
+    const closes = this.closesUntil(to);
+    let gainCents = 0;
+    let baseCents = 0;
+    const excluded = new Set<string>();
+    for (const depot of this.listDepots()) {
+      const part = computePeriodGain({
+        from,
+        to,
+        transactions: transactions.filter((tx) => tx.depotId === depot.id),
+        start: this.startPoint(depot),
+        prices,
+        closes,
+      });
+      gainCents += part.gainCents;
+      baseCents += part.baseCents;
+      for (const isin of part.excluded) excluded.add(isin);
+    }
+    const nameOf = this.db.prepare('SELECT name FROM securities WHERE isin = ?');
+    return {
+      from,
+      gainCents: baseCents === 0 && excluded.size > 0 ? null : gainCents,
+      gainPct: pct(gainCents, baseCents),
+      excluded: [...excluded]
+        .map((isin) => String(nameOf.get(isin)?.['name'] ?? isin))
+        .sort((a, b) => a.localeCompare(b, 'de')),
+    };
+  }
+
+  /** Nachgeladene historische Schlusskurse bis einschließlich eines Tages */
+  private closesUntil(to: string): CloseRow[] {
+    return this.db
+      .prepare('SELECT isin, date, price FROM price_history WHERE date <= ?')
+      .all(to)
+      .map((row) => ({
+        isin: String(row['isin']),
+        date: String(row['date']),
+        price: Number(row['price']),
+      }));
   }
 
   /**
