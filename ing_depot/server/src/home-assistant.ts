@@ -189,7 +189,7 @@ export function positionSensorState(
   return {
     state: position.price ?? 'unknown',
     attributes: {
-      friendly_name: `ING Depot Kurs ${position.name}`,
+      friendly_name: `Kurs ${position.name}`,
       unit_of_measurement: '€',
       device_class: 'monetary',
       icon: 'mdi:chart-line',
@@ -261,7 +261,7 @@ export class HomeAssistantSync {
         const value = sensor.value(overview, week);
         if (value === null) continue;
         await this.client.setState(`sensor.ing_depot_${sensor.id}`, value, {
-          friendly_name: `ING Depot ${sensor.name}`,
+          friendly_name: sensor.name,
           unit_of_measurement: sensor.unit,
           icon: sensor.icon,
           ...(sensor.unit === '€' ? { device_class: 'monetary' } : {}),
@@ -310,7 +310,7 @@ export class HomeAssistantSync {
     for (const entity of await this.client.entityIds(POSITION_SENSOR_PREFIX)) {
       if (current.has(entity)) continue;
       await this.client.setState(entity, 'unavailable', {
-        friendly_name: `ING Depot ${entity.slice(POSITION_SENSOR_PREFIX.length).toUpperCase()}`,
+        friendly_name: `Kurs ${entity.slice(POSITION_SENSOR_PREFIX.length).toUpperCase()}`,
         icon: 'mdi:chart-line',
         stand: overview.asOf,
       });

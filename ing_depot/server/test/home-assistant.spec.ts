@@ -79,7 +79,7 @@ describe('HomeAssistantSync', () => {
     expect(posted.get('sensor.ing_depot_wert')).toEqual({
       state: 180,
       attributes: {
-        friendly_name: 'ING Depot Depotwert',
+        friendly_name: 'Depotwert',
         unit_of_measurement: '€',
         icon: 'mdi:bank',
         device_class: 'monetary',
@@ -316,7 +316,7 @@ describe('Sensoren je Position', () => {
     const sensor = ha.states.get('sensor.ing_depot_kurs_ie00b4l5y983')!;
     expect(sensor.state).toBe(60);
     expect(sensor.attributes).toMatchObject({
-      friendly_name: 'ING Depot Kurs iShs Core MSCI World U.ETF',
+      friendly_name: 'Kurs iShs Core MSCI World U.ETF',
       unit_of_measurement: '€',
       device_class: 'monetary',
       isin: ISIN,
