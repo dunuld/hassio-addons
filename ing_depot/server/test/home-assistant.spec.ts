@@ -8,7 +8,14 @@ import {
   SENSORS,
   type FetchFn,
 } from '../src/home-assistant.js';
-import { BUY_LINES, DEPOT_B, fakePdf, textReader, tradeLines } from './fixtures.js';
+import {
+  BUY_LINES,
+  DEPOT_B,
+  fakePdf,
+  STATEMENT_LINES,
+  textReader,
+  tradeLines,
+} from './fixtures.js';
 
 const ISIN = 'IE00B4L5Y983';
 
@@ -92,6 +99,102 @@ describe('HomeAssistantSync', () => {
     expect(posted.get('sensor.ing_depot_interner_zinsfuss_jahr')).toMatchObject({
       state: depot.overview().irr.year.pct,
       attributes: { unit_of_measurement: '%', seit: expect.any(String), pro_jahr: false },
+    });
+  });
+
+  describe('Kursgewinn der letzten 7 Tage', () => {
+    const publish = async (service: DepotService) => {
+      const setState = vi.fn(async () => undefined);
+      const client = { setState } as unknown as HomeAssistantClient;
+      await new HomeAssistantSync(service, client, { publishSensors: true }).publishSensors();
+      const states = new Map(
+        setState.mock.calls.map(([id, state, attributes]: unknown[]) => [
+          id,
+          { state, attributes },
+        ]),
+      );
+      return {
+        euro: states.get('sensor.ing_depot_kursgewinn_7_tage'),
+        percent: states.get('sensor.ing_depot_kursgewinn_7_tage_prozent'),
+      };
+    };
+
+    it('meldet € und % gegenüber dem Schlusskurs von vor 7 Tagen', async () => {
+      depot.storePriceHistory(ISIN, [
+        { date: '2026-06-23', price: 40 },
+        { date: '2026-06-24', price: 50 },
+        { date: '2026-06-25', price: 70 },
+      ]);
+      depot.addPrice(ISIN, { price: 55, date: '2026-07-01' });
+      const { euro, percent } = await publish(depot);
+      expect(euro).toMatchObject({
+        state: 15,
+        attributes: {
+          unit_of_measurement: '€',
+          device_class: 'monetary',
+          prozent: 10,
+          seit: '2026-06-24',
+          ohne_kurs: [],
+        },
+      });
+      expect(percent).toMatchObject({ state: 10, attributes: { unit_of_measurement: '%' } });
+    });
+
+    it('rechnet Käufe und Verkäufe heraus, auch über mehrere Depots', async () => {
+      depot.storePriceHistory(ISIN, [{ date: '2026-06-24', price: 50 }]);
+      depot.addPrice(ISIN, { price: 60, date: '2026-07-01' });
+      // Kauf in Depot B: 3 Stück für 173,28 €; Verkauf in Depot A: 2 Stück für 160 − 4,90 €
+      await depot.importPdf(
+        fakePdf(tradeLines({ depot: DEPOT_B, order: '3.001', date: '26.06.2026' })),
+        'kauf-b.pdf',
+      );
+      await depot.importPdf(
+        fakePdf(
+          tradeLines({
+            kind: 'Verkauf',
+            order: '4.001',
+            date: '29.06.2026',
+            quantity: '2,00',
+            price: '80,00',
+            gross: '160,00',
+            fee: '4,90',
+            total: '155,10',
+          }),
+        ),
+        'verkauf.pdf',
+      );
+      // A: 60 + 155,10 − 150 = 65,10; B: 180 − 173,28 = 6,72; Basis 150 + 173,28
+      expect(depot.recentGain(7)).toEqual({
+        from: '2026-06-24',
+        gainCents: 7182,
+        gainPct: 22.22,
+        excluded: [],
+      });
+    });
+
+    it('meldet „unknown“, wenn zum Bezugstag nur ein veralteter Kurs bekannt ist', async () => {
+      // Letzter Kurs vor dem 24.06. ist der Kaufkurs vom 15.03.
+      depot.addPrice(ISIN, { price: 60, date: '2026-07-01' });
+      const { euro, percent } = await publish(depot);
+      expect(euro).toMatchObject({
+        state: 'unknown',
+        attributes: { prozent: null, ohne_kurs: ['iShs Core MSCI World U.ETF'] },
+      });
+      expect(percent!.state).toBe('unknown');
+    });
+
+    it('beginnt bei einem Startpunkt im Zeitraum an dessen Stichtag', async () => {
+      const service = new DepotService(db, { today: () => '2026-01-03', readPdf: textReader });
+      await service.importPdf(fakePdf(STATEMENT_LINES), 'auszug.pdf');
+      const id = service.listDepots()[0]!.id;
+      const statement = service.listDocuments().find((d) => d.type === 'statement')!;
+      service.updateDepot(id, { startDocumentId: statement.id });
+      service.addPrice(ISIN, { price: 51, date: '2026-01-02' });
+      // 10 Stück: 50 € → 51 €
+      expect(service.recentGain(7)).toMatchObject({ gainCents: 1000, excluded: [] });
+      // Startpunkt noch in der Zukunft: kein Bestand
+      const earlier = new DepotService(db, { today: () => '2025-12-01', readPdf: textReader });
+      expect(earlier.recentGain(7)).toMatchObject({ gainCents: 0, gainPct: null });
     });
   });
 

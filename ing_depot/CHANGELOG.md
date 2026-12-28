@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0 (2026-12-28)
+
+### Hinzugefügt
+
+- Neue Sensoren `sensor.ing_depot_kursgewinn_7_tage` (€, mit Attribut `prozent`) und
+  `sensor.ing_depot_kursgewinn_7_tage_prozent` (%): Kursgewinn des Depots in den letzten 7 Tagen.
+  Käufe und Verkäufe sind herausgerechnet, Dividenden nicht enthalten
+
 ## 1.8.0 (2026-12-27)
 
 ### Hinzugefügt

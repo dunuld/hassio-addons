@@ -100,7 +100,7 @@ export const STALE_AFTER_TRADING_DAYS = 3;
  */
 export const PRICE_CHECK_THRESHOLD_PCT = 5;
 
-const pct = (gain: number, base: number): number | null =>
+export const pct = (gain: number, base: number): number | null =>
   base > 0 ? Math.round((gain / base) * 10000) / 100 : null;
 
 /** Startpunkt ohne eingetragenen Einstandskurs hat Vorrang – er ist noch zu korrigieren. */
@@ -808,6 +808,86 @@ export function computeValueHistory(input: HistoryInput): ValuePoint[] {
     points.push({ date: day, valueCents, costCents });
   }
   return points;
+}
+
+/** Kursgewinn eines Depots über einen Zeitraum */
+export interface PeriodGain {
+  gainCents: number;
+  /** Bezugsgröße für die Prozentangabe: Anfangswert plus Käufe im Zeitraum */
+  baseCents: number;
+  /** Wertpapiere ohne brauchbaren Kurs zu Beginn – sie fehlen in den Beträgen */
+  excluded: string[];
+}
+
+/**
+ * Kursgewinn von `from` (Schlusskurs) bis `to`, gerechnet wie der Kursgewinn seit Jahresbeginn:
+ * Endwert + Verkäufe − Anfangswert − Käufe. Ein- und Auszahlungen verfälschen ihn daher nicht.
+ * Liegt der Startpunkt im Zeitraum, beginnt die Rechnung an dessen Stichtag.
+ *
+ * Fehlt zu Beginn ein Kurs oder ist er veraltet, bleibt das Wertpapier außen vor: Sonst fiele der
+ * Gewinn vieler Wochen oder Monate in diesen Zeitraum.
+ */
+export function computePeriodGain(input: HistoryInput): PeriodGain {
+  const start = input.start ?? null;
+  const result: PeriodGain = { gainCents: 0, baseCents: 0, excluded: [] };
+  if (start && start.date > input.to) return result;
+  const from = start && start.date > input.from ? start.date : input.from;
+  const series = priceSeries(input.prices, input.closes);
+  const priceOn = (isin: string, day: string): { date: string; price: number } | null =>
+    series.get(isin)?.findLast((p) => p.date <= day) ?? null;
+
+  const lotsByIsin = new Map<string, Lot[]>();
+  for (const position of start?.positions ?? []) {
+    if (position.quantity > EPSILON) lotsByIsin.set(position.isin, [startLot(position)]);
+  }
+  const byIsin = new Map<string, Transaction[]>();
+  for (const tx of input.transactions) {
+    if ((start && tx.date <= start.date) || tx.date > input.to) continue;
+    byIsin.set(tx.isin, [...(byIsin.get(tx.isin) ?? []), tx]);
+  }
+
+  for (const isin of new Set([...lotsByIsin.keys(), ...byIsin.keys()])) {
+    const lots = lotsByIsin.get(isin) ?? [];
+    let buysCents = 0;
+    let sellsCents = 0;
+    let startQuantity: number | null = null;
+    const transactions = (byIsin.get(isin) ?? []).sort(
+      (a, b) => a.date.localeCompare(b.date) || a.id - b.id,
+    );
+    for (const tx of transactions) {
+      const inPeriod = tx.date > from;
+      if (inPeriod) startQuantity ??= quantityOf(lots);
+      if (isInflow(tx)) {
+        lots.push({ quantity: tx.quantity, costCents: tx.totalCents, origin: 'transactions' });
+        if (inPeriod) buysCents += tx.totalCents;
+      } else if (isOutflow(tx)) {
+        const { remaining } = consumeLots(lots, tx.quantity);
+        // Nur Stücke mit bekanntem Bestand zählen
+        const covered = remaining > EPSILON ? (tx.quantity - remaining) / tx.quantity : 1;
+        if (inPeriod) sellsCents += Math.round((tx.grossCents - tx.feeCents) * covered);
+      }
+    }
+    const endQuantity = quantityOf(lots);
+    startQuantity ??= endQuantity;
+
+    let startValueCents = 0;
+    if (startQuantity > EPSILON) {
+      const price = priceOn(isin, from);
+      if (!price || tradingDaysBetween(price.date, from) > STALE_AFTER_TRADING_DAYS) {
+        result.excluded.push(isin);
+        continue;
+      }
+      startValueCents = Math.round(startQuantity * price.price * 100);
+    }
+    let endValueCents = 0;
+    if (endQuantity > EPSILON) {
+      const price = priceOn(isin, input.to);
+      endValueCents = price ? Math.round(endQuantity * price.price * 100) : costOf(lots);
+    }
+    result.baseCents += startValueCents + buysCents;
+    result.gainCents += endValueCents + sellsCents - startValueCents - buysCents;
+  }
+  return result;
 }
 
 /** Ab so vielen Tagen zeigt der Verlauf nur noch einen Punkt je Woche */
