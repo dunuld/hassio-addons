@@ -1,4 +1,5 @@
 import type {
+  IsoDate,
   User,
   VacationAccount,
   VacationCarryover,
@@ -10,6 +11,7 @@ import {
   scheduleFor,
   vacationAccount,
   vacationDayValue,
+  type VacationUse,
   weekdayOf,
   yearlyEntitlement,
 } from '../../../shared/time-calc.js';
@@ -103,15 +105,59 @@ export class VacationService {
    * Urlaubskonto eines Kalenderjahres zum heutigen Tag. Gezählt werden Tage mit Tagesart Urlaub
    * an Arbeitstagen des jeweils gültigen Arbeitszeitmodells, die kein gesetzlicher Feiertag sind
    * – auch vor „Zeiterfassung ab“ (vor dem ersten Modell gilt das erste Modell).
+   * Ist ein Resturlaub zum Start angegeben, beginnt das Konto des Startjahres mit diesem Wert und
+   * zählt nur Urlaub ab „Zeiterfassung ab“.
+   *
+   * Nicht genommener Urlaub geht ab dem Startjahr automatisch ins Folgejahr über (geplanter gilt
+   * als genommen) und verfällt nach `carryoverExpiry`. Jahre vor dem Start sind nicht erfasst und
+   * liefern keinen Übertrag. Ein von Hand eingetragener Übertrag hat Vorrang.
    */
   account(user: User, year: number): VacationAccount {
+    const startYear = Number(user.trackingStart.slice(0, 4));
+    const entitlements = this.entitlements(user.id);
+    const manual = new Map(this.carryovers(user.id).map((c) => [c.year, c]));
+    const uses = this.uses(user, Math.min(startYear, year), year);
+    const accountOf = (y: number, asOf: IsoDate, carryover: VacationCarryoverInput | null) =>
+      vacationAccount({
+        year: y,
+        asOf,
+        entitlementDays: yearlyEntitlement(entitlements, y),
+        opening:
+          user.openingVacationDays !== null && y === startYear
+            ? { from: user.trackingStart, days: user.openingVacationDays }
+            : null,
+        carryover,
+        uses: uses.filter((u) => u.date.startsWith(`${y}-`)),
+      });
+
+    let carryover: VacationCarryoverInput | null = manual.get(year) ?? null;
+    if (!carryover && year > startYear) {
+      // Ab dem letzten von Hand eingetragenen Übertrag (sonst ab dem Startjahr) durchrechnen
+      let y = year - 1;
+      while (y > startYear && !manual.has(y)) y--;
+      carryover = manual.get(y) ?? null;
+      for (; y < year; y++) {
+        const rest = accountOf(y, `${y}-12-31`, carryover).remainingDays;
+        carryover = {
+          days: Math.max(0, rest),
+          expiresOn: user.carryoverExpiry && `${y + 1}-${user.carryoverExpiry}`,
+        };
+      }
+      // Ohne Rest gibt es auch nichts, was verfallen kann.
+      if (carryover?.days === 0) carryover = null;
+    }
+    return accountOf(year, this.time.today(), carryover);
+  }
+
+  /** Urlaubstage der Jahre `fromYear` bis `toYear`, die vom Konto abgehen. */
+  private uses(user: User, fromYear: number, toYear: number): VacationUse[] {
     const schedules = this.time.schedules(user.id);
-    const uses = this.db
+    return this.db
       .prepare(
         `SELECT date FROM work_day
           WHERE user_id = ? AND day_type = 'vacation' AND date BETWEEN ? AND ?`,
       )
-      .all(user.id, `${year}-01-01`, `${year}-12-31`)
+      .all(user.id, `${fromYear}-01-01`, `${toYear}-12-31`)
       .map((r) => {
         const date = String(r['date']);
         const schedule = scheduleFor(schedules, date) ?? schedules[0];
@@ -120,13 +166,5 @@ export class VacationService {
         return { date, days: vacationDayValue('vacation', isWorkday, isHoliday) };
       })
       .filter((u) => u.days > 0);
-    const carryover = this.carryovers(user.id).find((c) => c.year === year) ?? null;
-    return vacationAccount({
-      year,
-      asOf: this.time.today(),
-      entitlementDays: yearlyEntitlement(this.entitlements(user.id), year),
-      carryover,
-      uses,
-    });
   }
 }

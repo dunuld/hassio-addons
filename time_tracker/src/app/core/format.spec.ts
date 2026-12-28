@@ -5,6 +5,8 @@ import {
   formatMonth,
   parseDays,
   parseHours,
+  formatMonthDay,
+  parseMonthDay,
 } from './format';
 
 describe('format', () => {
@@ -31,5 +33,16 @@ describe('format', () => {
     expect(parseDays('x')).toBeNull();
     expect(formatDays(27.5)).toBe('27,5');
     expect(formatDays(30)).toBe('30');
+  });
+});
+
+describe('Tag und Monat', () => {
+  it('liest und formatiert jährliche Verfallstage', () => {
+    expect(formatMonthDay('03-31')).toBe('31.03.');
+    expect(parseMonthDay('31.03.')).toBe('03-31');
+    expect(parseMonthDay(' 1.4 ')).toBe('04-01');
+    expect(parseMonthDay(' ')).toBeNull();
+    for (const value of ['29.02.', '31.04.', '1.13.', '0.1.', 'März'])
+      expect(parseMonthDay(value)).toBeUndefined();
   });
 });

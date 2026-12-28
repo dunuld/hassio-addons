@@ -33,7 +33,7 @@ function as(user: string) {
   };
 }
 
-async function setup(user = 'alice') {
+async function setup(user = 'alice', extra: object = {}) {
   await as(user)
     .post('/api/me', {
       region: 'BY',
@@ -43,6 +43,7 @@ async function setup(user = 'alice') {
       defaultLocation: 'office',
       weeklyMinutes: 2400,
       workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      ...extra,
     })
     .expect(201);
 }
@@ -63,6 +64,7 @@ describe('Urlaubskonto', () => {
       year: 2026,
       asOf: '2026-11-11',
       entitlementDays: 0,
+      openingFrom: null,
       carryoverDays: 0,
       carryoverExpiresOn: null,
       carryoverExpiredDays: 0,
@@ -71,6 +73,94 @@ describe('Urlaubskonto', () => {
       plannedDays: 0,
       remainingDays: 0,
     });
+  });
+
+  it('beginnt im Startjahr mit dem Resturlaub aus der Einrichtung, danach mit dem Jahresurlaub', async () => {
+    await setup('alice', { openingVacationDays: 7.5, vacationDaysPerYear: 30 });
+    expect((await as('alice').get('/api/me')).body.user.openingVacationDays).toBe(7.5);
+    // Vor dem Start (02.11.) bereits abgezogen; danach: genommen, geplant
+    await vacation('2026-10-30', '2026-11-02', '2026-12-21');
+    expect(await account()).toMatchObject({
+      entitlementDays: 7.5,
+      openingFrom: '2026-11-02',
+      takenDays: 1,
+      plannedDays: 1,
+      remainingDays: 5.5,
+    });
+    expect(await account('?year=2027')).toMatchObject({
+      entitlementDays: 30,
+      openingFrom: null,
+      carryoverDays: 5.5,
+      remainingDays: 35.5,
+    });
+
+    // Ein separat erfasster Übertrag kommt hinzu.
+    await as('alice').put('/api/me/vacation/carryovers/2026', { days: 2, expiresOn: null });
+    expect((await account()).remainingDays).toBe(7.5);
+
+    // Andere Einstellungen lassen den Resturlaub unverändert; 0 ist ein gültiger Wert.
+    await as('alice').patch('/api/me', { autoBreak: false }).expect(200);
+    expect((await account()).entitlementDays).toBe(7.5);
+    await as('alice').patch('/api/me', { openingVacationDays: 0 }).expect(200);
+    expect(await account()).toMatchObject({ entitlementDays: 0, openingFrom: '2026-11-02' });
+
+    // Entfernt: wieder voller Jahresurlaub mit allen Urlaubstagen des Jahres
+    await as('alice').patch('/api/me', { openingVacationDays: null }).expect(200);
+    expect(await account()).toMatchObject({
+      entitlementDays: 30,
+      openingFrom: null,
+      remainingDays: 29,
+    });
+    await as('alice').patch('/api/me', { openingVacationDays: 1.3 }).expect(400);
+    await as('alice').patch('/api/me', { openingVacationDays: -1 }).expect(400);
+  });
+
+  it('übernimmt nicht genommenen Urlaub ins Folgejahr, ohne Angabe ohne Verfall', async () => {
+    await setup('alice', { openingVacationDays: 5, vacationDaysPerYear: 30 });
+    await vacation('2026-11-10', '2027-02-01', '2027-06-01');
+    expect(await account('?year=2027')).toMatchObject({
+      entitlementDays: 30,
+      carryoverDays: 4,
+      carryoverExpiresOn: null,
+      remainingDays: 32,
+    });
+    // Reste summieren sich über mehrere Jahre.
+    expect(await account('?year=2028')).toMatchObject({ carryoverDays: 32, remainingDays: 62 });
+    // Jahre vor dem Start liefern keinen Übertrag.
+    expect((await account()).carryoverDays).toBe(0);
+    expect((await account('?year=2025')).carryoverDays).toBe(0);
+
+    // Mit Verfall: 2027 wird nur der Februar-Tag aus dem Übertrag genommen, 3 Tage verfallen.
+    await as('alice').patch('/api/me', { carryoverExpiry: '03-31' }).expect(200);
+    expect(await account('?year=2027')).toMatchObject({
+      carryoverDays: 4,
+      carryoverExpiresOn: '2027-03-31',
+      carryoverOpenDays: 3,
+      carryoverExpiredDays: 0,
+    });
+    expect(await account('?year=2028')).toMatchObject({
+      carryoverDays: 29,
+      carryoverExpiresOn: '2028-03-31',
+    });
+
+    // Ein eingetragener Übertrag ersetzt den automatischen, auch als Basis für später.
+    await as('alice').put('/api/me/vacation/carryovers/2027', { days: 1, expiresOn: null });
+    expect((await account('?year=2027')).carryoverDays).toBe(1);
+    expect((await account('?year=2028')).carryoverDays).toBe(29); // 30 + 1 − 2
+    await as('alice').put('/api/me/vacation/carryovers/2027', { days: 0, expiresOn: null });
+    expect((await account('?year=2027')).carryoverDays).toBe(0);
+
+    for (const carryoverExpiry of ['02-29', '13-01', '31.03.', 5])
+      await as('alice').patch('/api/me', { carryoverExpiry }).expect(400);
+    await as('alice').patch('/api/me', { carryoverExpiry: null }).expect(200);
+    expect((await account('?year=2028')).carryoverExpiresOn).toBeNull();
+  });
+
+  it('übernimmt zu viel genommenen Urlaub nicht als Minus', async () => {
+    await setup('alice', { openingVacationDays: 0, vacationDaysPerYear: 30 });
+    await vacation('2026-11-10');
+    expect((await account()).remainingDays).toBe(-1);
+    expect(await account('?year=2027')).toMatchObject({ carryoverDays: 0, remainingDays: 30 });
   });
 
   it('zählt genommene und geplante Urlaubstage, aber nicht arbeitsfreie Tage und Feiertage', async () => {
@@ -161,7 +251,8 @@ describe('Urlaubskonto', () => {
     expect((await account('?year=2027')).remainingDays).toBe(2.5);
     await as('alice').delete('/api/me/vacation/carryovers/2027').expect(204);
     await as('alice').delete('/api/me/vacation/carryovers/2027').expect(404);
-    expect((await account('?year=2027')).carryoverDays).toBe(0);
+    // Danach gilt wieder der automatische Übertrag (1 nicht genommener Tag aus 2026).
+    expect((await account('?year=2027')).carryoverDays).toBe(1);
   });
 
   it('prüft Eingaben', async () => {

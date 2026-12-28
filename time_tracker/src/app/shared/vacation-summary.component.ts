@@ -15,7 +15,11 @@ import { formatDate, formatDays } from '../core/format';
         >{{ days(a.remainingDays) }} {{ unit(a.remainingDays) }} übrig</strong
       >
       <span class="detail num">
-        Anspruch {{ days(a.entitlementDays) }}
+        @if (a.openingFrom) {
+          Resturlaub ab {{ date(a.openingFrom) }}: {{ days(a.entitlementDays) }}
+        } @else {
+          Anspruch {{ days(a.entitlementDays) }}
+        }
         @if (a.carryoverDays) {
           + {{ days(a.carryoverDays) }} Übertrag
         }
@@ -65,10 +69,16 @@ import { formatDate, formatDays } from '../core/format';
 export class VacationSummaryComponent {
   readonly account = input.required<VacationAccount>();
 
-  /** Anspruch, Übertrag oder Urlaubstage vorhanden */
+  /** Resturlaub zum Start, Anspruch, Übertrag oder Urlaubstage vorhanden */
   readonly configured = computed(() => {
     const a = this.account();
-    return !!(a.entitlementDays || a.carryoverDays || a.takenDays || a.plannedDays);
+    return !!(
+      a.openingFrom ||
+      a.entitlementDays ||
+      a.carryoverDays ||
+      a.takenDays ||
+      a.plannedDays
+    );
   });
 
   readonly days = formatDays;

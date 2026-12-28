@@ -112,6 +112,10 @@ describe('SettingsComponent', () => {
     expect(c.error()).toContain('Übertrag');
 
     c.openingHours = '-3';
+    c.openingVacation = '1,3';
+    c.saveSettings();
+    expect(c.error()).toContain('Resturlaub');
+    c.openingVacation = '12,5';
     c.autoBreak = false;
     c.saveSettings();
     const req = http.expectOne('api/me');
@@ -120,6 +124,7 @@ describe('SettingsComponent', () => {
       region: 'BY',
       trackingStart: '2026-11-02',
       openingBalanceMinutes: -180,
+      openingVacationDays: 12.5,
       autoBreak: false,
       defaultLocation: 'office',
     });
@@ -184,18 +189,20 @@ describe('SettingsComponent', () => {
     enter(location, 'home');
     enter(inputs[0], '2026-12-01');
     enter(inputs[1], '2');
+    enter(inputs[2], '8');
     el.querySelector<HTMLInputElement>('.check input')!.click();
     clickButton(el, 'Speichern');
     expect(http.expectOne('api/me').request.body).toEqual({
       region: 'BY',
       trackingStart: '2026-12-01',
       openingBalanceMinutes: 120,
+      openingVacationDays: 8,
       autoBreak: false,
       defaultLocation: 'home',
     });
 
-    enter(inputs[2], '2027-02-01');
-    enter(inputs[3], '30');
+    enter(inputs[3], '2027-02-01');
+    enter(inputs[4], '30');
     el.querySelectorAll<HTMLInputElement>('.days input')[0]!.click();
     clickButton(el, 'Übernehmen');
     expect(http.expectOne('api/me/schedules').request.body).toEqual({
@@ -251,6 +258,17 @@ describe('SettingsComponent', () => {
     c.saveCarryover();
     expect(c.error()).toContain('Übertragstage');
 
+    c.carryoverExpiry = '29.02.';
+    c.saveCarryoverExpiry();
+    expect(c.error()).toContain('31.03.');
+    c.carryoverExpiry = '31.3';
+    c.saveCarryoverExpiry();
+    const patch = http.expectOne('api/me');
+    expect(patch.request.body).toEqual({ carryoverExpiry: '03-31' });
+    patch.flush({ ...USER, carryoverExpiry: '03-31' });
+    expect(c.carryoverExpiry).toBe('31.03.');
+    expect(c.expirySaved()).toBe(true);
+
     c.carryoverYear = 2027;
     c.onCarryoverYearChange();
     expect(c.carryoverExpires).toBe('2027-03-31');
@@ -262,8 +280,12 @@ describe('SettingsComponent', () => {
     req.flush([...CARRYOVERS, { year: 2027, days: 4.5, expiresOn: null }]);
     expect(c.carryovers()).toHaveLength(2);
 
-    // Ohne Verfallsdatum bleibt das Feld beim Jahreswechsel leer.
-    c.carryoverExpires = '';
+    // Ohne eingestellten Verfall bleibt das Feld leer.
+    c.carryoverExpiry = '';
+    c.saveCarryoverExpiry();
+    const reset = http.expectOne('api/me');
+    expect(reset.request.body).toEqual({ carryoverExpiry: null });
+    reset.flush(USER);
     c.carryoverYear = 2028;
     c.onCarryoverYearChange();
     expect(c.carryoverExpires).toBe('');

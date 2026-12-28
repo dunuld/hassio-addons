@@ -30,7 +30,21 @@
       Übertrag Überstunden (h)
       <input class="input" inputmode="decimal" [(ngModel)]="openingHours" />
     </label>
+    <label class="field">
+      Resturlaub zum Start (Tage, optional)
+      <input
+        class="input"
+        inputmode="decimal"
+        name="openingVacation"
+        [(ngModel)]="openingVacation"
+      />
+    </label>
   </div>
+  <p class="muted">
+    Überstunden und Resturlaub gelten zum Tag „Zeiterfassung ab“. Der Resturlaub ersetzt im
+    Startjahr den Jahresurlaub; Urlaub davor zählt dann nicht mehr. Ein unten eingetragener Übertrag
+    aus dem Vorjahr kommt hinzu. Leer = voller Jahresurlaub.
+  </p>
   <label class="check">
     <input type="checkbox" [(ngModel)]="autoBreak" />
     Fehlende gesetzliche Pause automatisch abziehen (über 6 h: 30 min, über 9 h: 45 min)
@@ -152,9 +166,32 @@
 
   <h4>Übertrag aus dem Vorjahr</h4>
   <p class="muted">
-    Resturlaub, der im angegebenen Jahr zusätzlich genommen werden kann. Urlaub verbraucht zuerst
-    den Übertrag; was bis zum Verfallsdatum nicht genommen ist, verfällt. Ohne Datum verfällt der
+    Nicht genommener Urlaub wird automatisch ins Folgejahr übernommen. Urlaub verbraucht zuerst den
+    Übertrag; was bis zum angegebenen Tag nicht genommen ist, verfällt. Ohne Angabe verfällt der
     Übertrag nicht.
+  </p>
+  <div class="form-row">
+    <label class="field">
+      Nutzbar bis (Tag und Monat, optional)
+      <input
+        class="input"
+        name="carryoverExpiry"
+        placeholder="z. B. 31.03."
+        [(ngModel)]="carryoverExpiry"
+      />
+    </label>
+    <button class="btn primary" type="button" (click)="saveCarryoverExpiry()">
+      Verfall speichern
+    </button>
+    @if (expirySaved()) {
+      <span class="saved">✓ Gespeichert</span>
+    }
+  </div>
+
+  <h4>Abweichender Übertrag</h4>
+  <p class="muted">
+    Ersetzt für das angegebene Jahr den automatischen Übertrag samt Verfall – z. B. für Resturlaub
+    aus dem Jahr vor dem Start der Zeiterfassung.
   </p>
   @if (carryovers().length) {
     <div class="table-scroll">

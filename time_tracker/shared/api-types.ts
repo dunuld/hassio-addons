@@ -33,6 +33,16 @@ export interface UserSettings {
   region: string;
   trackingStart: IsoDate;
   openingBalanceMinutes: number;
+  /**
+   * Am Tag `trackingStart` noch offene Urlaubstage (ohne separat erfassten Übertrag); ersetzt im
+   * Startjahr den Jahresanspruch. `null` = nicht angegeben
+   */
+  openingVacationDays: number | null;
+  /**
+   * Letzter Tag (`MM-DD`), an dem der automatische Urlaubsübertrag im Folgejahr nutzbar ist;
+   * `null` = verfällt nicht
+   */
+  carryoverExpiry: string | null;
   autoBreak: boolean;
   defaultLocation: Location;
 }
@@ -53,6 +63,8 @@ export interface MeResponse {
 export interface SetupInput extends UserSettings {
   weeklyMinutes: number;
   workdays: Weekday[];
+  /** Jahresurlaub, gültig ab 01.01. des Startjahres; fehlt/`null` = kein Anspruch hinterlegt */
+  vacationDaysPerYear?: number | null;
 }
 
 export interface Schedule {
@@ -242,7 +254,10 @@ export interface VacationEntitlement {
 
 export type VacationEntitlementInput = Omit<VacationEntitlement, 'id'>;
 
-/** Resturlaub aus dem Vorjahr, nutzbar im Jahr `year` */
+/**
+ * Von Hand eingetragener Übertrag, nutzbar im Jahr `year`; ersetzt den automatisch aus dem Vorjahr
+ * berechneten
+ */
 export interface VacationCarryover {
   year: number;
   days: number;
@@ -257,8 +272,13 @@ export interface VacationAccount {
   year: number;
   /** Stichtag für genommen/geplant (heute) */
   asOf: IsoDate;
-  /** Jahresanspruch (anteilig nach Monaten, falls er sich im Jahr ändert) */
+  /**
+   * Jahresanspruch (anteilig nach Monaten, falls er sich im Jahr ändert) bzw. der Resturlaub zum
+   * Start, wenn `openingFrom` gesetzt ist
+   */
   entitlementDays: number;
+  /** Start der Zeiterfassung, wenn das Konto mit dem Resturlaub zu diesem Tag beginnt */
+  openingFrom: IsoDate | null;
   /** Übertrag aus dem Vorjahr */
   carryoverDays: number;
   carryoverExpiresOn: IsoDate | null;
@@ -411,8 +431,8 @@ export interface HomeOfficeYear {
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';
-/** 2 = mit Urlaubskonto (Dateien der Version 1 werden weiterhin gelesen) */
-export const EXPORT_FORMAT_VERSION = 2;
+/** 2 = mit Urlaubskonto, 3 = mit Resturlaub zum Start und Urlaubsverfall (ältere Dateien werden weiterhin gelesen) */
+export const EXPORT_FORMAT_VERSION = 3;
 
 /** Arbeitspaket im Export; `id` gilt nur innerhalb der Datei (Bezug für Buchungen). */
 export interface ExportWorkPackage {

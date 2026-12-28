@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { WEEKDAYS, type Location, type Region, type Weekday } from '../../../../shared/api-types';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
-import { localIsoDate, parseHours, WEEKDAY_LABELS } from '../../core/format';
+import { localIsoDate, parseHours, parseOptionalDays, WEEKDAY_LABELS } from '../../core/format';
 import { SessionService } from '../../core/session.service';
 
 /** Ersteinrichtung beim ersten Öffnen durch einen HA-Benutzer. */
@@ -60,6 +60,30 @@ import { SessionService } from '../../core/session.service';
           <input class="input" name="balance" inputmode="decimal" [(ngModel)]="openingHours" />
         </label>
       </div>
+      <div class="form-row">
+        <label class="field">
+          Jahresurlaub (Tage, optional)
+          <input
+            class="input"
+            name="vacationPerYear"
+            inputmode="decimal"
+            [(ngModel)]="vacationPerYear"
+          />
+        </label>
+        <label class="field">
+          Noch offener Urlaub (Tage, optional)
+          <input
+            class="input"
+            name="openingVacation"
+            inputmode="decimal"
+            [(ngModel)]="openingVacation"
+          />
+        </label>
+      </div>
+      <p class="hint">
+        Überstunden (auch negativ) und offener Urlaub gelten zum Tag „Zeiterfassung ab“. Bleibt der
+        offene Urlaub leer, zählt der volle Jahresurlaub.
+      </p>
       <label class="check">
         <input type="checkbox" name="autoBreak" [(ngModel)]="autoBreak" />
         Fehlende gesetzliche Pause automatisch abziehen (über 6 h: 30 min, über 9 h: 45 min)
@@ -78,6 +102,7 @@ import { SessionService } from '../../core/session.service';
       border: none;
       padding: 0;
     }
+    .hint,
     .days legend,
     .check {
       font-size: 0.85rem;
@@ -105,6 +130,9 @@ export default class SetupComponent {
   defaultLocation: Location = 'office';
   trackingStart = localIsoDate(new Date());
   openingHours = '0';
+  /** Leer = nicht angegeben */
+  vacationPerYear = '';
+  openingVacation = '';
   autoBreak = true;
 
   constructor() {
@@ -119,11 +147,24 @@ export default class SetupComponent {
 
   save(): void {
     const weeklyMinutes = parseHours(this.weeklyHours);
-    const openingBalanceMinutes = parseHours(this.openingHours) ?? 0;
+    const openingBalanceMinutes = String(this.openingHours).trim()
+      ? parseHours(this.openingHours)
+      : 0;
+    const vacationDaysPerYear = parseOptionalDays(this.vacationPerYear);
+    const openingVacationDays = parseOptionalDays(this.openingVacation);
     if (weeklyMinutes === null) {
       this.error.set('Bitte gültige Wochenstunden eingeben');
       return;
     }
+    if (openingBalanceMinutes === null) {
+      this.error.set('Bitte gültige Überstunden eingeben');
+      return;
+    }
+    if (vacationDaysPerYear === undefined || openingVacationDays === undefined) {
+      this.error.set('Bitte gültige Urlaubstage eingeben (ganze oder halbe Tage)');
+      return;
+    }
+    this.error.set(null);
     this.saving.set(true);
     this.api
       .setup({
@@ -133,6 +174,9 @@ export default class SetupComponent {
         defaultLocation: this.defaultLocation,
         trackingStart: this.trackingStart,
         openingBalanceMinutes,
+        openingVacationDays,
+        carryoverExpiry: null,
+        vacationDaysPerYear,
         autoBreak: this.autoBreak,
       })
       .subscribe({

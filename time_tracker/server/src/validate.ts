@@ -113,6 +113,10 @@ export function settings(
       -MAX_BALANCE,
       MAX_BALANCE,
     );
+  // Beide optional: fehlen in Dateien vor Export-Format 3 (= nicht angegeben)
+  if (has('openingVacationDays'))
+    out.openingVacationDays = optionalVacationDays(input.openingVacationDays, 'Resturlaub');
+  if (has('carryoverExpiry')) out.carryoverExpiry = optionalMonthDay(input.carryoverExpiry);
   if (has('autoBreak')) out.autoBreak = bool(input.autoBreak, 'autoBreak');
   if (has('defaultLocation')) out.defaultLocation = location(input.defaultLocation);
   return out;
@@ -129,6 +133,18 @@ export function vacationDays(value: unknown, name: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value * 2) || value < 0 || value > 366)
     throw badRequest(`${name} muss zwischen 0 und 366 liegen (in halben Tagen)`);
   return value;
+}
+
+/** Jährlich wiederkehrender Tag `MM-DD` (ohne 29.02.); leer oder nicht gesetzt = `null`. */
+export function optionalMonthDay(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  // 2001 ist kein Schaltjahr: Der Tag muss in jedem Jahr existieren.
+  return date(`2001-${String(value)}`, 'Verfallsdatum').slice(5);
+}
+
+/** Wie {@link vacationDays}; `null` oder nicht gesetzt = nicht angegeben. */
+export function optionalVacationDays(value: unknown, name: string): number | null {
+  return value === null || value === undefined ? null : vacationDays(value, name);
 }
 
 export function vacationEntitlement(

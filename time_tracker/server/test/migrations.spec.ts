@@ -90,6 +90,8 @@ const V1_COLUMNS = (table: string) =>
   ({
     project: 'id, user_id, code, name, active',
     work_day: 'user_id, date, day_type, location, note',
+    app_user:
+      'id, display_name, region, tracking_start, opening_balance_min, auto_break, default_location, created_at',
   })[table] ?? `${table}.*`;
 
 /** Test-Migration nach der aktuellen Version wie eine echte künftige Schemaänderung: neue Spalte + Tabellen-Neuaufbau. */
@@ -223,6 +225,57 @@ describe('Datenbank-Migrationen', () => {
     ]);
     expect(db.prepare('SELECT user_id FROM vacation_carryover').all()).toEqual([
       { user_id: 'alice' },
+    ]);
+  });
+
+  it('v3 (Resturlaub zum Start): migriert v2 mit Beispieldaten ohne Verlust', () => {
+    const file = dbFile();
+    const v2 = openDb(file, MIGRATIONS.slice(0, 2));
+    seedV1(v2);
+    v2.exec(`
+      INSERT INTO vacation_entitlement (user_id, valid_from, days_per_year)
+        VALUES ('alice', '2026-01-01', 30);
+      INSERT INTO vacation_carryover (user_id, year, days, expires_on)
+        VALUES ('alice', 2026, 4.5, '2026-03-31');
+    `);
+    const vacation = (db: DatabaseSync) => [
+      db.prepare('SELECT * FROM vacation_entitlement').all(),
+      db.prepare('SELECT * FROM vacation_carryover').all(),
+    ];
+    const before = snapshot(v2);
+    const vacationBefore = vacation(v2);
+    v2.close();
+
+    const db = openDb(file, MIGRATIONS.slice(0, 3));
+    expect(schemaVersion(db)).toBe(3);
+    expect(snapshot(db, V1_COLUMNS)).toEqual(before);
+    expect(vacation(db)).toEqual(vacationBefore);
+    expect(existsSync(backupPath(file, 2))).toBe(true);
+    expect(db.prepare('SELECT DISTINCT opening_vacation_days AS d FROM app_user').all()).toEqual([
+      { d: null },
+    ]);
+    db.exec("UPDATE app_user SET opening_vacation_days = 7.5 WHERE id = 'alice'");
+    expect(() => db.exec('UPDATE app_user SET opening_vacation_days = -1')).toThrow(
+      /CHECK constraint failed/,
+    );
+  });
+
+  it('v4 (Urlaubsverfall): migriert v3 mit Beispieldaten ohne Verlust', () => {
+    const file = dbFile();
+    const v3 = openDb(file, MIGRATIONS.slice(0, 3));
+    seedV1(v3);
+    v3.exec("UPDATE app_user SET opening_vacation_days = 7.5 WHERE id = 'alice'");
+    const before = snapshot(v3, V1_COLUMNS);
+    v3.close();
+
+    const db = openDb(file, MIGRATIONS.slice(0, 4));
+    expect(schemaVersion(db)).toBe(4);
+    expect(snapshot(db, V1_COLUMNS)).toEqual(before);
+    expect(
+      db.prepare('SELECT opening_vacation_days AS d, carryover_expiry AS e FROM app_user').all(),
+    ).toEqual([
+      { d: 7.5, e: null },
+      { d: null, e: null },
     ]);
   });
 

@@ -4,11 +4,17 @@ import { transaction, type Database } from '../db/database.js';
 import type { HolidayCalendar } from '../holidays.js';
 import { conflict, notFound, parseId } from '../http-error.js';
 import type { TimeService } from '../services/time.service.js';
+import type { VacationService } from '../services/vacation.service.js';
 import { haUserOf, userOf } from '../user-context.js';
 import * as v from '../validate.js';
 
 /** Eigener Benutzer: Einrichtung, Einstellungen, Arbeitszeitmodelle, Saldo. */
-export function meRouter(db: Database, time: TimeService, holidays: HolidayCalendar): Router {
+export function meRouter(
+  db: Database,
+  time: TimeService,
+  vacation: VacationService,
+  holidays: HolidayCalendar,
+): Router {
   const router = Router();
 
   router.get('/', (_req, res) => {
@@ -27,22 +33,31 @@ export function meRouter(db: Database, time: TimeService, holidays: HolidayCalen
     const input = (req.body ?? {}) as Partial<SetupInput>;
     const s = v.settings(input, holidays, false) as UserSettings;
     const sched = v.schedule({ ...input, validFrom: s.trackingStart });
+    const vacationDaysPerYear = v.optionalVacationDays(input.vacationDaysPerYear, 'Jahresurlaub');
     transaction(db, () => {
       db.prepare(
         `INSERT INTO app_user (id, display_name, region, tracking_start, opening_balance_min,
-                               auto_break, default_location) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                               opening_vacation_days, carryover_expiry, auto_break, default_location)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         ha.id,
         ha.displayName,
         s.region,
         s.trackingStart,
         s.openingBalanceMinutes,
+        s.openingVacationDays,
+        s.carryoverExpiry,
         s.autoBreak ? 1 : 0,
         s.defaultLocation,
       );
       db.prepare(
         'INSERT INTO work_schedule (user_id, valid_from, weekly_minutes, workdays) VALUES (?, ?, ?, ?)',
       ).run(ha.id, sched.validFrom, sched.weeklyMinutes, sched.workdays.join(','));
+      if (vacationDaysPerYear !== null)
+        vacation.saveEntitlement(ha.id, {
+          validFrom: `${s.trackingStart.slice(0, 4)}-01-01`,
+          daysPerYear: vacationDaysPerYear,
+        });
     });
     res.status(201).json(time.findUser(ha.id));
   });
@@ -52,12 +67,14 @@ export function meRouter(db: Database, time: TimeService, holidays: HolidayCalen
     const s = { ...user, ...v.settings(req.body ?? {}, holidays, true) };
     db.prepare(
       `UPDATE app_user SET display_name = ?, region = ?, tracking_start = ?, opening_balance_min = ?,
-              auto_break = ?, default_location = ? WHERE id = ?`,
+              opening_vacation_days = ?, carryover_expiry = ?, auto_break = ?, default_location = ? WHERE id = ?`,
     ).run(
       haUserOf(res).displayName,
       s.region,
       s.trackingStart,
       s.openingBalanceMinutes,
+      s.openingVacationDays,
+      s.carryoverExpiry,
       s.autoBreak ? 1 : 0,
       s.defaultLocation,
       user.id,

@@ -16,6 +16,8 @@ export const USER: User = {
   region: 'BY',
   trackingStart: '2026-11-02',
   openingBalanceMinutes: 90,
+  openingVacationDays: null,
+  carryoverExpiry: null,
   autoBreak: true,
   defaultLocation: 'office',
 };
@@ -142,6 +144,7 @@ export function vacationAccount(overrides: Partial<VacationAccount> = {}): Vacat
     carryoverDays: 2.5,
     carryoverExpiresOn: '2026-03-31',
     carryoverExpiredDays: 0.5,
+    openingFrom: null,
     carryoverOpenDays: 0,
     takenDays: 21,
     plannedDays: 3,

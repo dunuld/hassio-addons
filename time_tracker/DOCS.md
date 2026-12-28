@@ -40,7 +40,9 @@ führt es durch eine kurze Einrichtung:
 - **Bundesland** für die automatischen Feiertage
 - **Standard-Ort** (Office oder Home Office) für neue Tage
 - **Zeiterfassung ab** – ab diesem Tag zählt das Überstundenkonto
-- **Übertrag Überstunden** aus einem früheren System
+- **Übertrag Überstunden** – dein bisheriges Gleitzeitsaldo in Stunden, auch negativ (z. B. `-2,5`)
+- **Jahresurlaub** (optional) – gilt ab dem 01.01. des Startjahres
+- **Noch offener Urlaub** (optional) – übrige Urlaubstage am Tag „Zeiterfassung ab“
 - **Automatischer Pausenabzug** an/aus
 
 Projekte, Arbeitspakete, Stempel und Buchungen gehören immer genau einem Benutzer; andere
@@ -219,22 +221,35 @@ gültigen Arbeitszeitmodell, z. B. Samstag) und an gesetzlichen Feiertagen deine
 zählt nicht. Urlaub vor „Zeiterfassung ab“ zählt mit, damit du bereits genommenen Urlaub des
 Jahres nachtragen kannst; vor dem ersten Arbeitszeitmodell gelten dessen Arbeitstage.
 
+**Resturlaub zum Start:** Beginnst du mitten im Jahr, gibst du bei der Einrichtung oder unter
+**Einstellungen → Persönlich** die noch offenen Urlaubstage an. Im Jahr von „Zeiterfassung ab“
+beginnt das Konto dann mit diesem Wert statt mit dem Jahresurlaub, und nur Urlaub ab diesem Tag
+zieht davon ab – bereits genommenen Urlaub musst du nicht nachtragen. Ab dem Folgejahr zählt der
+normale Jahresurlaub, zuzüglich des nicht genommenen Rests. Verfällt ein Teil des Resturlaubs (z. B. am 31.03.), trägst du diesen Teil
+stattdessen als **Abweichenden Übertrag** für das Startjahr ein; er kommt zum Resturlaub hinzu. Bleibt das Feld
+leer, zählt der volle Jahresurlaub.
+
 **Änderung im Laufe des Jahres:** Jeder Kalendermonat zählt mit einem Zwölftel des
 Jahresurlaubs, der am **Monatsende** gilt; das Ergebnis wird auf halbe Tage gerundet. Beispiel:
 30 Tage, ab 01.07. 20 Tage → 6 × 2,5 + 6 × 1,67 = 25 Tage. Gilt ein Anspruch erst ab Juni
 (z. B. Beginn der Erfassung), zählen nur Juni bis Dezember (7/12). Soll das volle Jahr zählen,
 „Gültig ab“ auf den 01.01. setzen.
 
-**Übertrag aus dem Vorjahr:** Resturlaub trägst du je Jahr unter **Übertrag aus dem Vorjahr**
-ein, optional mit Datum **Nutzbar bis** (z. B. 31.03.). Er wird nicht automatisch aus dem
-Vorjahr berechnet. Dabei gilt:
+**Übertrag aus dem Vorjahr:** Nicht genommener Urlaub wird automatisch ins Folgejahr übernommen,
+erstmals aus dem Jahr von „Zeiterfassung ab“. Bereits geplanter Urlaub gilt dabei als genommen;
+ist mehr Urlaub eingetragen als vorhanden, wird kein Minus übertragen. Unter **Nutzbar bis**
+stellst du Tag und Monat ein (z. B. `31.03.`), an dem der Übertrag zuletzt genommen werden kann;
+**ohne Angabe verfällt er nicht**. Die Einstellung gilt für alle Jahre, auch vergangene. Dabei gilt:
 
 - Urlaub verbraucht in zeitlicher Reihenfolge **zuerst den Übertrag**, danach den
   Jahresanspruch.
 - Urlaub nach dem Verfallsdatum zieht vom Jahresanspruch ab.
 - Was bis zum Verfallsdatum nicht genommen (oder bereits als Urlaub eingetragen) ist,
   **verfällt** am Folgetag. Bis dahin zeigt das Urlaubskonto den Rest als „nur bis … nutzbar“.
-- Ohne Datum verfällt der Übertrag nicht.
+
+Unter **Abweichender Übertrag** ersetzt du den automatischen Übertrag eines Jahres samt Verfall –
+z. B. für Resturlaub aus dem Jahr vor dem Start oder wenn der Arbeitgeber anders abrechnet. Nach
+dem Löschen gilt wieder der automatische Übertrag.
 
 ### Darstellung
 

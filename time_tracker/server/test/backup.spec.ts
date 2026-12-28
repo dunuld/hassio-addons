@@ -43,6 +43,8 @@ async function seedAlice(): Promise<void> {
       region: 'BY',
       trackingStart: '2026-11-02',
       openingBalanceMinutes: 90,
+      openingVacationDays: 12.5,
+      carryoverExpiry: '03-31',
       autoBreak: false,
       defaultLocation: 'home',
       weeklyMinutes: 2400,
@@ -122,13 +124,15 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     const data = res.body as UserExport;
     expect(data).toMatchObject({
       format: 'time-tracker-export',
-      formatVersion: 2,
+      formatVersion: 3,
       schemaVersion: SCHEMA_VERSION,
       appVersion: '9.9.9',
       settings: {
         region: 'BY',
         trackingStart: '2026-11-02',
         openingBalanceMinutes: 90,
+        openingVacationDays: 12.5,
+        carryoverExpiry: '03-31',
         autoBreak: false,
         defaultLocation: 'home',
       },
@@ -237,7 +241,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     };
 
     await fail({}, 'Keine Datensicherung der Zeiterfassung');
-    await fail({ ...data, formatVersion: 3 }, /neueren Version/);
+    await fail({ ...data, formatVersion: 4 }, /neueren Version/);
     await fail({ ...data, settings: { ...data.settings, region: 'XX' } }, /Einstellungen: /);
     await fail({ ...data, schedules: [] }, /Mindestens ein Arbeitszeitmodell/);
     await fail({ ...data, schedules: 'x' }, 'Arbeitszeitmodelle fehlt in der Datei');
@@ -302,6 +306,16 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     const bob = await exportOf('bob');
     expect(bob.vacationEntitlements).toEqual([]);
     expect(bob.stamps).toHaveLength(3);
+
+    // Format 1 und 2 kannten noch weder Resturlaub zum Start noch Urlaubsverfall.
+    const { openingVacationDays: _o, carryoverExpiry: _x, ...settings } = rest.settings;
+    await as('bob')
+      .post('/api/me/import', { ...(await exportOf('alice')), settings, formatVersion: 2 })
+      .expect(200);
+    expect((await exportOf('bob')).settings).toMatchObject({
+      openingVacationDays: null,
+      carryoverExpiry: null,
+    });
 
     // Import ersetzt auch das Urlaubskonto
     await as('alice')
