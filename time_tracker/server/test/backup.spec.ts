@@ -44,6 +44,7 @@ async function seedAlice(): Promise<void> {
       trackingStart: '2026-11-02',
       openingBalanceMinutes: 90,
       openingVacationDays: 12.5,
+      carryoverExpiry: '03-31',
       autoBreak: false,
       defaultLocation: 'home',
       weeklyMinutes: 2400,
@@ -131,6 +132,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
         trackingStart: '2026-11-02',
         openingBalanceMinutes: 90,
         openingVacationDays: 12.5,
+        carryoverExpiry: '03-31',
         autoBreak: false,
         defaultLocation: 'home',
       },
@@ -305,12 +307,15 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     expect(bob.vacationEntitlements).toEqual([]);
     expect(bob.stamps).toHaveLength(3);
 
-    // Format 1 und 2 kannten noch keinen Resturlaub zum Start.
-    const { openingVacationDays: _o, ...settings } = rest.settings;
+    // Format 1 und 2 kannten noch weder Resturlaub zum Start noch Urlaubsverfall.
+    const { openingVacationDays: _o, carryoverExpiry: _x, ...settings } = rest.settings;
     await as('bob')
       .post('/api/me/import', { ...(await exportOf('alice')), settings, formatVersion: 2 })
       .expect(200);
-    expect((await exportOf('bob')).settings.openingVacationDays).toBeNull();
+    expect((await exportOf('bob')).settings).toMatchObject({
+      openingVacationDays: null,
+      carryoverExpiry: null,
+    });
 
     // Import ersetzt auch das Urlaubskonto
     await as('alice')

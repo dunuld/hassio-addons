@@ -45,6 +45,7 @@ describe('SetupComponent', () => {
       trackingStart: '2026-11-02',
       openingBalanceMinutes: -150,
       openingVacationDays: 7.5,
+      carryoverExpiry: null,
       vacationDaysPerYear: 30,
       autoBreak: true,
     });
@@ -99,6 +100,7 @@ describe('SetupComponent', () => {
       trackingStart: '2026-12-01',
       openingBalanceMinutes: 240,
       openingVacationDays: 3,
+      carryoverExpiry: null,
       vacationDaysPerYear: null,
       autoBreak: false,
     });

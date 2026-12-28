@@ -175,6 +175,7 @@ export default class SetupComponent {
         trackingStart: this.trackingStart,
         openingBalanceMinutes,
         openingVacationDays,
+        carryoverExpiry: null,
         vacationDaysPerYear,
         autoBreak: this.autoBreak,
       })

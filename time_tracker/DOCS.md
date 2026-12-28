@@ -225,8 +225,8 @@ Jahres nachtragen kannst; vor dem ersten Arbeitszeitmodell gelten dessen Arbeits
 **Einstellungen → Persönlich** die noch offenen Urlaubstage an. Im Jahr von „Zeiterfassung ab“
 beginnt das Konto dann mit diesem Wert statt mit dem Jahresurlaub, und nur Urlaub ab diesem Tag
 zieht davon ab – bereits genommenen Urlaub musst du nicht nachtragen. Ab dem Folgejahr zählt der
-normale Jahresurlaub. Verfällt ein Teil des Resturlaubs (z. B. am 31.03.), trägst du diesen Teil
-stattdessen als **Übertrag aus dem Vorjahr** ein; er kommt zum Resturlaub hinzu. Bleibt das Feld
+normale Jahresurlaub, zuzüglich des nicht genommenen Rests. Verfällt ein Teil des Resturlaubs (z. B. am 31.03.), trägst du diesen Teil
+stattdessen als **Abweichenden Übertrag** für das Startjahr ein; er kommt zum Resturlaub hinzu. Bleibt das Feld
 leer, zählt der volle Jahresurlaub.
 
 **Änderung im Laufe des Jahres:** Jeder Kalendermonat zählt mit einem Zwölftel des
@@ -235,16 +235,21 @@ Jahresurlaubs, der am **Monatsende** gilt; das Ergebnis wird auf halbe Tage geru
 (z. B. Beginn der Erfassung), zählen nur Juni bis Dezember (7/12). Soll das volle Jahr zählen,
 „Gültig ab“ auf den 01.01. setzen.
 
-**Übertrag aus dem Vorjahr:** Resturlaub trägst du je Jahr unter **Übertrag aus dem Vorjahr**
-ein, optional mit Datum **Nutzbar bis** (z. B. 31.03.). Er wird nicht automatisch aus dem
-Vorjahr berechnet. Dabei gilt:
+**Übertrag aus dem Vorjahr:** Nicht genommener Urlaub wird automatisch ins Folgejahr übernommen,
+erstmals aus dem Jahr von „Zeiterfassung ab“. Bereits geplanter Urlaub gilt dabei als genommen;
+ist mehr Urlaub eingetragen als vorhanden, wird kein Minus übertragen. Unter **Nutzbar bis**
+stellst du Tag und Monat ein (z. B. `31.03.`), an dem der Übertrag zuletzt genommen werden kann;
+**ohne Angabe verfällt er nicht**. Die Einstellung gilt für alle Jahre, auch vergangene. Dabei gilt:
 
 - Urlaub verbraucht in zeitlicher Reihenfolge **zuerst den Übertrag**, danach den
   Jahresanspruch.
 - Urlaub nach dem Verfallsdatum zieht vom Jahresanspruch ab.
 - Was bis zum Verfallsdatum nicht genommen (oder bereits als Urlaub eingetragen) ist,
   **verfällt** am Folgetag. Bis dahin zeigt das Urlaubskonto den Rest als „nur bis … nutzbar“.
-- Ohne Datum verfällt der Übertrag nicht.
+
+Unter **Abweichender Übertrag** ersetzt du den automatischen Übertrag eines Jahres samt Verfall –
+z. B. für Resturlaub aus dem Jahr vor dem Start oder wenn der Arbeitgeber anders abrechnet. Nach
+dem Löschen gilt wieder der automatische Übertrag.
 
 ### Darstellung
 

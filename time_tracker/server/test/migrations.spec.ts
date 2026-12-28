@@ -260,6 +260,25 @@ describe('Datenbank-Migrationen', () => {
     );
   });
 
+  it('v4 (Urlaubsverfall): migriert v3 mit Beispieldaten ohne Verlust', () => {
+    const file = dbFile();
+    const v3 = openDb(file, MIGRATIONS.slice(0, 3));
+    seedV1(v3);
+    v3.exec("UPDATE app_user SET opening_vacation_days = 7.5 WHERE id = 'alice'");
+    const before = snapshot(v3, V1_COLUMNS);
+    v3.close();
+
+    const db = openDb(file, MIGRATIONS.slice(0, 4));
+    expect(schemaVersion(db)).toBe(4);
+    expect(snapshot(db, V1_COLUMNS)).toEqual(before);
+    expect(
+      db.prepare('SELECT opening_vacation_days AS d, carryover_expiry AS e FROM app_user').all(),
+    ).toEqual([
+      { d: 7.5, e: null },
+      { d: null, e: null },
+    ]);
+  });
+
   it('rollt eine fehlgeschlagene Migration vollständig zurück', () => {
     const file = dbFile();
     const v1 = openDb(file, V1);

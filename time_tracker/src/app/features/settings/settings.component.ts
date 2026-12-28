@@ -19,9 +19,11 @@ import {
   formatDate,
   formatDays,
   formatDuration,
+  formatMonthDay,
   localIsoDate,
   parseDays,
   parseHours,
+  parseMonthDay,
   parseOptionalDays,
 } from '../../core/format';
 import { SessionService } from '../../core/session.service';
@@ -90,6 +92,7 @@ export default class SettingsComponent {
   readonly carryovers = signal<VacationCarryover[]>([]);
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
+  readonly expirySaved = signal(false);
   /** Ergebnis des letzten Imports (Erfolgsmeldung) */
   readonly restored = signal<string | null>(null);
   readonly busy = signal(false);
@@ -113,10 +116,13 @@ export default class SettingsComponent {
   entitlementFrom = `${this.currentYear}-01-01`;
   entitlementDays = '30';
 
-  // Übertrag aus dem Vorjahr
+  /** Verfall des automatischen Übertrags als `TT.MM.`; leer = verfällt nicht */
+  carryoverExpiry = '';
+
+  // Abweichender Übertrag für ein Jahr
   carryoverYear = this.currentYear;
   carryoverDays = '';
-  carryoverExpires = `${this.currentYear}-03-31`;
+  carryoverExpires = '';
 
   constructor() {
     const user = this.session.user();
@@ -132,7 +138,9 @@ export default class SettingsComponent {
     this.openingHours = String(user.openingBalanceMinutes / 60).replace('.', ',');
     this.openingVacation =
       user.openingVacationDays === null ? '' : formatDays(user.openingVacationDays);
+    this.carryoverExpiry = user.carryoverExpiry ? formatMonthDay(user.carryoverExpiry) : '';
     this.autoBreak = user.autoBreak;
+    this.onCarryoverYearChange();
     this.defaultLocation = user.defaultLocation;
   }
 
@@ -238,9 +246,29 @@ export default class SettingsComponent {
     });
   }
 
-  /** Verfallsdatum passend zum gewählten Jahr vorbelegen (31.03.). */
+  saveCarryoverExpiry(): void {
+    const carryoverExpiry = parseMonthDay(this.carryoverExpiry);
+    if (carryoverExpiry === undefined) {
+      this.error.set('Bitte Tag und Monat eingeben, z. B. 31.03. (29.02. ist nicht möglich)');
+      return;
+    }
+    this.error.set(null);
+    this.api.updateSettings({ carryoverExpiry }).subscribe({
+      next: (user) => {
+        this.session.user.set(user);
+        this.carryoverExpiry = user.carryoverExpiry ? formatMonthDay(user.carryoverExpiry) : '';
+        this.onCarryoverYearChange();
+        this.expirySaved.set(true);
+        setTimeout(() => this.expirySaved.set(false), 2500);
+      },
+      error: (err: unknown) => this.fail(err),
+    });
+  }
+
+  /** Verfallsdatum im gewählten Jahr laut Einstellung vorbelegen (leer = verfällt nicht). */
   onCarryoverYearChange(): void {
-    if (this.carryoverExpires) this.carryoverExpires = `${this.carryoverYear}-03-31`;
+    const expiry = this.session.user()?.carryoverExpiry;
+    this.carryoverExpires = expiry ? `${this.carryoverYear}-${expiry}` : '';
   }
 
   saveCarryover(): void {

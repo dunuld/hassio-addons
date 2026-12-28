@@ -17,6 +17,7 @@ export const USER: User = {
   trackingStart: '2026-11-02',
   openingBalanceMinutes: 90,
   openingVacationDays: null,
+  carryoverExpiry: null,
   autoBreak: true,
   defaultLocation: 'office',
 };

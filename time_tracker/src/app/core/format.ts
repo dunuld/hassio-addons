@@ -81,6 +81,25 @@ export function parseDays(value: string | number): number | null {
   return n;
 }
 
+/** `03-31` → `31.03.` */
+export function formatMonthDay(monthDay: string): string {
+  return `${monthDay.slice(3)}.${monthDay.slice(0, 2)}.`;
+}
+
+/**
+ * Tag und Monat, z. B. `31.03.` oder `1.4` → `04-01`; leer → `null`; ungültig (auch 29.02., den
+ * es nicht jedes Jahr gibt) → `undefined`
+ */
+export function parseMonthDay(value: string): string | null | undefined {
+  if (value.trim() === '') return null;
+  const match = /^(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(value.trim());
+  if (!match) return undefined;
+  const [day, month] = [Number(match[1]), Number(match[2])];
+  const date = new Date(Date.UTC(2001, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+  return date.toISOString().slice(5, 10);
+}
+
 /** Wie {@link parseDays}, leeres Feld → `null` (nicht angegeben); ungültig → `undefined` */
 export function parseOptionalDays(value: string | number): number | null | undefined {
   return String(value).trim() === '' ? null : (parseDays(value) ?? undefined);

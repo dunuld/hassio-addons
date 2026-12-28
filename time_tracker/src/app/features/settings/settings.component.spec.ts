@@ -258,6 +258,17 @@ describe('SettingsComponent', () => {
     c.saveCarryover();
     expect(c.error()).toContain('Übertragstage');
 
+    c.carryoverExpiry = '29.02.';
+    c.saveCarryoverExpiry();
+    expect(c.error()).toContain('31.03.');
+    c.carryoverExpiry = '31.3';
+    c.saveCarryoverExpiry();
+    const patch = http.expectOne('api/me');
+    expect(patch.request.body).toEqual({ carryoverExpiry: '03-31' });
+    patch.flush({ ...USER, carryoverExpiry: '03-31' });
+    expect(c.carryoverExpiry).toBe('31.03.');
+    expect(c.expirySaved()).toBe(true);
+
     c.carryoverYear = 2027;
     c.onCarryoverYearChange();
     expect(c.carryoverExpires).toBe('2027-03-31');
@@ -269,8 +280,12 @@ describe('SettingsComponent', () => {
     req.flush([...CARRYOVERS, { year: 2027, days: 4.5, expiresOn: null }]);
     expect(c.carryovers()).toHaveLength(2);
 
-    // Ohne Verfallsdatum bleibt das Feld beim Jahreswechsel leer.
-    c.carryoverExpires = '';
+    // Ohne eingestellten Verfall bleibt das Feld leer.
+    c.carryoverExpiry = '';
+    c.saveCarryoverExpiry();
+    const reset = http.expectOne('api/me');
+    expect(reset.request.body).toEqual({ carryoverExpiry: null });
+    reset.flush(USER);
     c.carryoverYear = 2028;
     c.onCarryoverYearChange();
     expect(c.carryoverExpires).toBe('');

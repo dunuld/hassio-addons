@@ -38,6 +38,11 @@ export interface UserSettings {
    * Startjahr den Jahresanspruch. `null` = nicht angegeben
    */
   openingVacationDays: number | null;
+  /**
+   * Letzter Tag (`MM-DD`), an dem der automatische Urlaubsübertrag im Folgejahr nutzbar ist;
+   * `null` = verfällt nicht
+   */
+  carryoverExpiry: string | null;
   autoBreak: boolean;
   defaultLocation: Location;
 }
@@ -249,7 +254,10 @@ export interface VacationEntitlement {
 
 export type VacationEntitlementInput = Omit<VacationEntitlement, 'id'>;
 
-/** Resturlaub aus dem Vorjahr, nutzbar im Jahr `year` */
+/**
+ * Von Hand eingetragener Übertrag, nutzbar im Jahr `year`; ersetzt den automatisch aus dem Vorjahr
+ * berechneten
+ */
 export interface VacationCarryover {
   year: number;
   days: number;
@@ -423,7 +431,7 @@ export interface HomeOfficeYear {
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';
-/** 2 = mit Urlaubskonto, 3 = mit Resturlaub zum Start (ältere Dateien werden weiterhin gelesen) */
+/** 2 = mit Urlaubskonto, 3 = mit Resturlaub zum Start und Urlaubsverfall (ältere Dateien werden weiterhin gelesen) */
 export const EXPORT_FORMAT_VERSION = 3;
 
 /** Arbeitspaket im Export; `id` gilt nur innerhalb der Datei (Bezug für Buchungen). */

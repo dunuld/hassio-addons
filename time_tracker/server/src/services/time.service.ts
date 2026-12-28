@@ -43,6 +43,7 @@ export function toUser(row: Row): User {
     openingBalanceMinutes: Number(row['opening_balance_min']),
     openingVacationDays:
       row['opening_vacation_days'] === null ? null : Number(row['opening_vacation_days']),
+    carryoverExpiry: str(row['carryover_expiry']),
     autoBreak: Number(row['auto_break']) === 1,
     defaultLocation: String(row['default_location']) as Location,
   };

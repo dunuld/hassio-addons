@@ -37,8 +37,8 @@ export function meRouter(
     transaction(db, () => {
       db.prepare(
         `INSERT INTO app_user (id, display_name, region, tracking_start, opening_balance_min,
-                               opening_vacation_days, auto_break, default_location)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                               opening_vacation_days, carryover_expiry, auto_break, default_location)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         ha.id,
         ha.displayName,
@@ -46,6 +46,7 @@ export function meRouter(
         s.trackingStart,
         s.openingBalanceMinutes,
         s.openingVacationDays,
+        s.carryoverExpiry,
         s.autoBreak ? 1 : 0,
         s.defaultLocation,
       );
@@ -66,13 +67,14 @@ export function meRouter(
     const s = { ...user, ...v.settings(req.body ?? {}, holidays, true) };
     db.prepare(
       `UPDATE app_user SET display_name = ?, region = ?, tracking_start = ?, opening_balance_min = ?,
-              opening_vacation_days = ?, auto_break = ?, default_location = ? WHERE id = ?`,
+              opening_vacation_days = ?, carryover_expiry = ?, auto_break = ?, default_location = ? WHERE id = ?`,
     ).run(
       haUserOf(res).displayName,
       s.region,
       s.trackingStart,
       s.openingBalanceMinutes,
       s.openingVacationDays,
+      s.carryoverExpiry,
       s.autoBreak ? 1 : 0,
       s.defaultLocation,
       user.id,
