@@ -90,6 +90,38 @@ describe('CalendarComponent', () => {
     expect(c.vacation()?.year).toBe(2027);
   });
 
+  it('kennzeichnet halbe Tage und halbe Feiertage mit „½“ (#81)', () => {
+    const c = create().componentInstance;
+    expect(c.badge(summary('x', { dayType: 'vacation', dayTypeManual: true }))).toBe('Urlaub');
+    expect(c.badge(summary('x', { dayType: 'vacation', dayTypeManual: true, halfDay: true }))).toBe(
+      '½ Urlaub',
+    );
+    expect(
+      c.badge(
+        summary('x', {
+          dayType: 'holiday',
+          halfDay: true,
+          halfHoliday: true,
+          holidayName: 'Silvester',
+        }),
+      ),
+    ).toBe('½ Silvester');
+    expect(c.badge(summary('x', { dayType: 'holiday', holidayName: 'Allerheiligen' }))).toBe(
+      'Allerheiligen',
+    );
+    // Manuell gesetzte Tagesart an einem halben Feiertag
+    expect(
+      c.badge(
+        summary('x', {
+          dayType: 'flex',
+          dayTypeManual: true,
+          halfHoliday: true,
+          holidayName: 'Heiligabend',
+        }),
+      ),
+    ).toBe('Gleittag');
+  });
+
   it('zeigt keine Quote ohne erfasste Tage', () => {
     const fixture = create();
     const c = fixture.componentInstance;
@@ -154,8 +186,28 @@ describe('CalendarComponent', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('Urlaub für 2 Arbeitstage');
 
-    c.absenceSaved({ from: 'x', to: 'x', dayType: 'sick', days: ['x'], conflicts: [] });
+    c.absenceSaved({
+      from: 'x',
+      to: 'x',
+      dayType: 'sick',
+      halfDay: false,
+      days: ['x'],
+      conflicts: [],
+    });
     expect(c.notice()).toBe('Krank für 1 Arbeitstag eingetragen');
+    http.expectOne(`api/summary?from=${month}&to=${endOfMonth(month)}`).flush(monthSummary());
+    http.expectOne(`api/me/vacation?year=${month.slice(0, 4)}`).flush(vacationAccount());
+    http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-10' });
+
+    c.absenceSaved({
+      from: 'x',
+      to: 'x',
+      dayType: 'vacation',
+      halfDay: true,
+      days: ['x', 'y'],
+      conflicts: [],
+    });
+    expect(c.notice()).toBe('½ Urlaub für 2 Arbeitstage eingetragen');
     http.expectOne(`api/summary?from=${month}&to=${endOfMonth(month)}`).flush(monthSummary());
     http.expectOne(`api/me/vacation?year=${month.slice(0, 4)}`).flush(vacationAccount());
     http.expectOne('api/me/balance').flush({ balanceMinutes: 0, asOf: '2026-11-10' });

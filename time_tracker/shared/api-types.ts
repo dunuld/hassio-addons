@@ -26,6 +26,10 @@ export const LOCATIONS: readonly Location[] = ['home', 'office'];
 export type DayType = 'work' | 'vacation' | 'sick' | 'holiday' | 'flex';
 export const DAY_TYPES: readonly DayType[] = ['work', 'vacation', 'sick', 'holiday', 'flex'];
 
+/** Tagesarten, die auch als halber Tag gelten können (#81) */
+export type HalfDayType = Extract<DayType, 'vacation' | 'holiday' | 'flex'>;
+export const HALF_DAY_TYPES: readonly HalfDayType[] = ['vacation', 'holiday', 'flex'];
+
 // ---------- Benutzer & Einstellungen ----------
 
 export interface UserSettings {
@@ -45,6 +49,11 @@ export interface UserSettings {
   carryoverExpiry: string | null;
   autoBreak: boolean;
   defaultLocation: Location;
+  /**
+   * 24.12. und 31.12. als halbe Feiertage: An Arbeitstagen gilt dort automatisch ein halber
+   * Feiertag (halbes Soll). Fehlt beim Einrichten und in Dateien vor Export-Format 4 (= aus)
+   */
+  halfHolidays: boolean;
 }
 
 export interface User extends UserSettings {
@@ -60,7 +69,8 @@ export interface MeResponse {
   today: IsoDate;
 }
 
-export interface SetupInput extends UserSettings {
+export interface SetupInput extends Omit<UserSettings, 'halfHolidays'> {
+  halfHolidays?: boolean;
   weeklyMinutes: number;
   workdays: Weekday[];
   /** Jahresurlaub, gültig ab 01.01. des Startjahres; fehlt/`null` = kein Anspruch hinterlegt */
@@ -151,8 +161,18 @@ export interface DaySummary {
   dayType: DayType;
   /** true = Tagesart manuell gesetzt (überschreibt die Automatik) */
   dayTypeManual: boolean;
-  /** Name des gesetzlichen Feiertags im Bundesland des Benutzers */
+  /**
+   * Halber Tag (nur Urlaub, Gleittag und Feiertag): Die andere Hälfte wird normal gearbeitet. Auch
+   * der automatische halbe Feiertag am 24.12./31.12. (falls eingestellt) ist ein halber Feiertag.
+   */
+  halfDay: boolean;
+  /**
+   * Name des gesetzlichen Feiertags im Bundesland des Benutzers bzw. des halben Feiertags
+   * („Heiligabend“, „Silvester“), wenn 24.12./31.12. als halbe Feiertage eingestellt sind
+   */
   holidayName: string | null;
+  /** Der Tag ist laut Einstellung ein halber Feiertag (24.12./31.12. an einem Arbeitstag) */
+  halfHoliday: boolean;
   location: Location | null;
   note: string | null;
   /** Tag liegt vor dem Startdatum oder vor dem ersten Arbeitszeitmodell */
@@ -180,6 +200,11 @@ export interface DayDetail extends DaySummary {
 export interface DayInput {
   /** `null` = automatisch (Feiertag laut Bundesland, sonst Arbeitstag) */
   dayType?: DayType | null;
+  /**
+   * Halber Tag – nur für Urlaub, Gleittag und Feiertag. Fehlt es, bleibt der Umfang erhalten,
+   * solange sich die Tagesart nicht ändert; mit neuer Tagesart gilt ein ganzer Tag.
+   */
+  halfDay?: boolean;
   location?: Location | null;
   note?: string | null;
 }
@@ -194,6 +219,11 @@ export interface AbsenceInput {
   from: IsoDate;
   to: IsoDate;
   dayType: AbsenceType;
+  /**
+   * Halbe Tage (nur Urlaub und Gleittag): Stempel und Buchungen bleiben erhalten, da die andere
+   * Hälfte gearbeitet wird
+   */
+  halfDay?: boolean;
   /**
    * true = Tage mit Stempeln oder Buchungen ebenfalls eintragen; deren Stempel und Buchungen
    * werden gelöscht. Ohne Bestätigung antwortet der Server mit 409 (`ABSENCE_CONFLICT`).
@@ -217,6 +247,7 @@ export interface AbsencePreview {
   from: IsoDate;
   to: IsoDate;
   dayType: AbsenceType;
+  halfDay: boolean;
   /** Belegte Arbeitstage */
   days: IsoDate[];
   /** Davon Tage mit Stempeln oder Buchungen */
@@ -286,7 +317,7 @@ export interface VacationAccount {
   carryoverExpiredDays: number;
   /** Übertrag, der bis zum Verfallsdatum noch genommen werden kann (nicht genommen/geplant) */
   carryoverOpenDays: number;
-  /** Urlaubstage bis einschließlich heute */
+  /** Urlaubstage bis einschließlich heute (halbe Tage zählen 0,5) */
   takenDays: number;
   /** Zukünftige Urlaubstage im Jahr */
   plannedDays: number;
@@ -431,8 +462,11 @@ export interface HomeOfficeYear {
 // ---------- Datensicherung (JSON-Export/-Import je Benutzer) ----------
 
 export const EXPORT_FORMAT = 'time-tracker-export';
-/** 2 = mit Urlaubskonto, 3 = mit Resturlaub zum Start und Urlaubsverfall (ältere Dateien werden weiterhin gelesen) */
-export const EXPORT_FORMAT_VERSION = 3;
+/**
+ * 2 = mit Urlaubskonto, 3 = mit Resturlaub zum Start und Urlaubsverfall, 4 = mit halben Tagen
+ * (ältere Dateien werden weiterhin gelesen)
+ */
+export const EXPORT_FORMAT_VERSION = 4;
 
 /** Arbeitspaket im Export; `id` gilt nur innerhalb der Datei (Bezug für Buchungen). */
 export interface ExportWorkPackage {
@@ -454,6 +488,8 @@ export interface ExportDay {
   date: IsoDate;
   /** `null` = automatisch */
   dayType: DayType | null;
+  /** Ab Format 4; fehlt in älteren Dateien (= ganzer Tag) */
+  halfDay: boolean;
   location: Location | null;
   note: string | null;
 }

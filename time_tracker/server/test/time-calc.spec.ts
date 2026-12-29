@@ -24,6 +24,8 @@ import {
   stampEndClock,
   stampEndFor,
   targetMinutes,
+  halfHolidayName,
+  halfTarget,
   weekdayOf,
 } from '../../shared/time-calc.js';
 
@@ -212,5 +214,34 @@ describe('Soll', () => {
     expect(targetMinutes('vacation', 480)).toBe(0);
     expect(targetMinutes('sick', 480)).toBe(0);
     expect(targetMinutes('holiday', 480)).toBe(0);
+  });
+
+  it('halbiert das Soll bei halben Urlaubstagen und Feiertagen (#81)', () => {
+    const half = { halfDay: true };
+    expect(targetMinutes('vacation', 480, half)).toBe(240);
+    expect(targetMinutes('holiday', 480, half)).toBe(240);
+    // Ein Gleittag behält sein Soll – auch als halber Tag
+    expect(targetMinutes('flex', 480, half)).toBe(480);
+    // Ungerade Minuten: die freie Hälfte wird kaufmännisch gerundet
+    expect(halfTarget(481)).toBe(241);
+    expect(targetMinutes('vacation', 481, half)).toBe(240);
+    expect(targetMinutes('vacation', 0, half)).toBe(0);
+  });
+
+  it('rechnet halbe Feiertage am 24.12./31.12. (#81)', () => {
+    const halfHoliday = { halfHoliday: true };
+    // Automatisch: halber Feiertag
+    expect(targetMinutes('holiday', 480, { halfDay: true, halfHoliday: true })).toBe(240);
+    expect(targetMinutes('holiday', 480, halfHoliday)).toBe(0);
+    // Die andere Hälfte arbeiten oder per Gleittag abbauen
+    expect(targetMinutes('work', 480, halfHoliday)).toBe(240);
+    expect(targetMinutes('flex', 480, halfHoliday)).toBe(240);
+    // Urlaub deckt die andere Hälfte ab – ganz oder halb
+    expect(targetMinutes('vacation', 480, halfHoliday)).toBe(0);
+    expect(targetMinutes('vacation', 481, { halfDay: true, halfHoliday: true })).toBe(0);
+    expect(targetMinutes('sick', 480, halfHoliday)).toBe(0);
+    expect(halfHolidayName('2026-12-24')).toBe('Heiligabend');
+    expect(halfHolidayName('2026-12-31')).toBe('Silvester');
+    expect(halfHolidayName('2026-12-25')).toBeNull();
   });
 });

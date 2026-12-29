@@ -45,6 +45,9 @@ führt es durch eine kurze Einrichtung:
 - **Noch offener Urlaub** (optional) – übrige Urlaubstage am Tag „Zeiterfassung ab“
 - **Automatischer Pausenabzug** an/aus
 
+Unter **Einstellungen → Persönlich** lassen sich außerdem der 24.12. und 31.12. als halbe
+Feiertage einstellen (siehe [Tagesart und Feiertage](#tagesart-und-feiertage)).
+
 Projekte, Arbeitspakete, Stempel und Buchungen gehören immer genau einem Benutzer; andere
 Benutzer sehen sie nicht.
 
@@ -135,19 +138,45 @@ Gesetzliche Feiertage werden nach deinem Bundesland automatisch erkannt (Tagesar
 „Automatisch“ stellt die Erkennung wieder her. Manuell gesetzte Tage sind im Kalender mit ✎
 markiert.
 
+**Halbe Tage:** Für **Urlaub**, **Gleittag** und **Feiertag** wählst du in der Tagesansicht
+zusätzlich den **Umfang** – ganzer oder halber Tag. Die andere Hälfte wird normal gearbeitet und
+gestempelt:
+
+| Halber Tag | Soll             | Wirkung                                                            |
+| ---------- | ---------------- | ------------------------------------------------------------------ |
+| ½ Urlaub   | halbes Regelsoll | zählt 0,5 Urlaubstage                                              |
+| ½ Feiertag | halbes Regelsoll | z. B. ein halber freier Tag vom Arbeitgeber                        |
+| ½ Gleittag | Regelsoll        | wie jeder Gleittag: was nicht gearbeitet wird, baut Überstunden ab |
+
+Beispiel bei 8 h Regelsoll: halber Urlaubstag, 4 h gearbeitet → Soll 4 h, Differenz 0. Halbe
+Tage erscheinen im Kalender, im Monatsbericht und im CSV-Export mit „½“ (z. B. „½ Urlaub“). Wird
+die Tagesart geändert, gilt sie zunächst wieder als ganzer Tag.
+
+**Heiligabend und Silvester:** Unter **Einstellungen → Persönlich** macht **24.12. und 31.12. als
+halbe Feiertage** (Standard: aus) diese beiden Tage automatisch zu halben Feiertagen
+(„Automatisch (½ Heiligabend)“) – aber nur, wenn sie laut Arbeitszeitmodell Arbeitstage sind. Sie
+haben dann das halbe Regelsoll. Für die andere Hälfte kannst du den Tag wie gewohnt ändern:
+
+- **Urlaub** (ganz oder halb) deckt die andere Hälfte ab: Soll 0, zählt **0,5 Urlaubstage**. Das
+  gilt auch für Urlaub, der über **Abwesenheit eintragen** auf diese Tage fällt.
+- **Gleittag** oder **Arbeitstag**: halbes Regelsoll.
+- **Feiertag** (ganzer Tag): Soll 0, z. B. wenn dein Arbeitgeber den ganzen Tag freigibt.
+
 ### Abwesenheit für einen Zeitraum
 
 Für Urlaub, Krankheit oder Gleittage über mehrere Tage musst du nicht jeden Tag einzeln öffnen:
 Im **Kalender** öffnet **Abwesenheit eintragen** einen Dialog mit **Von**, **Bis** und
-**Tagesart** (Urlaub, Krank oder Gleittag). Die Vorschau zeigt, wie viele Arbeitstage der
-Zeitraum belegt, z. B. „Urlaub belegt 9 Arbeitstage“:
+**Tagesart** (Urlaub, Krank oder Gleittag). Für Urlaub und Gleittag wählst du außerdem den
+**Umfang** (ganze oder halbe Tage). Die Vorschau zeigt, wie viele Arbeitstage der Zeitraum belegt,
+z. B. „Urlaub belegt 9 Arbeitstage“:
 
 - Belegt werden nur Arbeitstage laut Arbeitszeitmodell ab „Zeiterfassung ab“. Wochenenden,
   arbeitsfreie Tage laut Modell und gesetzliche Feiertage bleiben unverändert – sie zählen also
   auch nicht als Urlaubstage.
 - Tage, an denen schon Stempel oder Buchungen erfasst sind, werden mit ihren Zeiten aufgelistet.
   Eingetragen wird erst, wenn du **Diese Tage überschreiben** bestätigst; ihre Stempel und
-  Buchungen werden dabei gelöscht.
+  Buchungen werden dabei gelöscht. Bei **halben Tagen** bleiben Stempel und Buchungen erhalten –
+  die andere Hälfte wird ja gearbeitet.
 - Ort und Notiz der Tage bleiben erhalten. Einzelne Tage lassen sich danach wie gewohnt in der
   Tagesansicht ändern („Automatisch“ stellt die Erkennung wieder her).
 - Ein Zeitraum darf höchstens ein Jahr (366 Tage) umfassen.
@@ -225,7 +254,8 @@ Homeoffice-Pauschale:
   Arbeitspaket, Stunden (dezimal, z. B. `1,75`) und Kommentar.
 - **Home Office für die Steuererklärung**: Anzahl und Liste der Home-Office-Tage eines Jahres
   (◀ ▶ wählt das Jahr), auf Wunsch als CSV. Gezählt werden – wie im Kalender – Arbeitstage mit
-  erfasster Arbeitszeit und Ort Home Office; Urlaub, Krankheit und Feiertage zählen nicht.
+  erfasster Arbeitszeit und Ort Home Office; Urlaub, Krankheit und Feiertage zählen nicht, halbe
+  Tage mit Arbeitszeit im Home Office dagegen schon.
 
 Die CSV-Dateien öffnen sich in Excel mit deutschen Ländereinstellungen direkt richtig: UTF-8 mit
 BOM (Umlaute), Semikolon als Trennzeichen und Dezimalkomma. Texte, die mit `=`, `+`, `-` oder `@`
@@ -262,7 +292,8 @@ Eintrag gilt ab seinem Datum, frühere Jahre bleiben unverändert. Auf **Heute**
 
 Gezählt werden Tage mit der Tagesart **Urlaub**. Urlaub an arbeitsfreien Tagen (laut dem dann
 gültigen Arbeitszeitmodell, z. B. Samstag) und an gesetzlichen Feiertagen deines Bundeslands
-zählt nicht. Urlaub vor „Zeiterfassung ab“ zählt mit, damit du bereits genommenen Urlaub des
+zählt nicht. Ein **halber Urlaubstag** zählt 0,5 – ebenso Urlaub am 24.12. und 31.12., wenn diese
+als halbe Feiertage eingestellt sind. Urlaub vor „Zeiterfassung ab“ zählt mit, damit du bereits genommenen Urlaub des
 Jahres nachtragen kannst; vor dem ersten Arbeitszeitmodell gelten dessen Arbeitstage.
 
 **Resturlaub zum Start:** Beginnst du mitten im Jahr, gibst du bei der Einrichtung oder unter
@@ -324,7 +355,7 @@ Unter **Einstellungen → Datensicherung** kann jeder Benutzer seine eigenen Dat
 Home-Assistant-Backups sichern:
 
 - **Exportieren** lädt eine JSON-Datei `zeiterfassung-<Datum>.json` mit Einstellungen,
-  Arbeitszeitmodellen, Urlaubsanspruch und -übertrag, Tagen (Tagesart, Ort, Notiz), Stempeln, Projekten, Arbeitspaketen und
+  Arbeitszeitmodellen, Urlaubsanspruch und -übertrag, Tagen (Tagesart mit Umfang, Ort, Notiz), Stempeln, Projekten, Arbeitspaketen und
   Buchungen herunter. Daten anderer Benutzer sind nicht enthalten.
 - **Importieren** ersetzt nach einer Rückfrage **alle** eigenen Daten durch den Inhalt der Datei.
   Die Datei wird vorher vollständig geprüft; ist sie fehlerhaft, bleibt alles unverändert.

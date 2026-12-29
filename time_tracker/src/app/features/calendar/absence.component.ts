@@ -2,18 +2,21 @@ import { Component, inject, input, output, signal, type OnInit } from '@angular/
 import { FormsModule } from '@angular/forms';
 import {
   ABSENCE_TYPES,
+  HALF_DAY_TYPES,
   type AbsenceConflict,
   type AbsenceInput,
   type AbsencePreview,
   type AbsenceType,
+  type DayType,
 } from '../../../../shared/api-types';
 import { formatStampEnd, isIsoDate } from '../../../../shared/time-calc';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
-import { DAY_TYPE_LABELS, formatDateLong, formatQuarters } from '../../core/format';
+import { DAY_TYPE_LABELS, dayTypeLabel, formatDateLong, formatQuarters } from '../../core/format';
 
 /**
- * Dialog „Abwesenheit eintragen“: Urlaub, Krank oder Gleittag für einen Zeitraum. Die Vorschau
+ * Dialog „Abwesenheit eintragen“: Urlaub, Krank oder Gleittag für einen Zeitraum – Urlaub und
+ * Gleittag auch als halbe Tage, deren Stempel und Buchungen erhalten bleiben. Die Vorschau
  * zeigt die belegten Arbeitstage; Tage mit Stempeln oder Buchungen werden nur nach Bestätigung
  * überschrieben.
  */
@@ -53,12 +56,15 @@ export class AbsenceComponent implements OnInit {
 
   readonly types = ABSENCE_TYPES;
   readonly labels = DAY_TYPE_LABELS;
+  readonly label = dayTypeLabel;
   readonly fmtDate = formatDateLong;
   readonly fmtQuarters = formatQuarters;
 
   from = '';
   to = '';
   dayType: AbsenceType = 'vacation';
+  /** Umfang: halbe Tage (nur Urlaub und Gleittag) */
+  halfDay = false;
   overwrite = false;
 
   readonly preview = signal<AbsencePreview | null>(null);
@@ -75,7 +81,13 @@ export class AbsenceComponent implements OnInit {
 
   private input(): AbsenceInput | null {
     if (!isIsoDate(this.from) || !isIsoDate(this.to)) return null;
-    return { from: this.from, to: this.to, dayType: this.dayType };
+    const input: AbsenceInput = { from: this.from, to: this.to, dayType: this.dayType };
+    return this.canBeHalf() && this.halfDay ? { ...input, halfDay: true } : input;
+  }
+
+  /** Umfang „ganz/halb“ gibt es für Urlaub und Gleittag, nicht für Krank. */
+  canBeHalf(): boolean {
+    return (HALF_DAY_TYPES as readonly DayType[]).includes(this.dayType);
   }
 
   /** Lädt die Vorschau nach jeder Änderung neu; eine Bestätigung gilt nur für diese Vorschau. */

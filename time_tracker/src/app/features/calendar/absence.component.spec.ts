@@ -9,6 +9,7 @@ function preview(overrides: Partial<AbsencePreview> = {}): AbsencePreview {
     from: '2026-11-02',
     to: '2026-11-08',
     dayType: 'vacation',
+    halfDay: false,
     days: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'],
     conflicts: [],
     ...overrides,
@@ -82,6 +83,49 @@ describe('AbsenceComponent', () => {
     save.flush(preview({ dayType: 'sick' }));
     expect(saved).toHaveBeenCalledWith(preview({ dayType: 'sick' }));
     expect(c.saving()).toBe(false);
+  });
+
+  it('trägt halbe Urlaubs- und Gleittage ein (#81)', () => {
+    const fixture = create();
+    const c = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const scope = el.querySelector<HTMLSelectElement>('.absence-scope')!;
+    scope.value = scope.options[1]!.value;
+    scope.dispatchEvent(new Event('change'));
+    expect(c.halfDay).toBe(true);
+    const req = http.expectOne('api/absences/preview');
+    expect(req.request.body).toEqual({
+      from: '2026-11-02',
+      to: '2026-11-02',
+      dayType: 'vacation',
+      halfDay: true,
+    });
+    req.flush(preview({ halfDay: true, days: ['2026-11-02'] }));
+    fixture.detectChanges();
+    expect(text(el)).toContain('½ Urlaub belegt 1 Arbeitstag.');
+    expect(text(el)).toContain('Stempel und Buchungen bleiben erhalten');
+
+    c.save();
+    const save = http.expectOne('api/absences');
+    expect(save.request.body).toEqual({
+      from: '2026-11-02',
+      to: '2026-11-02',
+      dayType: 'vacation',
+      halfDay: true,
+      overwrite: false,
+    });
+    save.flush(preview({ halfDay: true, days: ['2026-11-02'] }));
+
+    // Krank gibt es nur ganz: kein Umfang, keine halben Tage in der Anfrage
+    c.dayType = 'sick';
+    c.refresh();
+    fixture.detectChanges();
+    expect(el.querySelector('.absence-scope')).toBeNull();
+    expect(http.expectOne('api/absences/preview').request.body).toEqual({
+      from: '2026-11-02',
+      to: '2026-11-02',
+      dayType: 'sick',
+    });
   });
 
   it('listet Tage mit Stempeln und überschreibt sie nur nach Bestätigung', () => {

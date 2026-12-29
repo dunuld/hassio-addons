@@ -48,12 +48,25 @@
           [value]="d.dayTypeManual ? d.dayType : ''"
           (change)="setDayType($any($event.target).value)"
         >
-          <option value="">Automatisch ({{ d.holidayName ?? dayTypeLabels.work }})</option>
+          <option value="">Automatisch ({{ autoLabel(d) }})</option>
           @for (t of dayTypes; track t) {
             <option [value]="t">{{ dayTypeLabels[t] }}</option>
           }
         </select>
       </label>
+      @if (canBeHalf(d)) {
+        <label class="field">
+          Umfang
+          <select
+            class="input day-scope"
+            [value]="d.halfDay ? 'half' : 'full'"
+            (change)="setHalfDay($any($event.target).value)"
+          >
+            <option value="full">ganzer Tag</option>
+            <option value="half">halber Tag</option>
+          </select>
+        </label>
+      }
       <label class="field grow">
         Notiz
         <input

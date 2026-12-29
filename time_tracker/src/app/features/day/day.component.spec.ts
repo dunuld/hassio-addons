@@ -259,6 +259,62 @@ describe('DayComponent', () => {
     expectChange('PATCH', `api/days/${DATE}`, { note: 'Arzt' });
   });
 
+  it('wählt den Umfang ganz/halb für Urlaub, Gleittag und Feiertag (#81)', () => {
+    const c = create();
+    // Arbeitstag: kein Umfang
+    expect(el().querySelector('.day-scope')).toBeNull();
+
+    const vacation = day(DATE, { dayType: 'vacation', dayTypeManual: true, targetMinutes: 0 });
+    const select = el().querySelector<HTMLSelectElement>('.day-type')!;
+    select.value = 'vacation';
+    select.dispatchEvent(new Event('change'));
+    expectChange('PATCH', `api/days/${DATE}`, { dayType: 'vacation' }, vacation);
+    http.expectOne('api/me/vacation?year=2026').flush(vacationAccount());
+
+    const scope = el().querySelector<HTMLSelectElement>('.day-scope')!;
+    expect(scope.value).toBe('full');
+    scope.value = 'half';
+    scope.dispatchEvent(new Event('change'));
+    expectChange(
+      'PATCH',
+      `api/days/${DATE}`,
+      { halfDay: true },
+      { ...vacation, halfDay: true, targetMinutes: 240 },
+    );
+    // Halber Urlaubstag zählt 0,5 → Urlaubskonto neu laden
+    http.expectOne('api/me/vacation?year=2026').flush(vacationAccount({ plannedDays: 0.5 }));
+    expect(el().querySelector<HTMLSelectElement>('.day-scope')!.value).toBe('half');
+
+    // Krank gibt es nur ganz
+    c.setDayType('sick');
+    expectChange(
+      'PATCH',
+      `api/days/${DATE}`,
+      { dayType: 'sick' },
+      day(DATE, { dayType: 'sick', dayTypeManual: true }),
+    );
+    http.expectOne('api/me/vacation?year=2026').flush(vacationAccount());
+    expect(el().querySelector('.day-scope')).toBeNull();
+  });
+
+  it('zeigt den automatischen halben Feiertag mit „½“ (#81)', () => {
+    const c = create(
+      DATE,
+      day(DATE, {
+        dayType: 'holiday',
+        halfDay: true,
+        halfHoliday: true,
+        holidayName: 'Heiligabend',
+        targetMinutes: 240,
+      }),
+    );
+    expect(text()).toContain('Automatisch (½ Heiligabend)');
+    // automatisch → kein Umfang wählbar
+    expect(el().querySelector('.day-scope')).toBeNull();
+    expect(c.autoLabel(day(DATE, { holidayName: 'Allerheiligen' }))).toBe('Allerheiligen');
+    expect(c.autoLabel(day(DATE))).toBe('Arbeitstag');
+  });
+
   it('bucht in Viertelstunden mit Schnellwahl und Rest', () => {
     const c = create();
     c.addBooking();

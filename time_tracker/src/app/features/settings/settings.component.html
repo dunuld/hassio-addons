@@ -49,6 +49,10 @@
     <input type="checkbox" [(ngModel)]="autoBreak" />
     Fehlende gesetzliche Pause automatisch abziehen (über 6 h: 30 min, über 9 h: 45 min)
   </label>
+  <label class="check">
+    <input type="checkbox" name="halfHolidays" [(ngModel)]="halfHolidays" />
+    24.12. und 31.12. als halbe Feiertage (an Arbeitstagen halbes Soll, Urlaub zählt 0,5 Tage)
+  </label>
   <button class="btn primary" type="button" (click)="saveSettings()">Speichern</button>
   @if (saved()) {
     <span class="saved">✓ Gespeichert</span>

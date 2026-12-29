@@ -18,6 +18,17 @@ describe('Urlaub: Tageswert', () => {
     expect(vacationDayValue('flex', true, false)).toBe(0);
   });
 
+  it('zählt halbe Urlaubstage und Urlaub an halben Feiertagen mit 0,5 (#81)', () => {
+    expect(vacationDayValue('vacation', true, false, { halfDay: true })).toBe(0.5);
+    expect(vacationDayValue('vacation', true, false, { halfHoliday: true })).toBe(0.5);
+    expect(vacationDayValue('vacation', true, false, { halfDay: true, halfHoliday: true })).toBe(
+      0.5,
+    );
+    expect(vacationDayValue('vacation', false, false, { halfDay: true })).toBe(0);
+    expect(vacationDayValue('vacation', true, true, { halfHoliday: true })).toBe(0);
+    expect(vacationDayValue('flex', true, false, { halfDay: true })).toBe(0);
+  });
+
   it('rundet auf halbe Tage und formatiert deutsch', () => {
     expect(roundHalfDays(24.667)).toBe(24.5);
     expect(roundHalfDays(24.75)).toBe(25);

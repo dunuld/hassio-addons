@@ -16,9 +16,9 @@ import { toStamp, type TimeService } from './time.service.js';
 export const MAX_ABSENCE_DAYS = 366;
 
 /**
- * Trägt eine Tagesart (Urlaub, Krank, Gleittag) für einen Zeitraum ein. Belegt werden nur
- * Arbeitstage laut Arbeitszeitmodell ab „Zeiterfassung ab“ – Wochenenden, arbeitsfreie Tage und
- * Feiertage bleiben unverändert.
+ * Trägt eine Tagesart (Urlaub, Krank, Gleittag – Urlaub und Gleittag auch als halbe Tage) für
+ * einen Zeitraum ein. Belegt werden nur Arbeitstage laut Arbeitszeitmodell ab „Zeiterfassung ab“ –
+ * Wochenenden, arbeitsfreie Tage und gesetzliche Feiertage bleiben unverändert.
  */
 export class AbsenceService {
   constructor(
@@ -30,6 +30,7 @@ export class AbsenceService {
   /** Welche Tage die Abwesenheit belegen würde und welche davon schon Stempel/Buchungen haben. */
   preview(user: User, input: AbsenceInput): AbsencePreview {
     const { from, to, dayType } = input;
+    const halfDay = input.halfDay ?? false;
     const schedules = this.time.schedules(user.id);
     const days = dateRange(from, to).filter((date) => {
       if (date < user.trackingStart || this.holidays.holidayName(user.region, date)) return false;
@@ -55,14 +56,16 @@ export class AbsenceService {
         .all(user.id, from, to)
         .map((r) => [String(r['date']), Number(r['q'])]),
     );
+    // Halbe Tage behalten Stempel und Buchungen (die andere Hälfte wird gearbeitet).
     const conflicts = days
+      .filter(() => !halfDay)
       .map((date): AbsenceConflict => ({
         date,
         stamps: stamps.get(date) ?? [],
         bookedQuarters: booked.get(date) ?? 0,
       }))
       .filter((c) => c.stamps.length > 0 || c.bookedQuarters > 0);
-    return { from, to, dayType, days, conflicts };
+    return { from, to, dayType, halfDay, days, conflicts };
   }
 
   /**
@@ -81,10 +84,12 @@ export class AbsenceService {
         );
       }
       const setType = this.db.prepare(
-        `INSERT INTO work_day (user_id, date, day_type) VALUES (?, ?, ?)
-         ON CONFLICT (user_id, date) DO UPDATE SET day_type = excluded.day_type`,
+        `INSERT INTO work_day (user_id, date, day_type, half_day) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id, date)
+         DO UPDATE SET day_type = excluded.day_type, half_day = excluded.half_day`,
       );
-      for (const date of preview.days) setType.run(user.id, date, input.dayType);
+      for (const date of preview.days)
+        setType.run(user.id, date, input.dayType, preview.halfDay ? 1 : 0);
       const deleteStamps = this.db.prepare('DELETE FROM time_stamp WHERE user_id = ? AND date = ?');
       const deleteBookings = this.db.prepare('DELETE FROM booking WHERE user_id = ? AND date = ?');
       for (const { date } of preview.conflicts) {

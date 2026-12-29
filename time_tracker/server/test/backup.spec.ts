@@ -124,7 +124,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     const data = res.body as UserExport;
     expect(data).toMatchObject({
       format: 'time-tracker-export',
-      formatVersion: 3,
+      formatVersion: 4,
       schemaVersion: SCHEMA_VERSION,
       appVersion: '9.9.9',
       settings: {
@@ -135,6 +135,7 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
         carryoverExpiry: '03-31',
         autoBreak: false,
         defaultLocation: 'home',
+        halfHolidays: false,
       },
     });
     expect(data.schedules).toEqual([
@@ -146,9 +147,9 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
       { validFrom: '2027-01-01', weeklyMinutes: 1890, workdays: ['mon', 'tue', 'wed', 'thu'] },
     ]);
     expect(data.days).toEqual([
-      { date: '2026-11-10', dayType: null, location: 'home', note: 'Workshop' },
-      { date: '2026-11-11', dayType: null, location: 'home', note: null },
-      { date: '2026-11-12', dayType: 'vacation', location: null, note: null },
+      { date: '2026-11-10', dayType: null, halfDay: false, location: 'home', note: 'Workshop' },
+      { date: '2026-11-11', dayType: null, halfDay: false, location: 'home', note: null },
+      { date: '2026-11-12', dayType: 'vacation', halfDay: false, location: null, note: null },
     ]);
     expect(data.stamps).toEqual([
       { date: '2026-11-10', start: '08:00', end: '12:00' },
@@ -241,12 +242,20 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
     };
 
     await fail({}, 'Keine Datensicherung der Zeiterfassung');
-    await fail({ ...data, formatVersion: 4 }, /neueren Version/);
+    await fail({ ...data, formatVersion: 5 }, /neueren Version/);
     await fail({ ...data, settings: { ...data.settings, region: 'XX' } }, /Einstellungen: /);
     await fail({ ...data, schedules: [] }, /Mindestens ein Arbeitszeitmodell/);
     await fail({ ...data, schedules: 'x' }, 'Arbeitszeitmodelle fehlt in der Datei');
     await fail({ ...data, days: [{ date: '2026-13-01' }] }, /^Tag 1: Datum ungültig/);
     await fail({ ...data, days: [null] }, /^Tag 1: /);
+    await fail(
+      { ...data, days: [{ ...data.days[0], dayType: 'sick', halfDay: true }] },
+      'Tag 1: Halbe Tage gibt es nur für Urlaub, Gleittag und Feiertag',
+    );
+    await fail(
+      { ...data, settings: { ...data.settings, halfHolidays: 'ja' } },
+      'Einstellungen: halfHolidays muss true oder false sein',
+    );
     await fail(
       { ...data, stamps: [{ date: '2026-11-10', start: '10:00', end: '09:00' }] },
       'Stempel 1: Gehen muss nach Kommen liegen',
@@ -322,6 +331,38 @@ describe('Datensicherung (JSON-Export/-Import)', () => {
       .post('/api/me/import', { ...rest, formatVersion: 1 })
       .expect(200);
     expect((await exportOf('alice')).vacationCarryovers).toEqual([]);
+  });
+
+  it('sichert halbe Tage und die Einstellung „halbe Feiertage“ (Format 4)', async () => {
+    await seedAlice();
+    await as('alice').patch('/api/me', { halfHolidays: true }).expect(200);
+    await as('alice')
+      .patch('/api/days/2026-11-13', { dayType: 'vacation', halfDay: true })
+      .expect(200);
+    const data = await exportOf('alice');
+    expect(data.settings.halfHolidays).toBe(true);
+    expect(data.days).toContainEqual({
+      date: '2026-11-13',
+      dayType: 'vacation',
+      halfDay: true,
+      location: null,
+      note: null,
+    });
+
+    await as('bob').post('/api/me/import', data).expect(200);
+    expect(comparable(await exportOf('bob'))).toEqual(comparable(data));
+    const day = (await as('bob').get('/api/days/2026-11-13').expect(200)).body as DayDetail;
+    expect(day).toMatchObject({ dayType: 'vacation', halfDay: true, targetMinutes: 240 });
+
+    // Format 3 kannte weder halbe Tage noch die Einstellung: ganze Tage, Einstellung aus.
+    const { halfHolidays: _h, ...settings } = data.settings;
+    const days = data.days.map(({ halfDay: _d, ...d }) => d);
+    await as('bob')
+      .post('/api/me/import', { ...data, formatVersion: 3, settings, days })
+      .expect(200);
+    const old = await exportOf('bob');
+    expect(old.settings.halfHolidays).toBe(false);
+    expect(old.days.every((d) => !d.halfDay)).toBe(true);
   });
 
   it('nimmt große Sicherungen über 1 MB an', async () => {

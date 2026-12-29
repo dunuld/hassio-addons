@@ -1,4 +1,5 @@
 import {
+  dayTypeLabel,
   formatDate,
   formatDateLong,
   formatDays,
@@ -10,6 +11,12 @@ import {
 } from './format';
 
 describe('format', () => {
+  it('beschriftet Tagesarten mit Umfang', () => {
+    expect(dayTypeLabel('vacation')).toBe('Urlaub');
+    expect(dayTypeLabel('vacation', true)).toBe('½ Urlaub');
+    expect(dayTypeLabel('flex', true)).toBe('½ Gleittag');
+  });
+
   it('formatiert Datumswerte deutsch', () => {
     expect(formatDate('2026-11-10')).toBe('10.11.2026');
     expect(formatDateLong('2026-11-10')).toBe('Di., 10.11.2026');

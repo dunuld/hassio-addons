@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
 import {
   DAY_TYPES,
+  HALF_DAY_TYPES,
   type Balance,
   type DayDetail,
   type DayType,
@@ -272,6 +273,23 @@ export default class DayComponent {
 
   deleteBooking(id: number): void {
     this.run(this.api.deleteBooking(id));
+  }
+
+  /** Tagesart ohne manuelle Angabe: Feiertagsname (halber Feiertag mit „½“) oder Arbeitstag */
+  autoLabel(d: DayDetail): string {
+    if (!d.holidayName) return DAY_TYPE_LABELS.work;
+    return d.halfHoliday ? `½ ${d.holidayName}` : d.holidayName;
+  }
+
+  /** Umfang „ganz/halb“ gibt es nur für manuell gesetzten Urlaub, Gleittag und Feiertag. */
+  canBeHalf(d: DayDetail): boolean {
+    return d.dayTypeManual && (HALF_DAY_TYPES as readonly DayType[]).includes(d.dayType);
+  }
+
+  setHalfDay(value: string): void {
+    this.run(this.api.updateDay(this.date(), { halfDay: value === 'half' }), () =>
+      this.loadVacation(),
+    );
   }
 
   /** Klasse der Verteil-Ampel */

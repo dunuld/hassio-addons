@@ -62,6 +62,7 @@ describe('Abwesenheit für einen Zeitraum', () => {
       from: '2026-12-21',
       to: '2027-01-03',
       dayType: 'vacation',
+      halfDay: false,
       // 25./26.12. und 1.1. sind Feiertage, 26./27.12. und 2./3.1. Wochenende
       days: [
         '2026-12-21',
@@ -186,6 +187,70 @@ describe('Abwesenheit für einen Zeitraum', () => {
     // Daten anderer Benutzer bleiben unberührt
     expect(await day('2026-11-04', 'bob')).toMatchObject({ dayType: 'work' });
     expect((await day('2026-11-04', 'bob')).stamps).toHaveLength(1);
+  });
+
+  it('trägt halbe Urlaubs- und Gleittage ein und behält Stempel und Buchungen', async () => {
+    await setup();
+    await as('alice')
+      .post('/api/me/vacation/entitlements', { validFrom: '2026-01-01', daysPerYear: 30 })
+      .expect(201);
+    await as('alice')
+      .post('/api/days/2026-11-03/stamps', { start: '08:00', end: '12:00' })
+      .expect(201);
+
+    const body = { from: '2026-11-02', to: '2026-11-04', dayType: 'vacation', halfDay: true };
+    const p = await preview(body);
+    expect(p).toMatchObject({ halfDay: true, conflicts: [] });
+    expect(p.days).toHaveLength(3);
+    await as('alice').post('/api/absences', body).expect(200);
+
+    // Die andere Hälfte wird gearbeitet: halbes Soll, Stempel bleiben.
+    const d3 = await day('2026-11-03');
+    expect(d3).toMatchObject({ dayType: 'vacation', halfDay: true, targetMinutes: 240 });
+    expect(d3.stamps).toHaveLength(1);
+    expect(d3.diffMinutes).toBe(0);
+    const account = (await as('alice').get('/api/me/vacation').expect(200)).body as VacationAccount;
+    expect(account.takenDays).toBe(1.5);
+    expect(account.remainingDays).toBe(28.5);
+
+    // Ein ganzer Tag ersetzt den halben wieder.
+    await as('alice')
+      .post('/api/absences', { from: '2026-11-04', to: '2026-11-04', dayType: 'flex' })
+      .expect(200);
+    expect(await day('2026-11-04')).toMatchObject({
+      dayType: 'flex',
+      halfDay: false,
+      targetMinutes: 480,
+    });
+    await as('alice')
+      .post('/api/absences', { ...body, dayType: 'sick' })
+      .expect(400)
+      .expect((res) =>
+        expect(res.body.error).toBe('Halbe Tage gibt es nur für Urlaub, Gleittag und Feiertag'),
+      );
+  });
+
+  it('zählt Urlaub an halben Feiertagen (24.12./31.12.) mit 0,5', async () => {
+    await setup();
+    await as('alice')
+      .post('/api/me/vacation/entitlements', { validFrom: '2026-01-01', daysPerYear: 30 })
+      .expect(201);
+    const body = { from: '2026-12-21', to: '2027-01-03', dayType: 'vacation' };
+    await as('alice').post('/api/absences', body).expect(200);
+    const planned = async () =>
+      ((await as('alice').get('/api/me/vacation?year=2026').expect(200)).body as VacationAccount)
+        .plannedDays;
+    expect(await planned()).toBe(8);
+
+    await as('alice').patch('/api/me', { halfHolidays: true }).expect(200);
+    // 24.12. und 31.12. sind nur noch halbe Arbeitstage
+    expect(await planned()).toBe(7);
+    expect(await day('2026-12-24')).toMatchObject({
+      dayType: 'vacation',
+      holidayName: 'Heiligabend',
+      halfHoliday: true,
+      targetMinutes: 0,
+    });
   });
 
   it('meldet einen einzelnen Konflikt in der Einzahl', async () => {

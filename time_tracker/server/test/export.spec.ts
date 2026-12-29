@@ -154,6 +154,26 @@ describe('GET /api/export/days.csv', () => {
     ]);
   });
 
+  it('kennzeichnet halbe Tage und halbe Feiertage (#81)', async () => {
+    await setup('alice');
+    await as('alice').patch('/api/me', { halfHolidays: true }).expect(200);
+    await stamp('alice', '2026-12-23', '08:00', '12:00');
+    await as('alice')
+      .patch('/api/days/2026-12-23', { dayType: 'vacation', halfDay: true, location: 'home' })
+      .expect(200);
+    const res = await as('alice')
+      .get('/api/export/days.csv?from=2026-12-23&to=2026-12-24')
+      .expect(200);
+    expect(lines(res.text).slice(1)).toEqual([
+      '23.12.2026;Mi;½ Urlaub;Home Office;08:00;12:00;0,00;4,00;4,00;0,00;',
+      '24.12.2026;Do;½ Feiertag (Heiligabend);;;;0,00;0,00;4,00;0,00;',
+    ]);
+    // Die gearbeitete Hälfte zählt als Home-Office-Tag
+    const r = (await as('alice').get('/api/export/home-office?year=2026').expect(200))
+      .body as HomeOfficeYear;
+    expect(r.days).toEqual([{ date: '2026-12-23', netMinutes: 240 }]);
+  });
+
   it('prüft den Zeitraum', async () => {
     await setup('alice');
     await as('alice').get('/api/export/days.csv?from=2026-11-02&to=2026-11-01').expect(400);

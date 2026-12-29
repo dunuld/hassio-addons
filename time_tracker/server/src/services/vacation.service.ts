@@ -8,6 +8,7 @@ import type {
   VacationEntitlementInput,
 } from '../../../shared/api-types.js';
 import {
+  halfHolidayName,
   scheduleFor,
   vacationAccount,
   vacationDayValue,
@@ -104,7 +105,8 @@ export class VacationService {
   /**
    * Urlaubskonto eines Kalenderjahres zum heutigen Tag. Gezählt werden Tage mit Tagesart Urlaub
    * an Arbeitstagen des jeweils gültigen Arbeitszeitmodells, die kein gesetzlicher Feiertag sind
-   * – auch vor „Zeiterfassung ab“ (vor dem ersten Modell gilt das erste Modell).
+   * – auch vor „Zeiterfassung ab“ (vor dem ersten Modell gilt das erste Modell). Halbe Urlaubstage
+   * und Urlaub an halben Feiertagen (24.12./31.12., falls eingestellt) zählen 0,5.
    * Ist ein Resturlaub zum Start angegeben, beginnt das Konto des Startjahres mit diesem Wert und
    * zählt nur Urlaub ab „Zeiterfassung ab“.
    *
@@ -154,7 +156,7 @@ export class VacationService {
     const schedules = this.time.schedules(user.id);
     return this.db
       .prepare(
-        `SELECT date FROM work_day
+        `SELECT date, half_day FROM work_day
           WHERE user_id = ? AND day_type = 'vacation' AND date BETWEEN ? AND ?`,
       )
       .all(user.id, `${fromYear}-01-01`, `${toYear}-12-31`)
@@ -163,7 +165,13 @@ export class VacationService {
         const schedule = scheduleFor(schedules, date) ?? schedules[0];
         const isWorkday = !!schedule?.workdays.includes(weekdayOf(date));
         const isHoliday = this.holidays.holidayName(user.region, date) !== null;
-        return { date, days: vacationDayValue('vacation', isWorkday, isHoliday) };
+        return {
+          date,
+          days: vacationDayValue('vacation', isWorkday, isHoliday, {
+            halfDay: Number(r['half_day']) === 1,
+            halfHoliday: user.halfHolidays && halfHolidayName(date) !== null,
+          }),
+        };
       })
       .filter((u) => u.days > 0);
   }

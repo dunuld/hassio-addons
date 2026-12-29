@@ -20,6 +20,7 @@ export const USER: User = {
   carryoverExpiry: null,
   autoBreak: true,
   defaultLocation: 'office',
+  halfHolidays: false,
 };
 
 export function summary(date: string, overrides: Partial<DaySummary> = {}): DaySummary {
@@ -28,7 +29,9 @@ export function summary(date: string, overrides: Partial<DaySummary> = {}): DayS
     weekday: 'tue',
     dayType: 'work',
     dayTypeManual: false,
+    halfDay: false,
     holidayName: null,
+    halfHoliday: false,
     location: 'office',
     note: null,
     untracked: false,
