@@ -1,23 +1,25 @@
-import type {
-  Balance,
-  Booking,
-  DayDetail,
-  DaySummary,
-  DayType,
-  IsoDate,
-  Location,
-  OpenStamp,
-  Schedule,
-  SummaryResponse,
-  TimeStamp,
-  User,
-  Weekday,
+import {
+  HALF_DAY_TYPES,
+  type Balance,
+  type Booking,
+  type DayDetail,
+  type DaySummary,
+  type DayType,
+  type IsoDate,
+  type Location,
+  type OpenStamp,
+  type Schedule,
+  type SummaryResponse,
+  type TimeStamp,
+  type User,
+  type Weekday,
 } from '../../../shared/api-types.js';
 import {
   addDays,
   baseTargetMinutes,
   calculateDay,
   dateRange,
+  halfHolidayName,
   minutesToQuarters,
   scheduleFor,
   stampEndFor,
@@ -31,6 +33,17 @@ import type { HolidayCalendar } from '../holidays.js';
 import { systemTimeZone } from '../timezone.js';
 
 type Row = Record<string, unknown>;
+
+/** Kann die Tagesart ein halber Tag sein (Urlaub, Gleittag, Feiertag)? */
+export const isHalfDayType = (dayType: DayType | null): boolean =>
+  dayType !== null && (HALF_DAY_TYPES as readonly DayType[]).includes(dayType);
+
+/**
+ * Tag mit Arbeitszeit, der für Home Office/Office zählt: Arbeitstage und halbe Tage (deren andere
+ * Hälfte gearbeitet wird)
+ */
+export const isWorkedDay = (d: DaySummary): boolean =>
+  (d.dayType === 'work' || d.halfDay) && d.calc.netMinutes > 0;
 
 const str = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 
@@ -46,6 +59,7 @@ export function toUser(row: Row): User {
     carryoverExpiry: str(row['carryover_expiry']),
     autoBreak: Number(row['auto_break']) === 1,
     defaultLocation: String(row['default_location']) as Location,
+    halfHolidays: Number(row['half_holidays']) === 1,
   };
 }
 
@@ -170,24 +184,34 @@ export class TimeService {
     return dateRange(from, to).map((date): DaySummary => {
       const day = days.get(date);
       const dayStamps = stamps.get(date) ?? [];
-      const holidayName = this.holidays.holidayName(user.region, date);
-      const manualType = str(day?.['day_type']) as DayType | null;
-      const dayType: DayType = manualType ?? (holidayName ? 'holiday' : 'work');
       const weekday = weekdayOf(date);
       const schedule = date >= user.trackingStart ? scheduleFor(schedules, date) : null;
       const untracked = schedule === null;
+      const baseTarget = schedule ? baseTargetMinutes(schedule, weekday) : 0;
+      const legalHoliday = this.holidays.holidayName(user.region, date);
+      // 24.12./31.12. als halbe Feiertage: nur an Arbeitstagen, die kein gesetzlicher Feiertag sind
+      const halfHoliday =
+        user.halfHolidays && !legalHoliday && baseTarget > 0 && halfHolidayName(date) !== null;
+      const holidayName = legalHoliday ?? (halfHoliday ? halfHolidayName(date) : null);
+      const manualType = str(day?.['day_type']) as DayType | null;
+      const dayType: DayType = manualType ?? (holidayName ? 'holiday' : 'work');
+      const halfDay = manualType
+        ? isHalfDayType(manualType) && Number(day?.['half_day']) === 1
+        : halfHoliday;
       const calc = calculateDay(dayStamps, {
         autoBreak: user.autoBreak,
         openEnd: this.openEnd(date, dayStamps),
       });
-      const target = schedule ? targetMinutes(dayType, baseTargetMinutes(schedule, weekday)) : 0;
+      const target = schedule ? targetMinutes(dayType, baseTarget, { halfDay, halfHoliday }) : 0;
       const counted = !untracked && date <= today;
       return {
         date,
         weekday,
         dayType,
         dayTypeManual: manualType !== null,
+        halfDay,
         holidayName,
+        halfHoliday,
         location: str(day?.['location']) as Location | null,
         note: str(day?.['note']),
         untracked,
@@ -226,7 +250,7 @@ export class TimeService {
       totals.targetMinutes += d.targetMinutes;
       totals.netMinutes += d.calc.netMinutes;
       totals.diffMinutes += d.diffMinutes;
-      if (d.dayType === 'work' && d.calc.netMinutes > 0) {
+      if (isWorkedDay(d)) {
         if (d.location === 'home') totals.homeDays++;
         if (d.location === 'office') totals.officeDays++;
       }

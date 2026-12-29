@@ -37,8 +37,9 @@ export function meRouter(
     transaction(db, () => {
       db.prepare(
         `INSERT INTO app_user (id, display_name, region, tracking_start, opening_balance_min,
-                               opening_vacation_days, carryover_expiry, auto_break, default_location)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               opening_vacation_days, carryover_expiry, auto_break, default_location,
+                               half_holidays)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         ha.id,
         ha.displayName,
@@ -49,6 +50,7 @@ export function meRouter(
         s.carryoverExpiry,
         s.autoBreak ? 1 : 0,
         s.defaultLocation,
+        s.halfHolidays ? 1 : 0,
       );
       db.prepare(
         'INSERT INTO work_schedule (user_id, valid_from, weekly_minutes, workdays) VALUES (?, ?, ?, ?)',
@@ -67,7 +69,8 @@ export function meRouter(
     const s = { ...user, ...v.settings(req.body ?? {}, holidays, true) };
     db.prepare(
       `UPDATE app_user SET display_name = ?, region = ?, tracking_start = ?, opening_balance_min = ?,
-              opening_vacation_days = ?, carryover_expiry = ?, auto_break = ?, default_location = ? WHERE id = ?`,
+              opening_vacation_days = ?, carryover_expiry = ?, auto_break = ?, default_location = ?,
+              half_holidays = ? WHERE id = ?`,
     ).run(
       haUserOf(res).displayName,
       s.region,
@@ -77,6 +80,7 @@ export function meRouter(
       s.carryoverExpiry,
       s.autoBreak ? 1 : 0,
       s.defaultLocation,
+      s.halfHolidays ? 1 : 0,
       user.id,
     );
     res.json(time.findUser(user.id));

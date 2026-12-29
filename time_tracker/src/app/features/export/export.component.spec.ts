@@ -34,6 +34,7 @@ function monthReport(month: string): MonthReport {
       reportDay(`${month}-04`, {
         weekday: 'wed',
         dayType: 'holiday',
+        halfDay: true,
         holidayName: 'Testfeiertag',
         firstStart: null,
         lastEnd: null,
@@ -118,7 +119,8 @@ describe('ExportComponent', () => {
     expect(t).toContain('00:30 (+1)');
     expect(t).toContain('läuft');
     expect(t).toContain('-0:45');
-    expect(t).toContain('Feiertag (Testfeiertag)');
+    // Halbe Tage mit „½“ (#81)
+    expect(t).toContain('½ Feiertag (Testfeiertag)');
     expect(t).toContain('Summe1:3025:3024:00 +1:30');
     expect(t).toContain('Saldo Vormonat+1:00');
     expect(t).toContain('Saldo Monatsende -2:30');

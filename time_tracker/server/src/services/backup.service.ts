@@ -105,6 +105,7 @@ export class BackupService {
         carryoverExpiry: user.carryoverExpiry,
         autoBreak: user.autoBreak,
         defaultLocation: user.defaultLocation,
+        halfHolidays: user.halfHolidays,
       },
       schedules: this.time
         .schedules(userId)
@@ -112,6 +113,7 @@ export class BackupService {
       days: all('SELECT * FROM work_day WHERE user_id = ? ORDER BY date').map((d): ExportDay => ({
         date: String(d['date']),
         dayType: str(d['day_type']) as ExportDay['dayType'],
+        halfDay: Number(d['half_day']) === 1,
         location: str(d['location']) as ExportDay['location'],
         note: str(d['note']),
       })),
@@ -161,12 +163,18 @@ export class BackupService {
       throw badRequest('Mindestens ein Arbeitszeitmodell ist erforderlich', 'INVALID_IMPORT');
 
     const days = list(data.days, 'Tage').map((d, i) =>
-      at(`Tag ${i + 1}`, (): ExportDay => ({
-        date: v.date(d['date']),
-        dayType: d['dayType'] === null ? null : v.dayType(d['dayType']),
-        location: d['location'] === null ? null : v.location(d['location']),
-        note: v.optionalText(d['note'], 'Notiz', 500),
-      })),
+      at(`Tag ${i + 1}`, (): ExportDay => {
+        const date = v.date(d['date']);
+        const dayType = d['dayType'] === null ? null : v.dayType(d['dayType']);
+        return {
+          date,
+          dayType,
+          // Fehlt in Dateien vor Format 4 (= ganzer Tag)
+          halfDay: v.halfDay(d['halfDay'], dayType),
+          location: d['location'] === null ? null : v.location(d['location']),
+          note: v.optionalText(d['note'], 'Notiz', 500),
+        };
+      }),
     );
 
     const stamps = list(data.stamps, 'Stempel').map((s, i) =>
@@ -264,14 +272,16 @@ export class BackupService {
       transaction(db, () => {
         db.prepare(
           `INSERT INTO app_user (id, display_name, region, tracking_start, opening_balance_min,
-                                 opening_vacation_days, carryover_expiry, auto_break, default_location)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 opening_vacation_days, carryover_expiry, auto_break, default_location,
+                                 half_holidays)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET display_name = excluded.display_name,
              region = excluded.region, tracking_start = excluded.tracking_start,
              opening_balance_min = excluded.opening_balance_min,
              opening_vacation_days = excluded.opening_vacation_days,
              carryover_expiry = excluded.carryover_expiry,
-             auto_break = excluded.auto_break, default_location = excluded.default_location`,
+             auto_break = excluded.auto_break, default_location = excluded.default_location,
+             half_holidays = excluded.half_holidays`,
         ).run(
           ha.id,
           ha.displayName,
@@ -282,6 +292,7 @@ export class BackupService {
           s.carryoverExpiry,
           s.autoBreak ? 1 : 0,
           s.defaultLocation,
+          s.halfHolidays ? 1 : 0,
         );
         for (const sql of [
           'DELETE FROM booking WHERE user_id = ?',
@@ -302,9 +313,11 @@ export class BackupService {
           insertSchedule.run(ha.id, sc.validFrom, sc.weeklyMinutes, sc.workdays.join(','));
 
         const insertDay = db.prepare(
-          'INSERT INTO work_day (user_id, date, day_type, location, note) VALUES (?, ?, ?, ?, ?)',
+          `INSERT INTO work_day (user_id, date, day_type, half_day, location, note)
+           VALUES (?, ?, ?, ?, ?, ?)`,
         );
-        for (const d of data.days) insertDay.run(ha.id, d.date, d.dayType, d.location, d.note);
+        for (const d of data.days)
+          insertDay.run(ha.id, d.date, d.dayType, d.halfDay ? 1 : 0, d.location, d.note);
 
         const insertStamp = db.prepare(
           'INSERT INTO time_stamp (user_id, date, start_time, end_time) VALUES (?, ?, ?, ?)',

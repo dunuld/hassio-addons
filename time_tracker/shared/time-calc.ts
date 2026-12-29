@@ -340,12 +340,53 @@ export function baseTargetMinutes(schedule: ScheduleLike, weekday: Weekday): num
   return Math.round(schedule.weeklyMinutes / schedule.workdays.length);
 }
 
+/** Umfang eines Tages (#81) */
+export interface DayScope {
+  /** Halber Tag (Urlaub, Gleittag, Feiertag): die andere Hälfte wird normal gearbeitet */
+  halfDay?: boolean;
+  /** Das Datum ist laut Einstellung ein halber Feiertag (24.12./31.12.) */
+  halfHoliday?: boolean;
+}
+
+/** Halbes Regelsoll (kaufmännisch gerundet), z. B. 481 → 241 */
+export function halfTarget(baseTarget: number): number {
+  return Math.round(baseTarget / 2);
+}
+
 /**
  * Soll eines Tages: Urlaub, Krank und Feiertag haben Soll 0 (keine Minusstunden),
  * ein Gleittag behält sein Soll und baut so Überstunden ab.
+ *
+ * Halbe Tage (#81): Ein halber Urlaubstag bzw. Feiertag hat das halbe Regelsoll, die andere
+ * Hälfte wird normal gearbeitet. Ein halber Gleittag behält wie jeder Gleittag sein Soll. An einem
+ * halben Feiertag (24.12./31.12.) ist die eine Hälfte schon frei: Arbeitstag und Gleittag haben
+ * dort das halbe Regelsoll, Urlaub (ganz oder halb) deckt die andere Hälfte ab (Soll 0).
  */
-export function targetMinutes(dayType: DayType, baseTarget: number): number {
-  return dayType === 'work' || dayType === 'flex' ? baseTarget : 0;
+export function targetMinutes(dayType: DayType, baseTarget: number, scope: DayScope = {}): number {
+  const off = halfTarget(baseTarget);
+  // Der halbe Feiertag selbst ist ein halber Feiertag – nicht noch einmal halbieren.
+  const regular = scope.halfHoliday && dayType !== 'holiday' ? baseTarget - off : baseTarget;
+  switch (dayType) {
+    case 'work':
+    case 'flex':
+      return regular;
+    case 'vacation':
+    case 'holiday':
+      return scope.halfDay ? Math.max(0, regular - off) : 0;
+    default:
+      return 0;
+  }
+}
+
+/** Halbe Feiertage, die sich einstellen lassen (`MM-DD` → Name) */
+export const HALF_HOLIDAYS: Readonly<Record<string, string>> = {
+  '12-24': 'Heiligabend',
+  '12-31': 'Silvester',
+};
+
+/** Name des halben Feiertags an `date` (24.12./31.12.) oder `null` – ohne Einstellung/Arbeitstag. */
+export function halfHolidayName(date: IsoDate): string | null {
+  return HALF_HOLIDAYS[date.slice(5)] ?? null;
 }
 
 // ---------- Urlaub ----------
@@ -362,11 +403,17 @@ export function formatDays(days: number): string {
 
 /**
  * Wie viele Tage ein Tag vom Urlaubskonto abzieht: Urlaub an einem Arbeitstag laut Modell zählt
- * 1, Urlaub an arbeitsfreien Tagen und Feiertagen 0. Halbe Urlaubstage (#81) liefern später hier
- * 0,5 – alle Summen rechnen bereits mit Bruchteilen.
+ * 1, Urlaub an arbeitsfreien Tagen und gesetzlichen Feiertagen 0. Ein halber Urlaubstag und
+ * Urlaub an einem halben Feiertag (24.12./31.12., die andere Hälfte ist frei) zählen 0,5 (#81).
  */
-export function vacationDayValue(dayType: DayType, isWorkday: boolean, isHoliday: boolean): number {
-  return dayType === 'vacation' && isWorkday && !isHoliday ? 1 : 0;
+export function vacationDayValue(
+  dayType: DayType,
+  isWorkday: boolean,
+  isHoliday: boolean,
+  scope: DayScope = {},
+): number {
+  if (dayType !== 'vacation' || !isWorkday || isHoliday) return 0;
+  return scope.halfDay || scope.halfHoliday ? 0.5 : 1;
 }
 
 export interface EntitlementLike {

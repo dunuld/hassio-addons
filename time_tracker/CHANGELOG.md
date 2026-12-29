@@ -2,6 +2,17 @@
 
 ## 0.8.0 (2026-12-29)
 
+### Hinzugefügt
+
+- **Halbe Tage** (#81): Urlaub, Gleittag und Feiertag lassen sich in der Tagesansicht und über
+  **Abwesenheit eintragen** auch als halber Tag eintragen – mit halbem Regelsoll (Gleittag: wie
+  gewohnt volles Soll), die andere Hälfte wird normal gearbeitet. Halbe Urlaubstage zählen im
+  Urlaubskonto 0,5 Tage; Kalender, Monatsbericht und CSV-Export zeigen sie mit „½“. Neue
+  Einstellung **24.12. und 31.12. als halbe Feiertage** (Standard aus): An Arbeitstagen gilt dort
+  automatisch das halbe Soll, Urlaub an diesen Tagen zählt 0,5 Tage. Datenbank-Schema v5 (neue
+  Spalten `half_day` und `half_holidays`, Migration mit Sicherungskopie) und Export-Format 4;
+  ältere Datensicherungen lassen sich weiterhin importieren
+
 ## 0.7.0 (2026-12-28)
 
 ### Hinzugefügt

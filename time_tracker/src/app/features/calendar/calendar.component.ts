@@ -11,8 +11,8 @@ import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../../../../shar
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import {
-  DAY_TYPE_LABELS,
   LOCATION_ICONS,
+  dayTypeLabel,
   WARNING_LABELS,
   WEEKDAY_LABELS,
   formatDate,
@@ -43,7 +43,6 @@ export default class CalendarComponent {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
-  readonly dayTypeLabels = DAY_TYPE_LABELS;
   readonly locationIcons = LOCATION_ICONS;
   readonly weekdayLabels = WEEKDAY_LABELS;
   readonly fmtDate = formatDate;
@@ -105,6 +104,12 @@ export default class CalendarComponent {
     return Number(this.month().slice(0, 4));
   }
 
+  /** Tagesart im Kalender: Feiertagsname (automatisch) bzw. Tagesart, halbe Tage mit „½“ */
+  badge(d: DaySummary): string {
+    if (d.holidayName && !d.dayTypeManual) return `${d.halfDay ? '½ ' : ''}${d.holidayName}`;
+    return dayTypeLabel(d.dayType, d.halfDay);
+  }
+
   openAbsence(): void {
     this.notice.set(null);
     this.absenceOpen.set(true);
@@ -115,7 +120,7 @@ export default class CalendarComponent {
     this.absenceOpen.set(false);
     const n = result.days.length;
     this.notice.set(
-      `${DAY_TYPE_LABELS[result.dayType]} für ${n === 1 ? '1 Arbeitstag' : `${n} Arbeitstage`} eingetragen`,
+      `${dayTypeLabel(result.dayType, result.halfDay)} für ${n === 1 ? '1 Arbeitstag' : `${n} Arbeitstage`} eingetragen`,
     );
     this.vacation.set(null);
     this.load();

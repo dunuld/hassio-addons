@@ -30,4 +30,5 @@ export const MIGRATIONS: readonly Migration[] = [
     up: sqlFile('003_resturlaub_zum_start.sql'),
   },
   { version: 4, description: 'Urlaubsverfall', up: sqlFile('004_urlaubsverfall.sql') },
+  { version: 5, description: 'Halbe Tage', up: sqlFile('005_halbe_tage.sql') },
 ];

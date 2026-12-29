@@ -53,7 +53,7 @@
               <td colspan="8" class="muted">nicht erfasst</td>
             } @else {
               <td>
-                {{ dayTypes[d.dayType] }}
+                {{ dayTypeLabel(d.dayType, d.halfDay) }}
                 @if (d.holidayName) {
                   <span class="muted">({{ d.holidayName }})</span>
                 }

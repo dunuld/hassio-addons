@@ -1,10 +1,16 @@
 import { Router } from 'express';
-import type { DayInput, StampInput, User } from '../../../shared/api-types.js';
+import type { DayInput, DayType, StampInput, User } from '../../../shared/api-types.js';
 import { dateRange } from '../../../shared/time-calc.js';
 import { transaction, type Database } from '../db/database.js';
 import { badRequest, conflict, isUniqueViolation, notFound, parseId } from '../http-error.js';
 import { StampService, assertNoOverlap, ensureDay } from '../services/stamp.service.js';
-import { BOOKING_SELECT, toBooking, toStamp, type TimeService } from '../services/time.service.js';
+import {
+  BOOKING_SELECT,
+  isHalfDayType,
+  toBooking,
+  toStamp,
+  type TimeService,
+} from '../services/time.service.js';
 import { userOf } from '../user-context.js';
 import * as v from '../validate.js';
 
@@ -75,13 +81,21 @@ export function daysRouter(db: Database, time: TimeService): Router {
     const current = db
       .prepare('SELECT * FROM work_day WHERE user_id = ? AND date = ?')
       .get(user.id, date);
+    const dayType =
+      input.dayType === undefined
+        ? ((current?.['day_type'] ?? null) as DayType | null)
+        : input.dayType === null
+          ? null
+          : v.dayType(input.dayType);
     const next = {
-      dayType:
-        input.dayType === undefined
-          ? (current?.['day_type'] ?? null)
-          : input.dayType === null
-            ? null
-            : v.dayType(input.dayType),
+      dayType,
+      // Ohne Angabe bleibt der Umfang nur bei unveränderter Tagesart erhalten.
+      halfDay:
+        input.halfDay === undefined
+          ? dayType === (current?.['day_type'] ?? null) &&
+            isHalfDayType(dayType) &&
+            Number(current?.['half_day']) === 1
+          : v.halfDay(input.halfDay, dayType),
       location:
         input.location === undefined
           ? (current?.['location'] ?? null)
@@ -94,10 +108,12 @@ export function daysRouter(db: Database, time: TimeService): Router {
           : v.optionalText(input.note, 'Notiz', 500),
     };
     db.prepare(
-      `INSERT INTO work_day (user_id, date, day_type, location, note) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO work_day (user_id, date, day_type, half_day, location, note)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, date)
-       DO UPDATE SET day_type = excluded.day_type, location = excluded.location, note = excluded.note`,
-    ).run(user.id, date, next.dayType, next.location, next.note);
+       DO UPDATE SET day_type = excluded.day_type, half_day = excluded.half_day,
+                     location = excluded.location, note = excluded.note`,
+    ).run(user.id, date, next.dayType, next.halfDay ? 1 : 0, next.location, next.note);
     res.json(time.dayDetail(user, date));
   });
 

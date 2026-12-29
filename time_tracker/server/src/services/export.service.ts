@@ -1,4 +1,5 @@
 import type {
+  DaySummary,
   HomeOfficeYear,
   IsoDate,
   MonthReport,
@@ -16,7 +17,7 @@ import {
 import { decimal, hours, toCsv } from '../csv.js';
 import type { Database } from '../db/database.js';
 import type { ReportService } from './report.service.js';
-import { toStamp, type TimeService } from './time.service.js';
+import { isWorkedDay, toStamp, type TimeService } from './time.service.js';
 
 const DAY_TYPE_NAMES = {
   work: 'Arbeitstag',
@@ -37,6 +38,12 @@ const WEEKDAY_NAMES = {
   sat: 'Sa',
   sun: 'So',
 } as const;
+
+/** z. B. `Urlaub`, `½ Urlaub`, `½ Feiertag (Heiligabend)` */
+const dayTypeName = (d: DaySummary) => {
+  const name = `${d.halfDay ? '½ ' : ''}${DAY_TYPE_NAMES[d.dayType]}`;
+  return d.holidayName ? `${name} (${d.holidayName})` : name;
+};
 
 /** `2026-11-10` → `10.11.2026` */
 const germanDate = (date: IsoDate) =>
@@ -104,9 +111,7 @@ export class ExportService {
       .map((d) => [
         germanDate(d.date),
         WEEKDAY_NAMES[d.weekday],
-        d.holidayName
-          ? `${DAY_TYPE_NAMES[d.dayType]} (${d.holidayName})`
-          : DAY_TYPE_NAMES[d.dayType],
+        dayTypeName(d),
         d.location && d.calc.netMinutes > 0 ? LOCATION_NAMES[d.location] : null,
         d.firstStart,
         d.lastEnd === null ? null : formatStampEnd(d.lastEnd),
@@ -163,7 +168,7 @@ export class ExportService {
       homeDays: totals.homeDays,
       officeDays: totals.officeDays,
       days: days
-        .filter((d) => d.dayType === 'work' && d.calc.netMinutes > 0 && d.location === 'home')
+        .filter((d) => isWorkedDay(d) && d.location === 'home')
         .map((d) => ({ date: d.date, netMinutes: d.calc.netMinutes })),
     };
   }

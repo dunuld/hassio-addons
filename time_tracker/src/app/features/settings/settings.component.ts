@@ -105,6 +105,8 @@ export default class SettingsComponent {
   openingVacation = '';
   autoBreak = true;
   defaultLocation: Location = 'office';
+  /** 24.12. und 31.12. als halbe Feiertage */
+  halfHolidays = false;
 
   // Neues Arbeitszeitmodell
   validFrom = localIsoDate(new Date());
@@ -140,6 +142,7 @@ export default class SettingsComponent {
       user.openingVacationDays === null ? '' : formatDays(user.openingVacationDays);
     this.carryoverExpiry = user.carryoverExpiry ? formatMonthDay(user.carryoverExpiry) : '';
     this.autoBreak = user.autoBreak;
+    this.halfHolidays = user.halfHolidays;
     this.onCarryoverYearChange();
     this.defaultLocation = user.defaultLocation;
   }
@@ -188,6 +191,7 @@ export default class SettingsComponent {
         openingVacationDays,
         autoBreak: this.autoBreak,
         defaultLocation: this.defaultLocation,
+        halfHolidays: this.halfHolidays,
       })
       .subscribe({
         next: (user) => {

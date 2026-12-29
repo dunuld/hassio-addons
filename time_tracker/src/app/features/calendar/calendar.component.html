@@ -95,9 +95,7 @@
               <td>
                 @if (d.dayType !== 'work' || d.dayTypeManual) {
                   <span class="badge type-{{ d.dayType }}" [title]="d.holidayName ?? ''">
-                    {{
-                      d.holidayName && !d.dayTypeManual ? d.holidayName : dayTypeLabels[d.dayType]
-                    }}
+                    {{ badge(d) }}
                   </span>
                 }
                 @if (d.dayTypeManual) {

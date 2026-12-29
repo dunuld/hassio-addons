@@ -20,6 +20,11 @@ export const DAY_TYPE_LABELS: Record<DayType, string> = {
   flex: 'Gleittag',
 };
 
+/** Tagesart mit Umfang, z. B. `Urlaub` oder `½ Urlaub` (#81) */
+export function dayTypeLabel(dayType: DayType, halfDay = false): string {
+  return `${halfDay ? '½ ' : ''}${DAY_TYPE_LABELS[dayType]}`;
+}
+
 export const LOCATION_LABELS: Record<Location, string> = {
   home: '🏠 Home Office',
   office: '🏢 Office',

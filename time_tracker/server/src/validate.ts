@@ -1,6 +1,8 @@
 import {
   ABSENCE_TYPES,
   DAY_TYPES,
+  HALF_DAY_TYPES,
+  type HalfDayType,
   type AbsenceInput,
   type AbsenceType,
   LOCATIONS,
@@ -70,6 +72,17 @@ export function dayType(value: unknown): DayType {
   return value as DayType;
 }
 
+/**
+ * Umfang einer Tagesart: `true` = halber Tag, nur für Urlaub, Gleittag und Feiertag; fehlt =
+ * ganzer Tag.
+ */
+export function halfDay(value: unknown, type: DayType | null): boolean {
+  if (value === undefined || !bool(value, 'halfDay')) return false;
+  if (!HALF_DAY_TYPES.includes(type as HalfDayType))
+    throw badRequest('Halbe Tage gibt es nur für Urlaub, Gleittag und Feiertag');
+  return true;
+}
+
 /** Abwesenheit für einen Zeitraum (höchstens `maxDays` Tage). */
 export function absence(input: Partial<AbsenceInput>, maxDays: number): AbsenceInput {
   const from = date(input.from, 'Von');
@@ -79,8 +92,9 @@ export function absence(input: Partial<AbsenceInput>, maxDays: number): AbsenceI
     throw badRequest(`Zeitraum darf höchstens ${maxDays} Tage lang sein`);
   if (!ABSENCE_TYPES.includes(input.dayType as AbsenceType))
     throw badRequest('Tagesart muss Urlaub, Krank oder Gleittag sein');
+  const dayType = input.dayType as AbsenceType;
   const overwrite = input.overwrite === undefined ? false : bool(input.overwrite, 'overwrite');
-  return { from, to, dayType: input.dayType as AbsenceType, overwrite };
+  return { from, to, dayType, halfDay: halfDay(input.halfDay, dayType), overwrite };
 }
 
 export function workdays(value: unknown): Weekday[] {
@@ -119,6 +133,10 @@ export function settings(
   if (has('carryoverExpiry')) out.carryoverExpiry = optionalMonthDay(input.carryoverExpiry);
   if (has('autoBreak')) out.autoBreak = bool(input.autoBreak, 'autoBreak');
   if (has('defaultLocation')) out.defaultLocation = location(input.defaultLocation);
+  // Optional: fehlt bei der Einrichtung und in Dateien vor Export-Format 4 (= aus)
+  if (has('halfHolidays'))
+    out.halfHolidays =
+      input.halfHolidays === undefined ? false : bool(input.halfHolidays, 'halfHolidays');
   return out;
 }
 

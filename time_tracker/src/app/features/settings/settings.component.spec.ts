@@ -20,7 +20,7 @@ const EXPORT = {
 } as unknown as UserExport;
 
 const RESULT: ImportResult = {
-  user: { ...USER, region: 'NW', openingBalanceMinutes: -30 },
+  user: { ...USER, region: 'NW', openingBalanceMinutes: -30, halfHolidays: true },
   counts: {
     schedules: 1,
     days: 2,
@@ -127,6 +127,7 @@ describe('SettingsComponent', () => {
       openingVacationDays: 12.5,
       autoBreak: false,
       defaultLocation: 'office',
+      halfHolidays: false,
     });
     req.flush({ ...USER, autoBreak: false });
     expect(TestBed.inject(SessionService).user()?.autoBreak).toBe(false);
@@ -190,7 +191,11 @@ describe('SettingsComponent', () => {
     enter(inputs[0], '2026-12-01');
     enter(inputs[1], '2');
     enter(inputs[2], '8');
-    el.querySelector<HTMLInputElement>('.check input')!.click();
+    const [autoBreak, halfHolidays] = el.querySelectorAll<HTMLInputElement>('.check input');
+    autoBreak!.click();
+    // 24.12. und 31.12. als halbe Feiertage (#81)
+    expect(halfHolidays!.checked).toBe(false);
+    halfHolidays!.click();
     clickButton(el, 'Speichern');
     expect(http.expectOne('api/me').request.body).toEqual({
       region: 'BY',
@@ -199,6 +204,7 @@ describe('SettingsComponent', () => {
       openingVacationDays: 8,
       autoBreak: false,
       defaultLocation: 'home',
+      halfHolidays: true,
     });
 
     enter(inputs[3], '2027-02-01');
@@ -364,6 +370,7 @@ describe('SettingsComponent', () => {
     expect(TestBed.inject(SessionService).user()?.region).toBe('NW');
     expect(c.region).toBe('NW');
     expect(c.openingHours).toBe('-0,5');
+    expect(c.halfHolidays).toBe(true);
     expect(c.schedules()).toHaveLength(1);
     expect(c.restored()).toBe(
       'Wiederhergestellt: 3 Stempel, 4 Buchungen, 2 Tage, 1 Projekte mit 2 Arbeitspaketen, ' +

@@ -113,7 +113,7 @@ const NEXT: Migration = {
         SELECT id, user_id, code, name, active FROM project;
       DROP TABLE project;
       ALTER TABLE project_new RENAME TO project;
-      ALTER TABLE work_day ADD COLUMN half_day INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE work_day ADD COLUMN reminder INTEGER NOT NULL DEFAULT 0;
     `),
 };
 
@@ -163,7 +163,7 @@ describe('Datenbank-Migrationen', () => {
     // Alle Daten sind noch da – auch Arbeitspakete und Buchungen am neu aufgebauten `project`.
     expect(snapshot(db, V1_COLUMNS)).toEqual(before);
     expect(db.prepare('SELECT DISTINCT color FROM project').all()).toEqual([{ color: '#888888' }]);
-    expect(db.prepare('SELECT half_day FROM work_day').all()).toHaveLength(3);
+    expect(db.prepare('SELECT reminder FROM work_day').all()).toHaveLength(3);
     expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
 
@@ -277,6 +277,53 @@ describe('Datenbank-Migrationen', () => {
       { d: 7.5, e: null },
       { d: null, e: null },
     ]);
+  });
+
+  it('v5 (Halbe Tage): migriert v4 mit Beispieldaten ohne Verlust', () => {
+    const file = dbFile();
+    const v4 = openDb(file, MIGRATIONS.slice(0, 4));
+    seedV1(v4);
+    v4.exec(`
+      UPDATE app_user SET opening_vacation_days = 7.5, carryover_expiry = '03-31' WHERE id = 'alice';
+      INSERT INTO vacation_entitlement (user_id, valid_from, days_per_year)
+        VALUES ('alice', '2026-01-01', 30);
+      INSERT INTO vacation_carryover (user_id, year, days, expires_on)
+        VALUES ('alice', 2026, 4.5, '2026-03-31');
+    `);
+    const extra = (db: DatabaseSync) => [
+      db.prepare('SELECT opening_vacation_days, carryover_expiry FROM app_user').all(),
+      db.prepare('SELECT * FROM vacation_entitlement').all(),
+      db.prepare('SELECT * FROM vacation_carryover').all(),
+    ];
+    const before = snapshot(v4, V1_COLUMNS);
+    const extraBefore = extra(v4);
+    v4.close();
+
+    const log = vi.fn();
+    const db = openDb(file, MIGRATIONS.slice(0, 5), log);
+    expect(schemaVersion(db)).toBe(5);
+    expect(snapshot(db, V1_COLUMNS)).toEqual(before);
+    expect(extra(db)).toEqual(extraBefore);
+    expect(existsSync(backupPath(file, 4))).toBe(true);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('v5 (Halbe Tage)'));
+
+    // Bestehende Tage sind ganze Tage, die Einstellung „halbe Feiertage“ ist aus.
+    expect(
+      db.prepare('SELECT date, day_type, half_day FROM work_day ORDER BY rowid').all(),
+    ).toEqual([
+      { date: '2026-11-10', day_type: null, half_day: 0 },
+      { date: '2026-11-11', day_type: 'vacation', half_day: 0 },
+      { date: '2026-11-10', day_type: 'sick', half_day: 0 },
+    ]);
+    expect(db.prepare('SELECT DISTINCT half_holidays AS h FROM app_user').all()).toEqual([
+      { h: 0 },
+    ]);
+    db.exec("UPDATE work_day SET half_day = 1 WHERE user_id = 'alice' AND date = '2026-11-11'");
+    db.exec("UPDATE app_user SET half_holidays = 1 WHERE id = 'alice'");
+    expect(() => db.exec('UPDATE work_day SET half_day = 2')).toThrow(/CHECK constraint failed/);
+    expect(() => db.exec('UPDATE app_user SET half_holidays = NULL')).toThrow(
+      /NOT NULL constraint failed/,
+    );
   });
 
   it('rollt eine fehlgeschlagene Migration vollständig zurück', () => {

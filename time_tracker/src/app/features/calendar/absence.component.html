@@ -16,6 +16,15 @@
       }
     </select>
   </label>
+  @if (canBeHalf()) {
+    <label class="field">
+      Umfang
+      <select class="input absence-scope" [(ngModel)]="halfDay" (ngModelChange)="refresh()">
+        <option [ngValue]="false">ganze Tage</option>
+        <option [ngValue]="true">halbe Tage</option>
+      </select>
+    </label>
+  }
 </div>
 
 @if (error()) {
@@ -24,11 +33,16 @@
 
 @if (preview(); as p) {
   <p class="preview">
-    {{ labels[p.dayType] }} belegt <strong>{{ workdays(p.days.length) }}</strong>.
+    {{ label(p.dayType, p.halfDay) }} belegt <strong>{{ workdays(p.days.length) }}</strong>.
     <span class="muted"
       >Wochenenden, arbeitsfreie Tage laut Arbeitszeitmodell und Feiertage bleiben
       unverändert.</span
     >
+    @if (p.halfDay) {
+      <span class="muted"
+        >Die andere Hälfte wird gearbeitet – Stempel und Buchungen bleiben erhalten.</span
+      >
+    }
   </p>
   @if (p.conflicts.length) {
     <div class="alert warn conflicts">

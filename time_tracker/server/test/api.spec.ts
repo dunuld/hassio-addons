@@ -125,7 +125,12 @@ describe('Benutzer & Einrichtung', () => {
     await setup();
     const patched = (await as('alice').patch('/api/me', { region: 'NW', autoBreak: false }))
       .body as User;
-    expect(patched).toMatchObject({ region: 'NW', autoBreak: false, trackingStart: '2026-11-02' });
+    expect(patched).toMatchObject({
+      region: 'NW',
+      autoBreak: false,
+      trackingStart: '2026-11-02',
+      halfHolidays: false,
+    });
 
     let list = (
       await as('alice')
@@ -392,6 +397,99 @@ describe('Tage, Feiertage & Saldo', () => {
     // Zukunft zählt nicht ins Soll
     const future = (await as('alice').get('/api/summary?from=2026-11-12&to=2026-11-12')).body;
     expect(future.days[0]).toMatchObject({ targetMinutes: 480, diffMinutes: 0 });
+  });
+
+  it('setzt halbe Tage für Urlaub, Gleittag und Feiertag (#81)', async () => {
+    // Halber Urlaubstag: halbes Soll, die andere Hälfte wird gearbeitet
+    await as('alice').post('/api/days/2026-11-03/stamps', { start: '08:00', end: '12:00' });
+    await as('alice').patch('/api/days/2026-11-03', { location: 'home' });
+    let day = (
+      await as('alice')
+        .patch('/api/days/2026-11-03', { dayType: 'vacation', halfDay: true })
+        .expect(200)
+    ).body as DayDetail;
+    expect(day).toMatchObject({
+      dayType: 'vacation',
+      dayTypeManual: true,
+      halfDay: true,
+      halfHoliday: false,
+      targetMinutes: 240,
+      diffMinutes: 0,
+    });
+    // Ohne Angabe bleibt der Umfang erhalten …
+    day = (await as('alice').patch('/api/days/2026-11-03', { note: 'Arzt' })).body;
+    expect(day.halfDay).toBe(true);
+    // … eine neue Tagesart gilt ohne Angabe als ganzer Tag
+    day = (await as('alice').patch('/api/days/2026-11-03', { dayType: 'holiday' })).body;
+    expect(day).toMatchObject({ dayType: 'holiday', halfDay: false, targetMinutes: 0 });
+    day = (await as('alice').patch('/api/days/2026-11-03', { halfDay: true })).body;
+    expect(day).toMatchObject({ dayType: 'holiday', halfDay: true, targetMinutes: 240 });
+    day = (await as('alice').patch('/api/days/2026-11-04', { dayType: 'flex', halfDay: true }))
+      .body;
+    expect(day).toMatchObject({ dayType: 'flex', halfDay: true, targetMinutes: 480 });
+
+    // Halbe Tage mit Arbeitszeit zählen für Home Office/Office
+    const summary = (await as('alice').get('/api/summary?from=2026-11-02&to=2026-11-04'))
+      .body as SummaryResponse;
+    expect(summary.totals.homeDays).toBe(1);
+
+    const bad = async (body: object) =>
+      expect(
+        (await as('alice').patch('/api/days/2026-11-05', body).expect(400)).body.error,
+      ).toMatch(/Halbe Tage gibt es nur für Urlaub, Gleittag und Feiertag|halfDay/);
+    await bad({ dayType: 'sick', halfDay: true });
+    await bad({ dayType: 'work', halfDay: true });
+    await bad({ dayType: null, halfDay: true });
+    await bad({ dayType: 'vacation', halfDay: 'ja' });
+  });
+
+  it('macht 24.12. und 31.12. auf Wunsch zu halben Feiertagen (#81)', async () => {
+    const dec = async () =>
+      Object.fromEntries(
+        (
+          (await as('alice').get('/api/summary?from=2026-12-24&to=2026-12-31').expect(200))
+            .body as SummaryResponse
+        ).days.map((d) => [d.date, d]),
+      );
+    // Standard: aus
+    expect((await dec())['2026-12-24']).toMatchObject({
+      dayType: 'work',
+      halfDay: false,
+      holidayName: null,
+      targetMinutes: 480,
+    });
+
+    const user = (await as('alice').patch('/api/me', { halfHolidays: true }).expect(200))
+      .body as User;
+    expect(user.halfHolidays).toBe(true);
+    let days = await dec();
+    // Do 24.12. und Do 31.12.: halber Feiertag
+    for (const [date, name] of [
+      ['2026-12-24', 'Heiligabend'],
+      ['2026-12-31', 'Silvester'],
+    ])
+      expect(days[date!]).toMatchObject({
+        dayType: 'holiday',
+        dayTypeManual: false,
+        halfDay: true,
+        halfHoliday: true,
+        holidayName: name,
+        targetMinutes: 240,
+      });
+    // 25.12. bleibt ein ganzer gesetzlicher Feiertag
+    expect(days['2026-12-25']).toMatchObject({ dayType: 'holiday', halfDay: false });
+
+    // Die andere Hälfte als Urlaub oder Gleittag
+    await as('alice').patch('/api/days/2026-12-24', { dayType: 'vacation', halfDay: true });
+    await as('alice').patch('/api/days/2026-12-31', { dayType: 'flex' });
+    days = await dec();
+    expect(days['2026-12-24']).toMatchObject({ dayType: 'vacation', targetMinutes: 0 });
+    expect(days['2026-12-31']).toMatchObject({ dayType: 'flex', targetMinutes: 240 });
+
+    // Am Wochenende gibt es keinen halben Feiertag (24.12.2027 ist ein Freitag, 2028 ein Sonntag)
+    const sunday = (await as('alice').get('/api/days/2028-12-24')).body as DayDetail;
+    expect(sunday).toMatchObject({ dayType: 'work', halfHoliday: false, holidayName: null });
+    await as('alice').patch('/api/me', { halfHolidays: 'ja' }).expect(400);
   });
 
   it('validiert den Zeitraum der Zusammenfassung', async () => {

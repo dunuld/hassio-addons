@@ -4,9 +4,9 @@ import { addDays, endOfMonth } from '../../../../shared/time-calc';
 import { apiErrorMessage } from '../../core/api-error';
 import { ApiService } from '../../core/api.service';
 import {
-  DAY_TYPE_LABELS,
   LOCATION_LABELS,
   WEEKDAY_LABELS,
+  dayTypeLabel,
   formatDate,
   formatDuration,
   formatMonth,
@@ -49,7 +49,7 @@ export default class ExportComponent {
   readonly fmtDate = formatDate;
   readonly fmtDuration = formatDuration;
   readonly fmtStampEnd = formatStampEnd;
-  readonly dayTypes = DAY_TYPE_LABELS;
+  readonly dayTypeLabel = dayTypeLabel;
   readonly locations = LOCATION_LABELS;
   readonly weekdays = WEEKDAY_LABELS;
 
