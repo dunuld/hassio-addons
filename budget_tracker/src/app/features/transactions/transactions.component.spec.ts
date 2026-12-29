@@ -59,10 +59,42 @@ describe('TransactionsComponent', () => {
   ];
 
   const createMockCategories = (): Category[] => [
-    { id: 1, name: 'Lebensmittel', color: '#4caf50', kind: 'expense', sort: 1, isDefault: false },
-    { id: 2, name: 'Miete', color: '#f44336', kind: 'expense', sort: 2, isDefault: false },
-    { id: 3, name: 'Gehalt', color: '#03a9f4', kind: 'income', sort: 3, isDefault: false },
-    { id: 4, name: 'Sonstiges', color: '#9e9e9e', kind: 'expense', sort: 99, isDefault: true },
+    {
+      id: 1,
+      name: 'Lebensmittel',
+      color: '#4caf50',
+      kind: 'expense',
+      sort: 1,
+      isDefault: false,
+      budgetCents: null,
+    },
+    {
+      id: 2,
+      name: 'Miete',
+      color: '#f44336',
+      kind: 'expense',
+      sort: 2,
+      isDefault: false,
+      budgetCents: null,
+    },
+    {
+      id: 3,
+      name: 'Gehalt',
+      color: '#03a9f4',
+      kind: 'income',
+      sort: 3,
+      isDefault: false,
+      budgetCents: null,
+    },
+    {
+      id: 4,
+      name: 'Sonstiges',
+      color: '#9e9e9e',
+      kind: 'expense',
+      sort: 99,
+      isDefault: true,
+      budgetCents: null,
+    },
   ];
 
   beforeEach(async () => {

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AccountService } from '../../core/account.service.js';
 import { apiErrorMessage } from '../../core/api-error.js';
 import { ApiService } from '../../core/api.service.js';
+import { formatBudgetInput, parseBudgetInput } from '../../core/budget.js';
 import { downloadBlob } from '../../core/download.js';
 import { conditionsLabel, fieldLabel } from '../../core/rule-format.js';
 import { SettingsService } from '../../core/settings.service.js';
@@ -84,6 +85,10 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
         </div>
 
         @if (categories().length > 0) {
+          <p class="hint">
+            Ausgabenkategorien können ein optionales Monatsbudget in Euro erhalten. Die Übersicht
+            zeigt dann, wie viel davon im Monat ausgegeben ist; leer = kein Budget.
+          </p>
           <div class="bt-card table-scroll">
             <table>
               <thead>
@@ -91,6 +96,7 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
                   <th>Name</th>
                   <th>Farbe</th>
                   <th>Typ</th>
+                  <th>Monatsbudget</th>
                   <th>Aktionen</th>
                 </tr>
               </thead>
@@ -108,6 +114,23 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
                       <code>{{ cat.color }}</code>
                     </td>
                     <td>{{ kindLabel(cat.kind) }}</td>
+                    <td>
+                      @if (cat.kind === 'expense') {
+                        <span class="budget-field">
+                          <input
+                            class="input budget-input"
+                            inputmode="decimal"
+                            placeholder="kein Budget"
+                            [value]="formatBudgetInput(cat.budgetCents)"
+                            (change)="setBudget(cat, $any($event.target))"
+                            [attr.aria-label]="'Monatsbudget von ' + cat.name"
+                          />
+                          €
+                        </span>
+                      } @else {
+                        <span class="muted-inline">—</span>
+                      }
+                    </td>
                     <td>
                       @if (!cat.isDefault) {
                         <button class="btn-danger" (click)="deleteCategory(cat.id)">Löschen</button>
@@ -611,6 +634,20 @@ import type { CategoryKind, RuleField } from '../../../../shared/api-types';
       color: var(--bt-text-secondary);
       margin: 0 0 1rem;
     }
+    .budget-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+    .budget-input {
+      width: 7rem;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .muted-inline {
+      color: var(--bt-text-muted);
+    }
     .account-name {
       min-width: 140px;
       width: 100%;
@@ -828,6 +865,35 @@ export default class SettingsComponent {
       },
       error: (err: HttpErrorResponse) =>
         this.errorMsg.set(err.error?.error ?? 'Fehler beim Erstellen'),
+    });
+  }
+
+  readonly formatBudgetInput = formatBudgetInput;
+
+  /**
+   * Übernimmt das Monatsbudget aus dem Eingabefeld (Euro, leer = kein Budget). Ungültige Eingaben
+   * setzen das Feld auf den bisherigen Wert zurück.
+   */
+  setBudget(category: Category, input: HTMLInputElement) {
+    const budgetCents = parseBudgetInput(input.value);
+    if (budgetCents === undefined) {
+      input.value = formatBudgetInput(category.budgetCents);
+      this.errorMsg.set(
+        'Ungültiges Budget – bitte einen Betrag in Euro eingeben, z. B. 600 oder 149,90',
+      );
+      return;
+    }
+    input.value = formatBudgetInput(budgetCents);
+    if (budgetCents === category.budgetCents) return;
+    this.api.updateCategory(category.id, { budgetCents }).subscribe({
+      next: (updated) => {
+        this.errorMsg.set('');
+        this.categories.update((cats) => cats.map((c) => (c.id === updated.id ? updated : c)));
+      },
+      error: (err: HttpErrorResponse) => {
+        input.value = formatBudgetInput(category.budgetCents);
+        this.errorMsg.set(err.error?.error ?? 'Budget konnte nicht gespeichert werden');
+      },
     });
   }
 

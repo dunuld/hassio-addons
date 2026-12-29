@@ -12,8 +12,8 @@ describe('TrendComponent', () => {
     from: '2024-01',
     to: '2024-03',
     categories: [
-      { id: 1, name: 'Lebensmittel', color: '#4caf50', kind: 'expense' },
-      { id: 2, name: 'Miete', color: '#f44336', kind: 'expense' },
+      { id: 1, name: 'Lebensmittel', color: '#4caf50', kind: 'expense', budgetCents: null },
+      { id: 2, name: 'Miete', color: '#f44336', kind: 'expense', budgetCents: null },
     ],
     months: [
       {
@@ -192,9 +192,9 @@ describe('TrendComponent', () => {
 
     const report = createMockTrendReport();
     report.categories.push(
-      { id: 3, name: 'Sparen & Anlegen', color: '#009688', kind: 'savings' },
-      { id: 4, name: 'Bausparen', color: '#00796b', kind: 'savings' },
-      { id: 5, name: 'Gehalt', color: '#2e7d32', kind: 'income' },
+      { id: 3, name: 'Sparen & Anlegen', color: '#009688', kind: 'savings', budgetCents: null },
+      { id: 4, name: 'Bausparen', color: '#00796b', kind: 'savings', budgetCents: null },
+      { id: 5, name: 'Gehalt', color: '#2e7d32', kind: 'income', budgetCents: null },
     );
     report.months[0]!.totals.push({ categoryId: 3, totalCents: -30000 });
     httpMock.expectOne((req) => req.url.includes('api/reports/trend')).flush(report);
@@ -296,7 +296,13 @@ describe('TrendComponent', () => {
     it('zeigt nur Ausgabekategorien mit Beträgen als positive Werte', () => {
       const fixture = TestBed.createComponent(TrendComponent);
       const report = createMockTrendReport();
-      report.categories.push({ id: 3, name: 'Gehalt', color: '#03a9f4', kind: 'income' });
+      report.categories.push({
+        id: 3,
+        name: 'Gehalt',
+        color: '#03a9f4',
+        kind: 'income',
+        budgetCents: null,
+      });
       report.months[0]!.totals.push({ categoryId: 3, totalCents: 300000 });
       trendRequest().flush(report);
 
@@ -321,6 +327,81 @@ describe('TrendComponent', () => {
       expect(label({ parsed: { y: null }, dataset: { label: 'X' } } as never)).toMatch(
         /^X: 0,00\s€$/,
       );
+    });
+  });
+
+  describe('Budgetlinie (#64)', () => {
+    const trendRequest = () => httpMock.expectOne((req) => req.url === 'api/reports/trend');
+
+    async function setup() {
+      const fixture = TestBed.createComponent(TrendComponent);
+      fixture.detectChanges();
+      const report = createMockTrendReport();
+      report.categories[0]!.budgetCents = 50000;
+      trendRequest().flush(report);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { fixture, el: fixture.nativeElement as HTMLElement };
+    }
+
+    const choose = (el: HTMLElement, value: string) => {
+      const select = el.querySelector<HTMLSelectElement>('.category-selector select')!;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+
+    it('bietet die Kategorien zur Auswahl an und kennzeichnet Budgets', async () => {
+      const { el } = await setup();
+      const options = [...el.querySelectorAll('.category-selector option')].map((o) =>
+        o.textContent?.trim(),
+      );
+      expect(options).toEqual(['Alle Kategorien', 'Lebensmittel (Budget)', 'Miete']);
+    });
+
+    it('zeigt bei Auswahl einer Kategorie mit Budget deren Balken und die Budgetlinie', async () => {
+      const { fixture, el } = await setup();
+      choose(el, '1');
+      fixture.detectChanges();
+
+      const datasets = fixture.componentInstance.chartDatasets();
+      expect(datasets.map((d) => [d.label, d.type ?? 'bar'])).toEqual([
+        ['Lebensmittel', 'bar'],
+        ['Budget', 'line'],
+      ]);
+      expect(datasets[0]!.data).toEqual([50000, 45000, 55000]);
+      expect(datasets[1]).toMatchObject({ data: [50000, 50000, 50000], stack: 'Budget' });
+      expect(datasets[1]!.borderDash).toEqual([6, 4]);
+      expect(el.querySelector('.budget-hint')?.textContent).toMatch(/Monatsbudget 500,00\s€/);
+    });
+
+    it('zeigt ohne Budget keine Linie und mit „Alle Kategorien“ wieder alle Balken', async () => {
+      const { fixture, el } = await setup();
+      choose(el, '2');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.chartDatasets().map((d) => d.label)).toEqual(['Miete']);
+      expect(el.querySelector('.budget-hint')).toBeNull();
+
+      choose(el, '');
+      expect(fixture.componentInstance.chartDatasets().map((d) => d.label)).toEqual([
+        'Lebensmittel',
+        'Miete',
+      ]);
+    });
+
+    it('behält die Auswahl beim Neuladen und ignoriert fehlende Kategorien', async () => {
+      const { fixture } = await setup();
+      const component = fixture.componentInstance;
+      component.selectedCategoryId.set(1);
+      component.load();
+      const report = createMockTrendReport();
+      trendRequest().flush(report);
+      expect(component.selectedCategory()?.name).toBe('Lebensmittel');
+      // ohne Budget im neuen Bericht: nur Balken
+      expect(component.chartDatasets().map((d) => d.label)).toEqual(['Lebensmittel']);
+
+      component.selectedCategoryId.set(99);
+      expect(component.selectedCategory()).toBeNull();
+      expect(component.chartDatasets()).toHaveLength(2);
     });
   });
 });

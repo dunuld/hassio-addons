@@ -4,6 +4,7 @@ import { amount, type CsvCell } from '../csv.js';
 import { monthStart, nextMonthStart } from '../month.js';
 import type {
   AccountBalance,
+  BudgetSummary,
   CategoryKind,
   CategoryTotal,
   MonthlyReport,
@@ -71,6 +72,25 @@ function periodTotals(rows: { kind: CategoryKind; totalCents: number }[]): Perio
   };
 }
 
+/** Budget-Zeile einer Kategorie: nur Ausgabenkategorien haben ein Budget. */
+const budgetOf = (kind: CategoryKind, budgetCents: unknown): number | null =>
+  kind === 'expense' && budgetCents !== null && budgetCents !== undefined
+    ? Number(budgetCents)
+    : null;
+
+/**
+ * „Budget gesamt vs. ausgegeben“ über alle Kategorien mit Budget; `null` ohne Budgets.
+ * Ausgegeben je Kategorie = Ausgaben abzüglich Erstattungen, mindestens 0.
+ */
+export function budgetSummary(categories: CategoryTotal[]): BudgetSummary | null {
+  const budgeted = categories.filter((c) => c.budgetCents !== null);
+  if (budgeted.length === 0) return null;
+  return {
+    budgetCents: budgeted.reduce((sum, c) => sum + c.budgetCents!, 0),
+    spentCents: budgeted.reduce((sum, c) => sum + Math.max(0, -c.totalCents), 0),
+  };
+}
+
 /**
  * Berechnet Monats- und Trendberichte aus den gespeicherten Transaktionen.
  * Umbuchungen (kind = 'transfer') werden ausgeschlossen.
@@ -79,12 +99,15 @@ function periodTotals(rows: { kind: CategoryKind; totalCents: number }[]): Perio
 export class ReportService {
   constructor(private readonly db: DatabaseSync) {}
 
-  /** Monatsübersicht: Einnahmen, Ausgaben, Sparen, Saldo, Sparquote und Summen je Kategorie. */
+  /**
+   * Monatsübersicht: Einnahmen, Ausgaben, Sparen, Saldo, Sparquote, Summen je Kategorie und
+   * Budget gesamt vs. ausgegeben.
+   */
   monthly(year: number, month: number, accountId?: number): MonthlyReport {
     const scope = accountScope(accountId);
     const categories = this.db
       .prepare(
-        `SELECT c.id, c.name, c.color, c.kind,
+        `SELECT c.id, c.name, c.color, c.kind, c.budget_cents,
                 COALESCE(SUM(t.amount_cents), 0) AS total_cents,
                 COUNT(t.id) AS count
          FROM categories c
@@ -100,6 +123,7 @@ export class ReportService {
       name: string;
       color: string;
       kind: CategoryKind;
+      budget_cents: number | null;
       total_cents: number;
       count: number;
     }[];
@@ -111,6 +135,7 @@ export class ReportService {
       kind: row.kind,
       totalCents: Number(row['total_cents']),
       count: Number(row['count']),
+      budgetCents: budgetOf(row.kind, row.budget_cents),
     }));
 
     const accountBalances = this.accountBalances(year, month, accountId);
@@ -123,6 +148,7 @@ export class ReportService {
       totalBalanceCents: accountBalances.length
         ? accountBalances.reduce((sum, b) => sum + b.balanceCents, 0)
         : null,
+      budget: budgetSummary(categoryTotals),
     };
   }
 
@@ -160,11 +186,20 @@ export class ReportService {
   trend(from: string, to: string, accountId?: number): TrendReport {
     const scope = accountScope(accountId);
     // Kategorien laden (ohne Umbuchungen)
-    const categories = this.db
-      .prepare(
-        "SELECT id, name, color, kind FROM categories WHERE kind != 'transfer' ORDER BY sort, name",
-      )
-      .all() as { id: number; name: string; color: string; kind: CategoryKind }[];
+    const categories = (
+      this.db
+        .prepare(
+          `SELECT id, name, color, kind, budget_cents FROM categories
+            WHERE kind != 'transfer' ORDER BY sort, name`,
+        )
+        .all() as {
+        id: number;
+        name: string;
+        color: string;
+        kind: CategoryKind;
+        budget_cents: number | null;
+      }[]
+    ).map(({ budget_cents, ...c }) => ({ ...c, budgetCents: budgetOf(c.kind, budget_cents) }));
 
     // Statement einmal vorbereiten statt je Monat
     const totalsStmt = this.db.prepare(

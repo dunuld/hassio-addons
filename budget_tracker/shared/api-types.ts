@@ -24,6 +24,11 @@ export interface Category {
    * Nicht löschbar, Typ nicht änderbar.
    */
   isDefault: boolean;
+  /**
+   * Monatsbudget in Cent (positiv, seit 1.9.0); `null` = kein Budget. Nur Kategorien vom Typ
+   * `expense` können ein Budget haben – beim Wechsel auf einen anderen Typ entfällt es.
+   */
+  budgetCents: number | null;
 }
 
 export interface CategoryInput {
@@ -31,6 +36,8 @@ export interface CategoryInput {
   color: string;
   kind: CategoryKind;
   sort?: number;
+  /** Monatsbudget in Cent (Ganzzahl > 0, nur Typ `expense`); `null` entfernt das Budget */
+  budgetCents?: number | null;
 }
 
 /** `any` = Empfänger oder Verwendungszweck */
@@ -225,6 +232,11 @@ export interface BackupCategory {
   sort: number;
   /** Fallback-Kategorie; wird beim Import auf die vorhandene Fallback-Kategorie desselben Typs abgebildet */
   isDefault: boolean;
+  /**
+   * Monatsbudget in Cent (seit 1.9.0); `null` = kein Budget. Fehlt das Feld (ältere
+   * Sicherungen), bleibt das Budget einer vorhandenen Kategorie unverändert.
+   */
+  budgetCents?: number | null;
 }
 
 export interface BackupRule extends Partial<RuleConditions> {
@@ -325,6 +337,19 @@ export interface CategoryTotal {
   kind: CategoryKind;
   totalCents: number;
   count: number;
+  /** Monatsbudget der Kategorie in Cent; `null` = kein Budget (immer `null` außer bei Ausgaben) */
+  budgetCents: number | null;
+}
+
+/** Summe über alle Ausgabenkategorien mit Budget („Budget gesamt vs. ausgegeben“). */
+export interface BudgetSummary {
+  /** Summe der Monatsbudgets in Cent (positiv) */
+  budgetCents: number;
+  /**
+   * Ausgegeben in diesen Kategorien in Cent (positiv; Erstattungen mindern es, eine Kategorie mit
+   * mehr Erstattungen als Ausgaben zählt mit 0)
+   */
+  spentCents: number;
 }
 
 export interface AccountBalance {
@@ -345,6 +370,8 @@ export interface MonthlyReport extends PeriodTotals {
   accountBalances: AccountBalance[];
   /** Summe der Kontostände; `null`, wenn kein Konto einen Auszug bis zu diesem Monat hat */
   totalBalanceCents: number | null;
+  /** Budget gesamt vs. ausgegeben; `null`, wenn keine Kategorie ein Budget hat */
+  budget: BudgetSummary | null;
 }
 
 export interface TrendMonth {
@@ -356,7 +383,8 @@ export interface TrendMonth {
 export interface TrendReport {
   from: string;
   to: string;
-  categories: Pick<Category, 'id' | 'name' | 'color' | 'kind'>[];
+  /** `budgetCents` = aktuelles Monatsbudget; gilt für jeden Monat des Zeitraums gleich */
+  categories: Pick<Category, 'id' | 'name' | 'color' | 'kind' | 'budgetCents'>[];
   months: TrendMonth[];
 }
 

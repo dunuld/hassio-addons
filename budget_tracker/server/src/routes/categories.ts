@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Category, CategoryInput, CategoryKind } from '../../../shared/api-types.js';
+import { isBudget } from '../budget.js';
 import { badRequest, conflict, isUniqueViolation, notFound, parseId } from '../http-error.js';
 
 const KINDS: readonly CategoryKind[] = ['expense', 'income', 'transfer', 'savings'];
@@ -14,7 +15,25 @@ function toCategory(row: Record<string, unknown>): Category {
     kind: String(row['kind']) as Category['kind'],
     sort: Number(row['sort']),
     isDefault: Number(row['is_default']) === 1,
+    budgetCents: row['budget_cents'] === null ? null : Number(row['budget_cents']),
   };
+}
+
+/**
+ * Budget nach dem Speichern: Nur Ausgabenkategorien haben eines. Ohne Angabe bleibt das bisherige
+ * Budget, außer der Typ wechselt weg von `expense` – dann entfällt es.
+ */
+function resolveBudget(
+  kind: CategoryKind,
+  budget: number | null | undefined,
+  previous: number | null,
+): number | null {
+  if (kind !== 'expense') {
+    if (budget !== undefined && budget !== null)
+      throw badRequest('Ein Budget ist nur für Ausgabenkategorien möglich');
+    return null;
+  }
+  return budget === undefined ? previous : budget;
 }
 
 /** Prüft die übergebenen Felder; bei `partial` dürfen Felder fehlen. */
@@ -34,6 +53,9 @@ function validate(input: Partial<CategoryInput>, partial: boolean): void {
   }
   if (input.sort !== undefined && !Number.isSafeInteger(input.sort)) {
     throw badRequest('sort muss eine Ganzzahl sein');
+  }
+  if (input.budgetCents !== undefined && !isBudget(input.budgetCents)) {
+    throw badRequest('Ungültiges Budget (Cent als Ganzzahl über 0, höchstens 1.000.000 €)');
   }
 }
 
@@ -59,11 +81,14 @@ export function categoriesRouter(db: DatabaseSync): Router {
   router.post('/', (req, res) => {
     const input = (req.body ?? {}) as CategoryInput;
     validate(input, false);
+    const budget = resolveBudget(input.kind, input.budgetCents, null);
 
     const { lastInsertRowid } = writeCategory(() =>
       db
-        .prepare('INSERT INTO categories (name, color, kind, sort) VALUES (?, ?, ?, ?)')
-        .run(input.name.trim(), input.color, input.kind, input.sort ?? 0),
+        .prepare(
+          'INSERT INTO categories (name, color, kind, sort, budget_cents) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(input.name.trim(), input.color, input.kind, input.sort ?? 0, budget),
     );
     res.status(201).json(toCategory(byId(Number(lastInsertRowid))!));
   });
@@ -93,14 +118,20 @@ export function categoriesRouter(db: DatabaseSync): Router {
       );
     }
 
+    const kind = input.kind ?? (String(existing['kind']) as CategoryKind);
+    const budget = resolveBudget(kind, input.budgetCents, toCategory(existing).budgetCents);
+
     writeCategory(() =>
       db
-        .prepare('UPDATE categories SET name = ?, color = ?, kind = ?, sort = ? WHERE id = ?')
+        .prepare(
+          'UPDATE categories SET name = ?, color = ?, kind = ?, sort = ?, budget_cents = ? WHERE id = ?',
+        )
         .run(
           input.name?.trim() ?? String(existing['name']),
           input.color ?? String(existing['color']),
-          input.kind ?? String(existing['kind']),
+          kind,
           input.sort ?? Number(existing['sort']),
+          budget,
           id,
         ),
     );

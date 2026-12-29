@@ -18,9 +18,33 @@ describe('SettingsComponent', () => {
   let httpMock: HttpTestingController;
 
   const createMockCategories = (): Category[] => [
-    { id: 1, name: 'Lebensmittel', color: '#4caf50', kind: 'expense', sort: 1, isDefault: false },
-    { id: 2, name: 'Miete', color: '#f44336', kind: 'expense', sort: 2, isDefault: false },
-    { id: 4, name: 'Sonstiges', color: '#9e9e9e', kind: 'expense', sort: 99, isDefault: true },
+    {
+      id: 1,
+      name: 'Lebensmittel',
+      color: '#4caf50',
+      kind: 'expense',
+      sort: 1,
+      isDefault: false,
+      budgetCents: null,
+    },
+    {
+      id: 2,
+      name: 'Miete',
+      color: '#f44336',
+      kind: 'expense',
+      sort: 2,
+      isDefault: false,
+      budgetCents: null,
+    },
+    {
+      id: 4,
+      name: 'Sonstiges',
+      color: '#9e9e9e',
+      kind: 'expense',
+      sort: 99,
+      isDefault: true,
+      budgetCents: null,
+    },
   ];
 
   const createMockRules = (): Rule[] => [
@@ -366,6 +390,7 @@ describe('SettingsComponent', () => {
         kind: 'income',
         sort: 98,
         isDefault: true,
+        budgetCents: null,
       },
     ];
     httpMock.expectOne((req) => req.url.includes('api/categories')).flush(cats);
@@ -428,6 +453,80 @@ describe('SettingsComponent', () => {
 
         expect(component.categories().map((c) => c.name)).toContain('Hobby');
         expect(name.value).toBe('');
+      });
+
+      describe('Monatsbudget (#64)', () => {
+        const food = (): Category => createMockCategories()[0]!;
+
+        it('zeigt Budgetfelder nur für Ausgabenkategorien und speichert Änderungen', async () => {
+          const { fixture, component } = await setup();
+          component.categories.update((cats) => [
+            ...cats.map((c) => (c.id === 2 ? { ...c, budgetCents: 65000 } : c)),
+            {
+              id: 5,
+              name: 'Gehalt',
+              color: '#03a9f4',
+              kind: 'income',
+              sort: 5,
+              isDefault: false,
+              budgetCents: null,
+            },
+          ]);
+          fixture.detectChanges();
+          const el = fixture.nativeElement as HTMLElement;
+          const fields = [...el.querySelectorAll<HTMLInputElement>('.budget-input')];
+          expect(fields.map((f) => f.value)).toEqual(['', '650', '']);
+          expect(fields[0]!.getAttribute('aria-label')).toBe('Monatsbudget von Lebensmittel');
+          expect(el.querySelector('tbody tr:last-child')?.textContent).toContain('—');
+
+          fields[0]!.value = '600,5';
+          fields[0]!.dispatchEvent(new Event('change'));
+          const req = httpMock.expectOne('api/categories/1');
+          expect(req.request.method).toBe('PATCH');
+          expect(req.request.body).toEqual({ budgetCents: 60050 });
+          req.flush({ ...food(), budgetCents: 60050 });
+          expect(component.categories()[0]!.budgetCents).toBe(60050);
+          expect(fields[0]!.value).toBe('600,50');
+        });
+
+        it('entfernt das Budget bei leerem Feld', async () => {
+          const { component } = await setup();
+          const field = input('');
+          component.setBudget({ ...food(), budgetCents: 60000 }, field);
+          const req = httpMock.expectOne('api/categories/1');
+          expect(req.request.body).toEqual({ budgetCents: null });
+          req.flush({ ...food(), budgetCents: null });
+          expect(component.categories()[0]!.budgetCents).toBeNull();
+        });
+
+        it('sendet nichts bei unverändertem Budget', async () => {
+          const { component } = await setup();
+          const field = input('600,00');
+          component.setBudget({ ...food(), budgetCents: 60000 }, field);
+          httpMock.expectNone('api/categories/1');
+          expect(field.value).toBe('600');
+        });
+
+        it('weist ungültige Eingaben ab und setzt das Feld zurück', async () => {
+          const { component } = await setup();
+          const field = input('viel');
+          component.setBudget({ ...food(), budgetCents: 60000 }, field);
+          httpMock.expectNone('api/categories/1');
+          expect(component.errorMsg()).toContain('Ungültiges Budget');
+          expect(field.value).toBe('600');
+        });
+
+        it('zeigt Fehler beim Speichern an und setzt das Feld zurück', async () => {
+          const { component } = await setup();
+          const field = input('700');
+          component.setBudget(food(), field);
+          httpMock
+            .expectOne('api/categories/1')
+            .flush({ error: 'Ungültiges Budget (…)' }, serverError(400));
+          expect(component.errorMsg()).toBe('Ungültiges Budget (…)');
+          expect(field.value).toBe('');
+          expect(component.categories()[0]!.budgetCents).toBeNull();
+        });
       });
 
       it('sendet keinen Request bei leerem Namen', async () => {
