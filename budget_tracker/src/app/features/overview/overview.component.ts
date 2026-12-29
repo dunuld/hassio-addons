@@ -7,10 +7,40 @@ import {
   formatMonthYear as fmtMonthYear,
   formatPercent,
 } from '../../core/format.js';
+import { barWidth, budgetPercent, budgetStatus, spentCents } from '../../core/budget.js';
+import type { BudgetStatus } from '../../core/budget.js';
 import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
 import ChartComponent from '../../shared/chart.component.js';
 import type { MonthlyReport } from '../../../../shared/api-types';
+
+/** Fortschritt eines Budgets (Beträge in Cent, positiv) */
+export interface BudgetProgress {
+  budgetCents: number;
+  spentCents: number;
+  /** Ausschöpfung in Prozent (ungerundet, kann über 100 liegen) */
+  percent: number;
+  /** Breite des Balkens in Prozent (0–100) */
+  width: number;
+  status: BudgetStatus;
+}
+
+export interface BudgetRow extends BudgetProgress {
+  categoryId: number;
+  name: string;
+  color: string;
+}
+
+function budgetProgress(spent: number, budget: number): BudgetProgress {
+  const percent = budgetPercent(spent, budget);
+  return {
+    budgetCents: budget,
+    spentCents: spent,
+    percent,
+    width: barWidth(percent),
+    status: budgetStatus(percent),
+  };
+}
 
 @Component({
   selector: 'app-overview',
@@ -89,6 +119,65 @@ import type { MonthlyReport } from '../../../../shared/api-types';
                 <span class="balance-value" [class.negative]="report()!.totalBalanceCents! < 0">{{
                   formatEuro(report()!.totalBalanceCents!)
                 }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+
+      @if (budgetTotal(); as total) {
+        <div class="budgets bt-card">
+          <h3>Budgets</h3>
+          <div class="budget-row budget-total">
+            <div class="budget-head">
+              <span class="budget-name">Budget gesamt vs. ausgegeben</span>
+              <span class="budget-amount">
+                {{ formatEuro(total.spentCents) }} von {{ formatEuro(total.budgetCents) }}
+              </span>
+            </div>
+            <div
+              class="budget-bar"
+              role="progressbar"
+              aria-label="Budget gesamt"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="round(total.percent)"
+            >
+              <span [class]="'budget-fill ' + total.status" [style.width.%]="total.width"></span>
+            </div>
+            <span [class]="'budget-note ' + total.status">{{ budgetNote(total) }}</span>
+          </div>
+          <ul>
+            @for (row of budgetRows(); track row.categoryId) {
+              <li
+                class="budget-row clickable"
+                routerLink="transactions"
+                [queryParams]="{
+                  year: currentYear(),
+                  month: currentMonth(),
+                  categoryId: row.categoryId,
+                }"
+              >
+                <div class="budget-head">
+                  <span class="budget-name">
+                    <span class="color-dot" [style.background]="row.color"></span>
+                    {{ row.name }}
+                  </span>
+                  <span class="budget-amount">
+                    {{ formatEuro(row.spentCents) }} von {{ formatEuro(row.budgetCents) }}
+                  </span>
+                </div>
+                <div
+                  class="budget-bar"
+                  role="progressbar"
+                  [attr.aria-label]="'Budget ' + row.name"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="round(row.percent)"
+                >
+                  <span [class]="'budget-fill ' + row.status" [style.width.%]="row.width"></span>
+                </div>
+                <span [class]="'budget-note ' + row.status">{{ budgetNote(row) }}</span>
               </li>
             }
           </ul>
@@ -271,8 +360,75 @@ import type { MonthlyReport } from '../../../../shared/api-types';
 
     .chart-section h3,
     .savings-table h3,
+    .budgets h3,
     .balances h3 {
       margin: 0 0 1rem;
+    }
+    .budgets ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .budget-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      padding: 0.6rem 0.5rem;
+      margin: 0 -0.5rem;
+      border-radius: 8px;
+    }
+    .budget-total {
+      font-weight: 600;
+      padding-bottom: 0.9rem;
+      margin-bottom: 0.4rem;
+      border-bottom: 1px solid var(--bt-border);
+      border-radius: 0;
+    }
+    .budget-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .budget-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .budget-amount {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .budget-bar {
+      height: 8px;
+      border-radius: 4px;
+      background: var(--bt-bg-tertiary);
+      overflow: hidden;
+    }
+    .budget-fill {
+      display: block;
+      height: 100%;
+      border-radius: 4px;
+    }
+    .budget-fill.ok {
+      background: var(--bt-success-text);
+    }
+    .budget-fill.warning {
+      background: var(--bt-warning-text);
+    }
+    .budget-fill.over {
+      background: var(--bt-error-text);
+    }
+    .budget-note {
+      font-size: 0.8rem;
+      font-weight: 400;
+      color: var(--bt-text-secondary);
+    }
+    .budget-note.warning {
+      color: var(--bt-warning-text);
+    }
+    .budget-note.over {
+      color: var(--bt-error-text);
     }
     .balances ul {
       list-style: none;
@@ -418,7 +574,37 @@ export default class OverviewComponent {
     return r.categories.filter((c) => c.kind === 'savings' && c.totalCents !== 0);
   });
 
+  /** Ausgabenkategorien mit Budget (auch ohne Buchungen im Monat), mit Ausschöpfung */
+  readonly budgetRows = computed<BudgetRow[]>(() => {
+    const r = this.report();
+    if (!r) return [];
+    return r.categories
+      .filter((c) => c.kind === 'expense' && c.budgetCents !== null)
+      .map((c) => ({
+        categoryId: c.categoryId,
+        name: c.name,
+        color: c.color,
+        ...budgetProgress(spentCents(c.totalCents), c.budgetCents!),
+      }));
+  });
+
+  /** Budget gesamt vs. ausgegeben; `null`, wenn keine Kategorie ein Budget hat */
+  readonly budgetTotal = computed<BudgetProgress | null>(() => {
+    const budget = this.report()?.budget;
+    return budget ? budgetProgress(budget.spentCents, budget.budgetCents) : null;
+  });
+
   readonly formatPercent = formatPercent;
+  readonly round = Math.round;
+
+  /** z. B. „85 % · noch 90,00 €“ bzw. „120 % · 120,00 € über Budget“ */
+  budgetNote(progress: BudgetProgress): string {
+    const percent = formatPercent(Math.round(progress.percent));
+    const rest = progress.budgetCents - progress.spentCents;
+    return rest >= 0
+      ? `${percent} · noch ${this.formatEuro(rest)}`
+      : `${percent} · ${this.formatEuro(-rest)} über Budget`;
+  }
 
   readonly abs = Math.abs;
 

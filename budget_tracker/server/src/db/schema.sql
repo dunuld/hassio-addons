@@ -12,7 +12,10 @@ CREATE TABLE categories (
   -- Fallback-Kategorie je Typ ("Sonstiges" für Ausgaben, "Sonstige Einnahmen" für Einnahmen),
   -- nicht löschbar. Eindeutigkeit je Typ, Lösch-Schutz und Rückfall-Trigger legt
   -- ensureDefaultCategories() (seed.ts) bei jedem Start an.
-  is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1))
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+  -- Monatsbudget in Cent (seit 1.9.0, nur für Ausgaben; NULL = kein Budget). In bestehenden
+  -- Datenbanken über ADDITIVE_COLUMNS in database.ts ergänzt – Definition muss dort identisch sein.
+  budget_cents INTEGER CHECK (budget_cents IS NULL OR budget_cents > 0)
 );
 
 CREATE TABLE rules (

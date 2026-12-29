@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS settings (
  *
  * `rules.direction`, `rules.min_cents`, `rules.max_cents` (1.6.0): Bedingungen einer Regel –
  * Richtung (`any`/`in`/`out`) und Bereich des Betrags ohne Vorzeichen in Cent.
+ *
+ * `categories.budget_cents` (1.9.0): optionales Monatsbudget einer Ausgabenkategorie in Cent
+ * (`NULL` = kein Budget). Nach einem Umbau durch {@link ensureCategoryKinds} ist die Spalte schon
+ * aus `schema.sql` vorhanden.
  */
 export const ADDITIVE_COLUMNS: readonly { table: string; column: string; definition: string }[] = [
   {
@@ -63,6 +67,11 @@ export const ADDITIVE_COLUMNS: readonly { table: string; column: string; definit
     table: 'rules',
     column: 'max_cents',
     definition: 'INTEGER CHECK (max_cents IS NULL OR max_cents >= 0)',
+  },
+  {
+    table: 'categories',
+    column: 'budget_cents',
+    definition: 'INTEGER CHECK (budget_cents IS NULL OR budget_cents > 0)',
   },
 ];
 

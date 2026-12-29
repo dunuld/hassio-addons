@@ -18,6 +18,7 @@ import {
   normalizeIban,
   type AssignmentKeyParts,
 } from '../assignment-key.js';
+import { isBudget } from '../budget.js';
 import { compileRuleRegex } from '../categorization/categorizer.js';
 import { transaction, type Database } from '../db/database.js';
 import type { DefaultCategoryKind } from '../db/seed.js';
@@ -113,6 +114,14 @@ export function parseBackup(input: unknown): Backup {
       kind: field(c, 'kind', where, oneOf(KINDS)),
       sort: field(c, 'sort', where, int),
       isDefault: field(c, 'isDefault', where, bool),
+      // Budgets gibt es erst seit 1.9.0 – fehlt das Feld, bleibt ein vorhandenes Budget erhalten.
+      budgetCents: optionalField<number | null | undefined>(
+        c,
+        'budgetCents',
+        where,
+        isBudget,
+        undefined,
+      ),
     };
   });
   // Umbuchungen und Sparen haben keine Fallback-Kategorie (siehe ensureDefaultCategories) →
@@ -212,6 +221,20 @@ interface CategoryRow {
   name: string;
   kind: CategoryKind;
   is_default: number;
+  budget_cents: number | null;
+}
+
+/**
+ * Budget einer importierten Kategorie: nur für Ausgaben; fehlt es in der Sicherung (vor 1.9.0),
+ * bleibt das bisherige.
+ */
+function importedBudget(
+  kind: CategoryKind,
+  budget: number | null | undefined,
+  previous: number | null,
+): number | null {
+  if (kind !== 'expense') return null;
+  return budget === undefined ? previous : budget;
 }
 
 /**
@@ -232,7 +255,9 @@ export class BackupService {
 
   export(): Backup {
     const categories: BackupCategory[] = this.db
-      .prepare('SELECT name, color, kind, sort, is_default FROM categories ORDER BY sort, name')
+      .prepare(
+        'SELECT name, color, kind, sort, is_default, budget_cents FROM categories ORDER BY sort, name',
+      )
       .all()
       .map((row) => ({
         name: String(row['name']),
@@ -240,6 +265,7 @@ export class BackupService {
         kind: String(row['kind']) as CategoryKind,
         sort: Number(row['sort']),
         isDefault: Number(row['is_default']) === 1,
+        budgetCents: row['budget_cents'] === null ? null : Number(row['budget_cents']),
       }));
 
     const rules: BackupRule[] = this.db
@@ -416,7 +442,7 @@ export class BackupService {
     result: BackupImportResult,
   ): Map<string, number> {
     const rows = this.db
-      .prepare('SELECT id, name, kind, is_default FROM categories')
+      .prepare('SELECT id, name, kind, is_default, budget_cents FROM categories')
       .all() as unknown as CategoryRow[];
     const byName = new Map(rows.map((row) => [row.name.toLowerCase(), row]));
     const defaultRows = rows.filter((row) => Number(row.is_default) === 1);
@@ -424,10 +450,10 @@ export class BackupService {
     const ids = new Map<string, number>();
 
     const update = this.db.prepare(
-      'UPDATE categories SET name = ?, color = ?, kind = ?, sort = ? WHERE id = ?',
+      'UPDATE categories SET name = ?, color = ?, kind = ?, sort = ?, budget_cents = ? WHERE id = ?',
     );
     const insert = this.db.prepare(
-      'INSERT INTO categories (name, color, kind, sort) VALUES (?, ?, ?, ?)',
+      'INSERT INTO categories (name, color, kind, sort, budget_cents) VALUES (?, ?, ?, ?, ?)',
     );
 
     for (const category of categories) {
@@ -445,7 +471,14 @@ export class BackupService {
             `Die Standardkategorie heißt weiterhin „${defaultRow.name}“, da „${category.name}“ bereits existiert.`,
           );
         }
-        update.run(name, category.color, defaultRow.kind, category.sort, defaultRow.id);
+        update.run(
+          name,
+          category.color,
+          defaultRow.kind,
+          category.sort,
+          importedBudget(defaultRow.kind, category.budgetCents, defaultRow.budget_cents),
+          defaultRow.id,
+        );
         byName.delete(defaultRow.name.toLowerCase());
         defaultRow.name = name;
         byName.set(name.toLowerCase(), defaultRow);
@@ -464,7 +497,14 @@ export class BackupService {
             `„${existing.name}“ ist eine Standardkategorie und behält ihren Typ.`,
           );
         }
-        update.run(existing.name, category.color, kind, category.sort, existing.id);
+        update.run(
+          existing.name,
+          category.color,
+          kind,
+          category.sort,
+          importedBudget(kind, category.budgetCents, existing.budget_cents),
+          existing.id,
+        );
         ids.set(lower, Number(existing.id));
         result.categoriesUpdated++;
       } else {
@@ -473,12 +513,14 @@ export class BackupService {
           category.color,
           category.kind,
           category.sort,
+          importedBudget(category.kind, category.budgetCents, null),
         );
         const row: CategoryRow = {
           id: Number(lastInsertRowid),
           name: category.name,
           kind: category.kind,
           is_default: 0,
+          budget_cents: null,
         };
         byName.set(lower, row);
         ids.set(lower, row.id);

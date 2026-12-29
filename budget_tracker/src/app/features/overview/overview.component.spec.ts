@@ -26,6 +26,7 @@ describe('OverviewComponent', () => {
         kind: 'expense',
         totalCents: -50000,
         count: 12,
+        budgetCents: null,
       },
       {
         categoryId: 2,
@@ -34,6 +35,7 @@ describe('OverviewComponent', () => {
         kind: 'expense',
         totalCents: -70000,
         count: 1,
+        budgetCents: null,
       },
       {
         categoryId: 3,
@@ -42,6 +44,7 @@ describe('OverviewComponent', () => {
         kind: 'income',
         totalCents: 300000,
         count: 1,
+        budgetCents: null,
       },
       {
         categoryId: 4,
@@ -50,6 +53,7 @@ describe('OverviewComponent', () => {
         kind: 'savings',
         totalCents: -30000,
         count: 2,
+        budgetCents: null,
       },
       {
         categoryId: 5,
@@ -58,10 +62,12 @@ describe('OverviewComponent', () => {
         kind: 'savings',
         totalCents: 0,
         count: 0,
+        budgetCents: null,
       },
     ],
     accountBalances: [],
     totalBalanceCents: null,
+    budget: null,
   });
 
   beforeEach(async () => {
@@ -279,10 +285,12 @@ describe('OverviewComponent', () => {
           kind: 'income',
           totalCents: 300000,
           count: 1,
+          budgetCents: null,
         },
       ],
       accountBalances: [],
       totalBalanceCents: null,
+      budget: null,
     };
     const req = httpMock.expectOne((req) => req.url.includes('api/reports/monthly'));
     req.flush(mockReport);
@@ -390,6 +398,85 @@ describe('OverviewComponent', () => {
 
       const empty = await render(createMockReport());
       expect(empty.querySelector('.balances')).toBeNull();
+    });
+  });
+
+  describe('Budgets (#64)', () => {
+    const render = async (report: MonthlyReport) => {
+      const fixture = TestBed.createComponent(OverviewComponent);
+      fixture.detectChanges();
+      httpMock
+        .match((req) => req.url.includes('api/reports/monthly'))
+        .forEach((r) => r.flush(report));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return { el: fixture.nativeElement as HTMLElement, component: fixture.componentInstance };
+    };
+
+    /** Lebensmittel 500 € von 600 € (83 %), Miete 700 € von 650 € (108 %), Freizeit 0 € von 150 € */
+    const budgetReport = (): MonthlyReport => {
+      const report = createMockReport();
+      report.categories[0]!.budgetCents = 60000;
+      report.categories[1]!.budgetCents = 65000;
+      report.categories.push({
+        categoryId: 6,
+        name: 'Freizeit',
+        color: '#9c27b0',
+        kind: 'expense',
+        totalCents: 0,
+        count: 0,
+        budgetCents: 15000,
+      });
+      report.budget = { budgetCents: 140000, spentCents: 120000 };
+      return report;
+    };
+
+    it('zeigt Fortschrittsbalken je Kategorie mit Ampelfarbe', async () => {
+      const { el, component } = await render(budgetReport());
+      expect(component.budgetRows().map((r) => [r.name, r.status])).toEqual([
+        ['Lebensmittel', 'warning'],
+        ['Miete', 'over'],
+        ['Freizeit', 'ok'],
+      ]);
+      const rows = [...el.querySelectorAll('.budgets li')];
+      expect(rows).toHaveLength(3);
+      const text = (li: Element) => li.textContent?.replace(/\s+/g, ' ').trim();
+      expect(text(rows[0]!)).toContain('500,00 € von 600,00 €');
+      expect(text(rows[0]!)).toContain('83 % · noch 100,00 €');
+      expect(text(rows[1]!)).toContain('108 % · 50,00 € über Budget');
+      expect(text(rows[2]!)).toContain('0 % · noch 150,00 €');
+
+      const fills = [...el.querySelectorAll('.budgets li .budget-fill')] as HTMLElement[];
+      expect(fills.map((f) => [...f.classList].filter((c) => c !== 'budget-fill'))).toEqual([
+        ['warning'],
+        ['over'],
+        ['ok'],
+      ]);
+      // Überschreitung füllt den Balken nur bis 100 %
+      expect(fills[1]!.style.width).toBe('100%');
+      expect(fills[2]!.style.width).toBe('0%');
+      expect(rows[0]!.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(
+        '83',
+      );
+    });
+
+    it('zeigt Budget gesamt vs. ausgegeben', async () => {
+      const { el, component } = await render(budgetReport());
+      expect(component.budgetTotal()).toMatchObject({
+        budgetCents: 140000,
+        spentCents: 120000,
+        status: 'warning',
+      });
+      const total = el.querySelector('.budget-total')?.textContent?.replace(/\s+/g, ' ');
+      expect(total).toContain('Budget gesamt vs. ausgegeben');
+      expect(total).toContain('1.200,00 € von 1.400,00 €');
+      expect(total).toContain('86 % · noch 200,00 €');
+    });
+
+    it('zeigt ohne Budgets keinen Bereich', async () => {
+      const { el, component } = await render(createMockReport());
+      expect(el.querySelector('.budgets')).toBeNull();
+      expect(component.budgetRows()).toEqual([]);
     });
   });
 });

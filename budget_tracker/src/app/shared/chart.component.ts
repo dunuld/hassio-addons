@@ -21,6 +21,20 @@ function getThemeColors(): { textColor: string; gridColor: string; fontFamily: s
   };
 }
 
+/**
+ * Löst Farben der Form `var(--bt-…)` über die aktuellen Theme-Variablen auf (Chart.js zeichnet auf
+ * ein Canvas und kennt keine CSS-Variablen); andere Werte bleiben unverändert.
+ */
+export function resolveColor(color: string): string {
+  const match = /^var\((--[\w-]+)(?:,\s*(.+))?\)$/.exec(color.trim());
+  if (!match) return color;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(match[1]!).trim();
+  return value || match[2]?.trim() || color;
+}
+
+const resolveColors = (color: string | string[] | undefined) =>
+  Array.isArray(color) ? color.map(resolveColor) : color && resolveColor(color);
+
 @Component({
   selector: 'app-chart',
   standalone: true,
@@ -71,11 +85,19 @@ export default class ChartComponent implements OnDestroy {
     const datasets = this.datasets().map((d) => ({
       label: d.label,
       data: d.data,
-      backgroundColor: d.backgroundColor,
-      borderColor: d.borderColor,
+      backgroundColor: resolveColors(d.backgroundColor),
+      borderColor: resolveColors(d.borderColor),
       borderWidth: d.borderWidth ?? 1,
       // Gestapelte Balken: Datensätze mit gleichem `stack` bilden einen Balken je Label
       ...(d.stack !== undefined && { stack: d.stack }),
+      // Linie im Balkendiagramm (z. B. Budget): gestrichelt, ohne Fläche, vor den Balken
+      ...(d.type === 'line' && {
+        type: 'line' as const,
+        fill: false,
+        borderDash: d.borderDash ?? [],
+        pointRadius: d.pointRadius ?? 0,
+        order: -1,
+      }),
     }));
 
     const theme = getThemeColors();
@@ -117,7 +139,7 @@ export default class ChartComponent implements OnDestroy {
   }
 }
 
-interface ChartDataset {
+export interface ChartDataset {
   label: string;
   data: number[];
   backgroundColor: string | string[];
@@ -125,4 +147,10 @@ interface ChartDataset {
   borderWidth?: number;
   /** Gruppe bei gestapelten Balken (z. B. Ausgaben und Sparen nebeneinander) */
   stack?: string;
+  /** `line` = Linie im Balkendiagramm (z. B. Budgetlinie); Standard: Typ des Diagramms */
+  type?: 'line';
+  /** Strichmuster der Linie, z. B. `[6, 4]` */
+  borderDash?: number[];
+  /** Radius der Punkte einer Linie (Standard: 0 = ohne Punkte) */
+  pointRadius?: number;
 }

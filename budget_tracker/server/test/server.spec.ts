@@ -170,6 +170,47 @@ describe('Datenbank', () => {
       .expect(200, { initialMonth: 'previous', defaultAccountId: null });
   });
 
+  it('ergänzt das Budget der Kategorien in einer Datenbank bis 1.8.0 ohne Datenverlust', async () => {
+    const file = join(tempDir(), 'budget.db');
+    let db = openDatabase(file);
+    const food = Number(
+      db.prepare("SELECT id FROM categories WHERE name = 'Lebensmittel & Einkäufe'").get()?.['id'],
+    );
+    const [txId] = insertTransactions(db, [
+      { date: '2026-10-01', counterparty: 'REWE', amountCents: -100, categoryId: food },
+    ]);
+    // Stand bis 1.8.0: Tabelle categories ohne Budget
+    db.exec('ALTER TABLE categories DROP COLUMN budget_cents');
+    const categoriesBefore = db.prepare('SELECT * FROM categories ORDER BY id').all();
+    const ruleCount = Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n']);
+    db.close();
+
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(SCHEMA_VERSION);
+    expect(db.prepare('SELECT * FROM categories ORDER BY id').all()).toEqual(
+      categoriesBefore.map((c) => ({ ...c, budget_cents: null })),
+    );
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM rules').get()?.['n'])).toBe(ruleCount);
+    expect(
+      db.prepare('SELECT category_id FROM transactions WHERE id = ?').get(txId!)?.['category_id'],
+    ).toBe(food);
+    // Neue Spalte prüft ihre Werte wie bei einer neuen Datenbank
+    expect(() => db.exec('UPDATE categories SET budget_cents = -1')).toThrow(/CHECK/);
+    await request(createApp(db))
+      .patch(`/api/categories/${food}`)
+      .send({ budgetCents: 60000 })
+      .expect(200);
+    db.close();
+
+    // Beim nächsten Start bleibt das Budget erhalten (idempotent).
+    db = openDatabase(file);
+    openDbs.push(db);
+    expect(
+      db.prepare('SELECT budget_cents FROM categories WHERE id = ?').get(food)?.['budget_cents'],
+    ).toBe(60000);
+  });
+
   /** Stand bis 1.7.0: `categories.kind` ohne `savings`, keine Kategorie „Sparen & Anlegen“. */
   function downgradeToV17(db: Database): void {
     db.prepare('DELETE FROM categories WHERE name = ?').run(SAVINGS_CATEGORY_NAME);

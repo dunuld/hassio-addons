@@ -104,6 +104,10 @@ ordnest du von Hand um. Löschst du die Kategorie, bleibt sie gelöscht.
   diesem Monat, bei mehreren Konten auch die Gesamtsumme. Fehlt der Auszug eines Kontos für den
   Monat, wird der letzte frühere Saldo mit dem Hinweis „Stand <Monat>“ angezeigt. Es zählen die
   Konten der aktuellen Kontoauswahl.
+- **Budgets**: Hat mindestens eine Ausgabenkategorie ein [Monatsbudget](#budgets-je-kategorie),
+  zeigt ein Fortschrittsbalken je Kategorie, wie viel davon im Monat ausgegeben ist – grün unter
+  80 %, orange ab 80 %, rot über 100 % – samt Restbetrag bzw. Überschreitung. Darüber steht die
+  Summe **Budget gesamt vs. ausgegeben** über alle Kategorien mit Budget.
 - Ein Donut-Diagramm visualisiert die Ausgaben nach Kategorie; darunter stehen die Kategorien
   vom Typ „Sparen“ mit Buchungen in diesem Monat.
 - Ein Klick auf eine Kategorie öffnet die gefilterte Transaktionsliste.
@@ -134,6 +138,10 @@ ordnest du von Hand um. Löschst du die Kategorie, bleibt sie gelöscht.
   steht je Monat ein eigener Balken für **Sparen**; die Tabelle führt die Sparkategorien unter
   „Sparen & Anlegen“ getrennt auf.
 - Der Zeitraum wird über die Monatsauswahl festgelegt (maximal 120 Monate).
+- **Kategorie im Diagramm** zeigt nur die Balken einer Kategorie. Hat sie ein
+  [Monatsbudget](#budgets-je-kategorie), erscheint es als gestrichelte **Budgetlinie** – so ist
+  sofort sichtbar, in welchen Monaten das Budget überschritten wurde. „Alle Kategorien“ zeigt
+  wieder alle Balken; die Tabelle bleibt unverändert.
 - Voreingestellt sind die letzten 6 Monate bis zum aktuellen bzw. – bei **Monat beim Öffnen**
   „Letzter Monat“ – bis zum letzten Monat.
 
@@ -183,7 +191,8 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
   Gutschriften in „Sonstige Einnahmen“. Beide sind mit „Standard“ markiert und können nicht
   gelöscht werden; Buchungen einer gelöschten Kategorie fallen ebenso je nach Vorzeichen auf eine
   der beiden zurück. Erstattungen, die per Regel einer Ausgabenkategorie zugeordnet sind, mindern
-  deren Ausgaben.
+  deren Ausgaben. Ausgabenkategorien haben zusätzlich ein optionales
+  [Monatsbudget](#budgets-je-kategorie).
 - **Regeln**: Kategorisierungsregeln anlegen, bearbeiten und löschen (Feld, Match-Typ, Muster,
   Bedingungen, Priorität) – siehe [Regeln](#regeln). **Regeln neu anwenden** aktualisiert alle
   nicht manuell zugeordneten Buchungen.
@@ -201,6 +210,21 @@ ein vorangestelltes `'`, damit Excel sie nicht als Formel ausführt.
   abgeschlossenen Monat (im Januar also mit dem Dezember des Vorjahres), und der voreingestellte
   Zeitraum im Verlauf endet dort. Die Pfeile zum Blättern funktionieren unverändert. Die
   Einstellung wird in der Datenbank gespeichert und gilt für alle Geräte und Browser.
+
+### Budgets je Kategorie
+
+Unter **Einstellungen → Kategorien** kann jede Ausgabenkategorie ein optionales **Monatsbudget**
+in Euro erhalten, z. B. „Lebensmittel & Einkäufe“ 600 € oder „Freizeit“ 150 €. Eingaben wie
+`600`, `149,90` oder `1.200` werden beim Verlassen des Feldes gespeichert; ein leeres Feld (oder 0)
+entfernt das Budget. Einnahmen-, Spar- und Umbuchungskategorien haben kein Budget; wechselt eine
+Kategorie den Typ, entfällt ihr Budget.
+
+- Das Budget gilt für jeden Monat gleich (keine Historie): Eine Änderung wirkt auch auf die
+  Anzeige vergangener Monate in Übersicht und Verlauf.
+- Ausgegeben = Ausgaben der Kategorie im Monat abzüglich Erstattungen; es zählen die Konten der
+  aktuellen Kontoauswahl.
+- Die [Übersicht](#monatsübersicht) zeigt die Fortschrittsbalken, der [Verlauf](#verlauf) die
+  Budgetlinie.
 
 ### Regeln
 
@@ -247,8 +271,9 @@ andere Regel einschränken (z. B. per Richtung) oder die überflüssige Regel l�
 Unter **Einstellungen → Datensicherung** lädst du mit **Datensicherung herunterladen** eine
 JSON-Datei mit allem herunter, was sich nicht aus den Kontoauszügen ergibt:
 
-- Kategorien (Name, Farbe, Typ, Sortierung) und Regeln (inklusive Richtung und Betragsbereich;
-  Sicherungen aus älteren Versionen ohne diese Angaben lassen sich weiter importieren)
+- Kategorien (Name, Farbe, Typ, Sortierung, Monatsbudget) und Regeln (inklusive Richtung und
+  Betragsbereich; Sicherungen aus älteren Versionen ohne diese Angaben lassen sich weiter
+  importieren – ohne Budget-Angabe bleibt ein vorhandenes Budget unverändert)
 - Konten (Name, Farbe, Sortierung, „In Alle Konten“), zugeordnet über die IBAN
 - alle manuellen Zuordnungen von Buchungen zu Kategorien
 
@@ -260,7 +285,7 @@ passen sie auch nach dem Löschen der Datenbank und einem Neuimport der Auszüge
 Beim Import wählst du den Modus:
 
 - **Zusammenführen**: Fehlende Kategorien und Regeln werden ergänzt; gleichnamige Kategorien
-  übernehmen Farbe, Typ und Sortierung aus der Sicherung. Vorhandene Regeln bleiben erhalten.
+  übernehmen Farbe, Typ, Sortierung und Monatsbudget aus der Sicherung. Vorhandene Regeln bleiben erhalten.
 - **Ersetzen**: Alle Regeln und alle Kategorien, die nicht in der Sicherung stehen, werden vorher
   gelöscht. Buchungen gelöschter Kategorien fallen auf die Standardkategorie zurück.
 

@@ -133,6 +133,7 @@ describe('GET api/backup', () => {
       kind: 'expense',
       sort: 5,
       isDefault: false,
+      budgetCents: null,
     });
     expect(
       backup.categories

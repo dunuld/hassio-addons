@@ -2,6 +2,17 @@
 
 ## 1.9.0 (2026-12-29)
 
+### Neu
+
+- **Budgets je Kategorie** (#64): Ausgabenkategorien erhalten unter **Einstellungen → Kategorien**
+  ein optionales Monatsbudget. Die Monatsübersicht zeigt je Kategorie mit Budget einen
+  Fortschrittsbalken (grün, orange ab 80 %, rot über 100 %) mit Restbetrag bzw. Überschreitung
+  sowie die Summe „Budget gesamt vs. ausgegeben“. Im Verlauf lässt sich eine Kategorie für das
+  Diagramm auswählen; hat sie ein Budget, erscheint es als gestrichelte Budgetlinie. Budgets sind
+  Teil der Datensicherung; bestehende Datenbanken erhalten die neue Spalte `budget_cents` beim
+  Start ohne Datenverlust. API: `budgetCents` in `api/categories`, den Kategorien von Monats- und
+  Trendbericht sowie `budget` (Budget gesamt vs. ausgegeben) im Monatsbericht.
+
 ## 1.8.0 (2026-12-22)
 
 ### Neu

@@ -5,9 +5,12 @@ import { formatMonthYear as fmtMonthYear } from '../../core/format.js';
 import { addMonths, toIsoMonth } from '../../core/month.js';
 import { SettingsService } from '../../core/settings.service.js';
 import AccountSelectComponent from '../../shared/account-select.component.js';
-import ChartComponent from '../../shared/chart.component.js';
+import ChartComponent, { type ChartDataset } from '../../shared/chart.component.js';
 import type { TooltipItem } from 'chart.js';
 import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
+
+/** Farbe der Budgetlinie (Fehlerfarbe des Themes: darüber = Budget überschritten) */
+const BUDGET_LINE_COLOR = 'var(--bt-error-text, #c62828)';
 
 @Component({
   selector: 'app-trend',
@@ -27,6 +30,27 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
       </label>
       <button class="btn-primary" (click)="load()" [disabled]="loading()">Anzeigen</button>
     </div>
+
+    @if (report() && chartCategories().length > 0) {
+      <div class="category-selector">
+        <label>
+          Kategorie im Diagramm
+          <select (change)="onCategoryChange($event)" aria-label="Kategorie im Diagramm">
+            <option value="" [selected]="!selectedCategory()">Alle Kategorien</option>
+            @for (cat of chartCategories(); track cat.id) {
+              <option [value]="cat.id" [selected]="selectedCategory()?.id === cat.id">
+                {{ cat.name }}{{ cat.budgetCents !== null ? ' (Budget)' : '' }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (selectedCategory()?.budgetCents; as budget) {
+          <span class="budget-hint">
+            Monatsbudget {{ formatEuro(budget) }} – gestrichelte Linie im Diagramm
+          </span>
+        }
+      </div>
+    }
 
     @if (loading()) {
       <p class="loading">Lade Daten …</p>
@@ -110,6 +134,33 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
       color: var(--bt-text);
       background: var(--bt-surface);
     }
+    .category-selector {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin: -0.5rem 0 1rem;
+      flex-wrap: wrap;
+    }
+    .category-selector label {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+    .category-selector select {
+      height: 36px;
+      padding: 0 0.5rem;
+      border: 1px solid var(--bt-border-input);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: var(--bt-text);
+      background: var(--bt-surface);
+      max-width: 100%;
+    }
+    .budget-hint {
+      font-size: 0.85rem;
+      color: var(--bt-text-secondary);
+    }
     .btn-primary {
       background: var(--bt-primary);
       color: var(--bt-text-on-primary);
@@ -186,6 +237,13 @@ import type { TrendMonth, TrendReport } from '../../../../shared/api-types';
         flex: 1;
         min-width: 0;
       }
+      .category-selector label {
+        flex: 1 1 100%;
+      }
+      .category-selector select {
+        flex: 1;
+        min-width: 0;
+      }
       .btn-primary {
         flex: 1 1 100%;
       }
@@ -219,8 +277,26 @@ export default class TrendComponent {
     return r.categories.filter((c) => c.kind === 'savings');
   });
 
-  /** Je Monat ein Balken für die Ausgaben und – falls vorhanden – einer für das Sparen. */
-  readonly chartDatasets = computed(() => {
+  /** Auswählbare Kategorien des Diagramms: Ausgaben, dann Sparen */
+  readonly chartCategories = computed(() => [
+    ...this.expenseCategories(),
+    ...this.savingsCategories(),
+  ]);
+
+  /** Gewählte Kategorie-ID (`null` = alle); bleibt beim Neuladen des Zeitraums erhalten */
+  readonly selectedCategoryId = signal<number | null>(null);
+
+  /** Gewählte Kategorie; `null`, wenn keine gewählt ist oder sie im Bericht fehlt */
+  readonly selectedCategory = computed(() => {
+    const id = this.selectedCategoryId();
+    return id === null ? null : (this.chartCategories().find((c) => c.id === id) ?? null);
+  });
+
+  /**
+   * Je Monat ein Balken für die Ausgaben und – falls vorhanden – einer für das Sparen. Mit
+   * gewählter Kategorie nur deren Balken und, falls sie ein Budget hat, die Budgetlinie.
+   */
+  readonly chartDatasets = computed<ChartDataset[]>(() => {
     const months = this.report()?.months ?? [];
     if (months.length === 0) return [];
 
@@ -234,6 +310,24 @@ export default class TrendComponent {
         backgroundColor: cat.color,
         stack,
       }));
+    const selected = this.selectedCategory();
+    if (selected) {
+      const datasets: ChartDataset[] = series([selected], 'Kategorie');
+      if (selected.budgetCents !== null) {
+        datasets.push({
+          label: 'Budget',
+          data: months.map(() => selected.budgetCents!),
+          type: 'line',
+          backgroundColor: BUDGET_LINE_COLOR,
+          borderColor: BUDGET_LINE_COLOR,
+          borderWidth: 2,
+          borderDash: [6, 4],
+          // eigener Stapel: die Linie liegt auf Höhe des Budgets, nicht über den Balken
+          stack: 'Budget',
+        });
+      }
+      return datasets;
+    }
     return [
       ...series(this.expenseCategories(), 'Ausgaben'),
       // Sparkategorien ohne Buchungen im Zeitraum würden nur einen leeren Balken belegen
@@ -272,6 +366,11 @@ export default class TrendComponent {
         this.loading.set(false);
       },
     });
+  }
+
+  onCategoryChange(event: Event) {
+    const value = (event.target as HTMLSelectElement).value;
+    this.selectedCategoryId.set(value ? Number(value) : null);
   }
 
   onFromChange(event: Event) {

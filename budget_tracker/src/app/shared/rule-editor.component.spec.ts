@@ -16,8 +16,24 @@ import type {
 } from '../../../shared/api-types';
 
 const categories: Category[] = [
-  { id: 1, name: 'Lebensmittel', color: '#4caf50', kind: 'expense', sort: 1, isDefault: false },
-  { id: 2, name: 'Gehalt', color: '#03a9f4', kind: 'income', sort: 2, isDefault: false },
+  {
+    id: 1,
+    name: 'Lebensmittel',
+    color: '#4caf50',
+    kind: 'expense',
+    sort: 1,
+    isDefault: false,
+    budgetCents: null,
+  },
+  {
+    id: 2,
+    name: 'Gehalt',
+    color: '#03a9f4',
+    kind: 'income',
+    sort: 2,
+    isDefault: false,
+    budgetCents: null,
+  },
 ];
 const rules: Rule[] = [
   {
