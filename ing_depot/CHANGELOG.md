@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1 (2027-01-01)
+
+### Technik
+
+- deps(dev): bump the lint group across 4 directories with 1 update
+- deps(dev): bump the angular group across 4 directories with 1 update
+
 ## 1.10.0 (2026-12-28)
 
 ### Geändert

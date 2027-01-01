@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2027-01-01)
+
+### Technik
+
+- deps: bump the minor-and-patch group across 1 directory with 15 updates
+
 ## 0.1.0 (2026-12-18)
 
 ### Hinzugefügt

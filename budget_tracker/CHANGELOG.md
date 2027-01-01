@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1 (2027-01-01)
+
+### Technik
+
+- deps: bump chart.js
+- deps(dev): bump the lint group across 4 directories with 1 update
+- deps(dev): bump the angular group across 4 directories with 1 update
+
 ## 1.8.0 (2026-12-22)
 
 ### Neu
